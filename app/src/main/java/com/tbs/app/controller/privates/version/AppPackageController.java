@@ -1,10 +1,5 @@
 package com.tbs.app.controller.privates.version;
 
-import java.util.List;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.service.version.IAppPackageService;
 import com.tbs.app.web.AbstractCrudController;
@@ -13,7 +8,6 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.shared.pojo.criteria.AppPackageCriteria;
 import com.tbs.shared.pojo.entity.version.AppPackageEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -21,6 +15,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 应用安装包管理控制器
@@ -28,6 +26,7 @@ import jakarta.annotation.Resource;
  * 提供应用版本下安装包产物的增删改查、按版本查询列表等管理接口； 文件实体的上传与下载由统一对象存储接口（/private/oss/**）承担
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("/private/admin/app-package")
@@ -37,6 +36,11 @@ public class AppPackageController extends AbstractCrudController<AppPackageEntit
 	@Resource
 	private IAppPackageService appPackageService;
 
+	/**
+	 * 获取服务实例
+	 *
+	 * @return 当前控制器对应的业务服务
+	 */
 	@Override
 	public IAppPackageService getService() {
 		return appPackageService;
@@ -135,6 +139,11 @@ public class AppPackageController extends AbstractCrudController<AppPackageEntit
 		return successResult(appPackageService.listByVersionId(versionId));
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "应用安装包管理";

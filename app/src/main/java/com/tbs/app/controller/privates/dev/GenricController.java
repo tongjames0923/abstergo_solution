@@ -1,16 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
-
-import org.apache.dubbo.config.ApplicationConfig;
-import org.apache.dubbo.config.RegistryConfig;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.tbs.app.service.genericapi.IGenericApiService;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
@@ -21,9 +10,18 @@ import com.tbs.web.genric.AbstractAuthGenricApiController;
 import com.tbs.web.genric.AbstractGenricApiInstance;
 import com.tbs.web.genric.DubboGenricApiInstance;
 import com.tbs.web.uitl.DubboUtils;
-
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.dubbo.config.ApplicationConfig;
+import org.apache.dubbo.config.RegistryConfig;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 泛化接口控制器（需要认证）
@@ -36,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  * @deprecated 旧认证信封入口。替代：{@link GenricInvokeController}（参数定义取自
  *             sys_generic_api_param， 响应单层，坐标按 business 约束）；旧入口无调用量后的首个发布版本移除。
  */
@@ -55,11 +54,25 @@ public class GenricController extends AbstractAuthGenricApiController {
 	@Resource
 	private RegistryConfig registryConfig;
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "泛化调用接口";
 	}
 
+	/**
+	 * 按 API 标识从数据库配置构建 Dubbo 泛化实例
+	 * <p>
+	 * 校验配置存在且已启用，再经服务发现生成实例列表。
+	 * </p>
+	 *
+	 * @param id API 标识
+	 * @return 泛化 API 实例集合
+	 */
 	@Override
 	protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) {
 		// 从数据库获取API配置，而不是从字典

@@ -1,8 +1,5 @@
 package com.tbs.app.controller.privates.version;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.form.AppVersionCheckForm;
 import com.tbs.app.service.version.IAppVersionCompatibilityPolicyService;
@@ -13,7 +10,6 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.shared.pojo.criteria.AppVersionCompatibilityPolicyCriteria;
 import com.tbs.shared.pojo.entity.version.AppVersionCompatibilityPolicyEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -21,6 +17,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 应用版本兼容策略管理控制器
@@ -28,6 +26,7 @@ import jakarta.annotation.Resource;
  * 提供跨应用版本兼容策略的增删改查、启停用、客户端升级检查等管理接口
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("/private/admin/app-version-policy")
@@ -38,6 +37,11 @@ public class AppVersionCompatibilityPolicyController
     @Resource
     private IAppVersionCompatibilityPolicyService policyService;
 
+    /**
+     * 获取服务实例
+     *
+     * @return 当前控制器对应的业务服务
+     */
     @Override
     public IAppVersionCompatibilityPolicyService getService() {
         return policyService;
@@ -176,6 +180,11 @@ public class AppVersionCompatibilityPolicyController
             policyService.evaluateCompatibility(form.getAppKey(), form.getPlatform(), form.getCurrentVersionCode()));
     }
 
+    /**
+     * 获取操作日志业务名称
+     *
+     * @return 业务名称
+     */
     @Override
     public String getBusinessName() {
         return "应用版本兼容策略管理";

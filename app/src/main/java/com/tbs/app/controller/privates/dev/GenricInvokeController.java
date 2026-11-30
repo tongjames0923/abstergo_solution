@@ -1,16 +1,14 @@
 package com.tbs.app.controller.privates.dev;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.tbs.app.service.GenericApiConfigLoader;
 import com.tbs.web.genric.AbstractGenricInvokeController;
 import com.tbs.web.genric.config.GenericApiConfig;
 import com.tbs.web.uitl.AuthUtil;
-
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 配置驱动的泛化调用控制器（需认证）
@@ -32,16 +30,32 @@ public class GenricInvokeController extends AbstractGenricInvokeController {
 	@Resource
 	private GenericApiConfigLoader genericApiConfigLoader;
 
+	/**
+	 * 加载需认证可调用的泛化 API 配置
+	 *
+	 * @param apiId API 标识
+	 * @return 已发布且启用的泛化 API 配置
+	 */
 	@Override
 	protected GenericApiConfig loadApiConfig(String apiId) {
 		return genericApiConfigLoader.loadInvokable(apiId);
 	}
 
+	/**
+	 * 从认证上下文读取当前用户
+	 *
+	 * @return 当前登录用户
+	 */
 	@Override
 	protected UserDetails getCurrentUser() {
 		return AuthUtil.getInstance().getCurrentUser();
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "泛化调用接口";

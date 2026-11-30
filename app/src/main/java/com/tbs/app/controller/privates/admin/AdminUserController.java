@@ -1,14 +1,5 @@
 package com.tbs.app.controller.privates.admin;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.form.DisableTokenForm;
 import com.tbs.app.service.event.EventReportSupport;
@@ -28,7 +19,6 @@ import com.tbs.web.security.token.ITokenModel;
 import com.tbs.web.security.token.ITokenRemover;
 import com.tbs.web.security.user.IUserLoginInfoService;
 import com.tbs.web.security.user.vo.LoginSessionVO;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -37,6 +27,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 管理员管理用户数据控制器
@@ -66,6 +64,11 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Resource
     private EventReportSupport eventReportSupport;
 
+    /**
+     * 获取服务实例
+     *
+     * @return 当前控制器对应的业务服务
+     */
     @Override
     public IServiceTemplate<SystemUserEntity, Long> getService() {
         return service;
@@ -231,6 +234,11 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
         return successResult(null);
     }
 
+    /**
+     * 获取操作日志业务名称
+     *
+     * @return 业务名称
+     */
     @Override
     public String getBusinessName() {
         return "管理员管理用户数据";

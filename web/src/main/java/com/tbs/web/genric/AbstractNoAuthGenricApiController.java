@@ -12,16 +12,28 @@ import org.springframework.security.core.userdetails.UserDetails;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  * @deprecated 旧匿名维度的信封式入口基类。替代：{@link AbstractGenricInvokeController} 及其匿名子类；
  * 旧入口无调用量后的首个发布版本移除。
  */
 @Deprecated
 public abstract class AbstractNoAuthGenricApiController extends AbstractGenricApiController {
+    /**
+     * 判断实例是否允许匿名调用
+     *
+     * @param instance 泛化 API 实例
+     * @return 实例不要求认证时返回 {@code true}
+     */
     @Override
     protected boolean support(AbstractGenricApiInstance instance) {
         return !instance.isNeedAuth();
     }
 
+    /**
+     * 匿名链路不注入当前用户
+     *
+     * @return 恒为 {@code null}
+     */
     @Override
     protected UserDetails getCurrentUser() {
         return null;

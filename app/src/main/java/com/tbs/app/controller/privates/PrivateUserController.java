@@ -1,12 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.service.department.IDepartmentUserRelationService;
 import com.tbs.app.service.department.ISystemDepartmentService;
 import com.tbs.app.service.event.EventReportSupport;
@@ -32,7 +25,6 @@ import com.tbs.web.security.token.ITokenRemover;
 import com.tbs.web.security.user.IUserLoginInfoService;
 import com.tbs.web.uitl.AjaxUtil;
 import com.tbs.web.uitl.AuthUtil;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,6 +32,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * 登录后用户相关控制器
@@ -200,6 +198,12 @@ public class PrivateUserController extends BaseController {
 		return successResult(null);
 	}
 
+	/**
+	 * 设置当前登录用户的所属部门
+	 *
+	 * @param departmentId 目标部门ID
+	 * @return 设置结果
+	 */
 	@PostMapping("setCurrentDepartment/{departmentId}")
 	@AjaxResponseType(void.class)
 	@Operation(summary = "设置当前部门", description = "设置当前登录用户所选部门")
@@ -232,6 +236,11 @@ public class PrivateUserController extends BaseController {
 	// }).collect(Collectors.toSet());
 	// }
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "登录后基础用户业务";

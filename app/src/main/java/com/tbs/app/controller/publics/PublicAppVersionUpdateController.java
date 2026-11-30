@@ -1,17 +1,11 @@
 package com.tbs.app.controller.publics;
 
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.tbs.app.form.AppVersionCheckForm;
 import com.tbs.app.service.version.IAppVersionCompatibilityPolicyService;
 import com.tbs.app.vo.AppVersionUpdateCheckVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -19,6 +13,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 公开应用版本升级检查控制器
@@ -30,6 +28,7 @@ import jakarta.annotation.Resource;
  * 升级动作强度以及最新版本安装包下载地址（OSS 预签名 URL 或外部托管链接）
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("/public/app-update")
@@ -58,6 +57,11 @@ public class PublicAppVersionUpdateController extends BaseController {
 				form.getCurrentVersionCode()));
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "应用升级检查";

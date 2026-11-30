@@ -1,11 +1,5 @@
 package com.tbs.app.controller.privates.admin;
 
-import java.util.LinkedList;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.service.company.ISystemCompanyService;
 import com.tbs.app.service.impl.company.CompanyTreeStructService;
@@ -20,7 +14,6 @@ import com.tbs.shared.pojo.criteria.CommonSystemCompanyQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemCompanyEntity;
 import com.tbs.sql.model.query.QueryPageModel;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,6 +21,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedList;
+import java.util.stream.Collectors;
 
 /**
  * 管理员公司管理控制器
@@ -50,6 +48,11 @@ public class AdminCompanyController
 	@Resource
 	private CompanyTreeStructService companyTreeStructService;
 
+	/**
+	 * 获取服务实例
+	 *
+	 * @return 当前控制器对应的业务服务
+	 */
 	@Override
 	public IServiceTemplate<SystemCompanyEntity, Long> getService() {
 		return companyService;
@@ -193,6 +196,11 @@ public class AdminCompanyController
     }
 
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "公司业务";

@@ -1,10 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import java.util.List;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.form.EventActionSaveForm;
 import com.tbs.app.form.EventActionTestForm;
@@ -23,7 +18,6 @@ import com.tbs.shared.interfaces.service.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.EventActionCriteria;
 import com.tbs.shared.pojo.entity.event.SystemEventActionEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -31,6 +25,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 事件动作管理控制器。
@@ -40,6 +38,7 @@ import jakarta.annotation.Resource;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("private/event-action")
@@ -64,6 +63,11 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@Resource
 	private ActionConfigValidator actionConfigValidator;
 
+	/**
+	 * 获取服务实例
+	 *
+	 * @return 当前控制器对应的业务服务
+	 */
 	@Override
 	public IServiceTemplate<SystemEventActionEntity, Long> getService() {
 		return eventActionService;
@@ -244,6 +248,11 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 		return successResult(null);
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "事件动作管理";

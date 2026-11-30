@@ -1,8 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.service.ConditionRuleEvaluator;
 import com.tbs.app.service.condition.IConditionRuleService;
@@ -12,7 +9,6 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.shared.pojo.criteria.ConditionRuleCriteria;
 import com.tbs.shared.pojo.entity.condition.SystemConditionRuleEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -20,6 +16,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 条件规则管理控制器。
@@ -29,6 +27,7 @@ import jakarta.annotation.Resource;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("private/condition-rule")
@@ -49,6 +48,11 @@ public class ConditionRuleController
 	@Resource
 	private ConditionRuleEvaluator conditionRuleEvaluator;
 
+	/**
+	 * 获取服务实例
+	 *
+	 * @return 当前控制器对应的业务服务
+	 */
 	@Override
 	public IConditionRuleService getService() {
 		return conditionRuleService;
@@ -201,6 +205,11 @@ public class ConditionRuleController
 		return successResult(conditionRuleEvaluator.evaluate(ruleCode));
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "条件规则管理";

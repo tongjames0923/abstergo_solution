@@ -1,8 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.service.identity.IThirdPartyAppService;
 import com.tbs.app.web.AbstractCrudController;
 import com.tbs.common.data.PageVO;
@@ -11,7 +8,6 @@ import com.tbs.shared.interfaces.service.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonThirdPartyAppCriteria;
 import com.tbs.shared.pojo.entity.ThirdPartyAppEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -19,6 +15,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 第三方应用管理控制器
@@ -31,6 +29,7 @@ import jakarta.annotation.Resource;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("private/admin/third-party")

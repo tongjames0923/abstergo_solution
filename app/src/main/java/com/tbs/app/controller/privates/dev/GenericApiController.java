@@ -1,11 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import java.util.List;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.GenericApiSaveForm;
 import com.tbs.app.service.genericapi.IGenericApiService;
 import com.tbs.app.service.genericapi.ISystemGenericApiParamService;
@@ -16,7 +10,6 @@ import com.tbs.shared.pojo.criteria.CommonGenericApiCriteria;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,6 +17,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 泛化API管理控制器
@@ -32,6 +30,7 @@ import jakarta.annotation.Resource;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  */
 @RestController
 @RequestMapping("/private/admin/generic-api")
@@ -49,6 +48,11 @@ public class GenericApiController
 	@Resource
 	private ISystemGenericApiParamService genericApiParamService;
 
+	/**
+	 * 获取服务实例
+	 *
+	 * @return 当前控制器对应的业务服务
+	 */
 	@Override
 	public IGenericApiService getService() {
 		return genericApiService;
@@ -217,6 +221,11 @@ public class GenericApiController
 		return successResult(genericApiService.saveWithParams(form.getApiConfig(), form.getParams()));
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "泛化接口管理";

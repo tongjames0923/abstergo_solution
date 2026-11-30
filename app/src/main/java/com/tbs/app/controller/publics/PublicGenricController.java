@@ -1,15 +1,5 @@
 package com.tbs.app.controller.publics;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
-
-import org.apache.dubbo.config.ApplicationConfig;
-import org.apache.dubbo.config.RegistryConfig;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.tbs.app.service.genericapi.IGenericApiService;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
@@ -20,9 +10,17 @@ import com.tbs.web.genric.AbstractGenricApiInstance;
 import com.tbs.web.genric.AbstractNoAuthGenricApiController;
 import com.tbs.web.genric.DubboGenricApiInstance;
 import com.tbs.web.uitl.DubboUtils;
-
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.dubbo.config.ApplicationConfig;
+import org.apache.dubbo.config.RegistryConfig;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 公开泛化调用接口控制器
@@ -35,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  * @deprecated 旧匿名信封入口。替代：{@link PublicGenricInvokeController}（参数定义取自
  *             sys_generic_api_param， 响应单层）；旧入口无调用量后的首个发布版本移除。
  */
@@ -53,6 +52,15 @@ public class PublicGenricController extends AbstractNoAuthGenricApiController {
 	@Resource
 	private RegistryConfig registryConfig;
 
+	/**
+	 * 按 API 标识从数据库配置构建 Dubbo 泛化实例
+	 * <p>
+	 * 校验配置存在、已启用且允许匿名调用，再经服务发现生成实例列表。
+	 * </p>
+	 *
+	 * @param id API 标识
+	 * @return 泛化 API 实例集合
+	 */
 	@Override
 	protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) {
 		// 从数据库获取API配置，而不是从字典
@@ -89,6 +97,11 @@ public class PublicGenricController extends AbstractNoAuthGenricApiController {
 		return instances;
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "公开泛化调用接口";

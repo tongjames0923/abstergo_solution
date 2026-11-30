@@ -1,14 +1,5 @@
 package com.tbs.app.controller.publics;
 
-import java.io.Serializable;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.apache.dubbo.config.annotation.DubboReference;
-import org.springframework.web.bind.annotation.*;
-
 import com.alibaba.nacos.api.config.ConfigService;
 import com.tbs.app.config.condition.ConditionalOnTestControllerMode;
 import com.tbs.app.config.property.TestControllerMode;
@@ -26,12 +17,19 @@ import com.tbs.struct.tree.api.persistence.ITreeStore;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.uitl.AjaxUtil;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.Data;
+import org.apache.dubbo.config.annotation.DubboReference;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 公共测试控制器
@@ -127,12 +125,24 @@ public class PublicTestController extends BaseController {
 		return AjaxUtil.getInstance().success(getTreeStore().getDirectChildren(nodeId, TEST_GROUP));
 	}
 
+	/**
+	 * 根据节点ID获取所有父节点
+	 *
+	 * @param nodeId 节点ID
+	 * @return 父节点列表
+	 */
 	@PostMapping("/getParentNodes")
 	@AjaxResponseType(Object.class)
 	public AjaxResult getParentNodes(String nodeId) {
 		return AjaxUtil.getInstance().success(getTreeStore().getParentNodes(nodeId, TEST_GROUP));
 	}
 
+	/**
+	 * 删除测试树节点
+	 *
+	 * @param nodeId 节点ID
+	 * @return 删除结果
+	 */
 	@PostMapping("/deleteNode")
 	@AjaxResponseType(void.class)
 	public AjaxResult deleteNode(String nodeId) {
@@ -184,6 +194,12 @@ public class PublicTestController extends BaseController {
 	@DynamicConfig("tbs.app.test")
 	private String test;
 
+	/**
+	 * 测试动态配置读取
+	 *
+	 * @param value 测试值
+	 * @return 当前配置值
+	 */
 	@GetMapping("/test")
 	@Operation(summary = "测试缓存", description = "测试缓存功能")
 	public AjaxResult test(@Parameter(name = "value", description = "测试值") String value) {
@@ -344,6 +360,11 @@ public class PublicTestController extends BaseController {
 		return targetType;
 	}
 
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
 	@Override
 	public String getBusinessName() {
 		return "测试";
