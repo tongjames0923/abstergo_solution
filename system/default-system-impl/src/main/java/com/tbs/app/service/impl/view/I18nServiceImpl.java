@@ -241,7 +241,7 @@ public class I18nServiceImpl
      * @return 已删除的消息实体
      */
     @Override
-    protected SystemI18nMessageEntity handleDelete(Long id) {
+    protected SystemI18nMessageEntity handleDelete(SystemI18nMessageEntity id) {
         SystemI18nMessageEntity entity = super.handleDelete(id);
         if (entity != null) {
             evictMessageCache(entity.getMessageKey());
