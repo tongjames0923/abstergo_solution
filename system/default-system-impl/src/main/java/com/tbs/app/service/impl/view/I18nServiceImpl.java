@@ -36,6 +36,9 @@ public class I18nServiceImpl
     @Resource
     private SystemI18nMapper systemI18nMapper;
 
+    @Resource
+    private I18nMessageCacheStore messageCacheStore;
+
     @Override
     public String getMessage(String code) {
         return getMessage(code, null, code, I18nContextHolder.getLocale());
@@ -83,20 +86,18 @@ public class I18nServiceImpl
     }
 
     /**
-     * 按 Locale 候选序列查找有效消息
+     * 按 Locale 候选序列从 code 级缓存中查找有效消息
      *
      * @param code   消息编码
      * @param locale 请求 Locale
      * @return 消息模式，未命中返回 null
      */
     private String findMessage(String code, Locale locale) {
+        Map<String, String> messages = messageCacheStore.loadByCode(code);
         for (String localeValue : localeCandidates(locale)) {
-            SystemI18nMessageEntity entity =
-                getMapper().query(EMPTY_ENTITY).where().equal(SystemI18nMessageEntity::getMessageKey, code)
-                    .equal(SystemI18nMessageEntity::getMessageLocale, localeValue)
-                    .equal(SystemI18nMessageEntity::getFlag, CommonFlagEnum.ACTIVE.getCode()).pour().fetchOne();
-            if (entity != null && StrUtil.isNotEmpty(entity.getMessageValue())) {
-                return entity.getMessageValue();
+            String pattern = messages.get(localeValue);
+            if (StrUtil.isNotEmpty(pattern)) {
+                return pattern;
             }
         }
         return null;
@@ -189,18 +190,21 @@ public class I18nServiceImpl
             .throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
+        evictMessageCache(entity.getMessageKey());
         return entity;
     }
 
     @Override
     protected List<SystemI18nMessageEntity> updateBy(SystemI18nMessageEntity entity) {
         getMapper().updateByPrimaryKey(entity);
+        evictMessageCache(entity.getMessageKey());
         return List.of(entity);
     }
 
     @Override
     protected SystemI18nMessageEntity compareAndUpdateValue(SystemI18nMessageEntity newOne,
         SystemI18nMessageEntity oldOne) {
+        String previousKey = oldOne.getMessageKey();
         var existEntity = getMapper().query(EMPTY_ENTITY).where()
             .equal(SystemI18nMessageEntity::getMessageKey, newOne.getMessageKey())
             .equal(SystemI18nMessageEntity::getMessageLocale, newOne.getMessageLocale()).pour().fetchOne();
@@ -225,12 +229,40 @@ public class I18nServiceImpl
             oldOne.setFlag(newOne.getFlag());
         }
 
+        evictMessageCache(previousKey);
+        evictMessageCache(oldOne.getMessageKey());
         return oldOne;
+    }
+
+    /**
+     * 逻辑删除后失效消息缓存
+     *
+     * @param id 消息ID
+     * @return 已删除的消息实体
+     */
+    @Override
+    protected SystemI18nMessageEntity handleDelete(Long id) {
+        SystemI18nMessageEntity entity = super.handleDelete(id);
+        if (entity != null) {
+            evictMessageCache(entity.getMessageKey());
+        }
+        return entity;
     }
 
     @Override
     protected SystemI18nMapper getMapper() {
         return systemI18nMapper;
+    }
+
+    /**
+     * 失效指定消息 code 的缓存
+     *
+     * @param code 消息编码
+     */
+    private void evictMessageCache(String code) {
+        if (StrUtil.isNotEmpty(code)) {
+            messageCacheStore.evictByCode(code);
+        }
     }
 
     private static final SystemI18nMessageEntity EMPTY_ENTITY = new SystemI18nMessageEntity();
