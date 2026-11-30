@@ -1,5 +1,9 @@
 package com.tbs.app.controller.privates.admin;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.service.log.ISystemLogService;
 import com.tbs.common.data.PageVO;
 import com.tbs.common.provider.annotation.RoutingRef;
@@ -9,9 +13,8 @@ import com.tbs.logging.core.ILogRecorder;
 import com.tbs.logging.form.LoggingRecordExtractForm;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
+
 import jakarta.annotation.Resource;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
 
 /**
  * 系统日志管理控制器
@@ -43,7 +46,7 @@ public class AdminSystemLogController extends BaseController {
     @NoLog
     @GetMapping("listWithOpType")
     @AjaxResponseType(Object.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.LOG.QUERY')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.DEV_LOG_QUERY + ")")
     public AjaxResult listWithOpType() {
         return successResult(systemLogService.getLogOperateTypeList(28));
     }
@@ -60,7 +63,7 @@ public class AdminSystemLogController extends BaseController {
     @NoLog
     @GetMapping("operateTypes")
     @AjaxResponseType(Object.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.LOG.QUERY')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.DEV_LOG_QUERY + ")")
     public AjaxResult getOperateTypes(@RequestParam(required = false) String keyword) {
         return successResult(systemLogService.getOperateTypeList(keyword));
     }
@@ -77,7 +80,7 @@ public class AdminSystemLogController extends BaseController {
     @NoLog
     @PostMapping("listRecord")
     @AjaxResponseType(PageVO.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.LOG.QUERY')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.DEV_LOG_QUERY + ")")
     public AjaxResult listRecord(@RequestBody LoggingRecordExtractForm form) {
         return successResult(systemLogService.getLogRecordList(form));
     }
@@ -94,7 +97,7 @@ public class AdminSystemLogController extends BaseController {
     @NoLog
     @GetMapping("detail/{id}")
     @AjaxResponseType(Object.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.LOG.QUERY')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.DEV_LOG_QUERY + ")")
     public AjaxResult recordDetail(@PathVariable Long id) {
         return successResult(systemLogService.getLogDetail(id));
     }
@@ -109,7 +112,7 @@ public class AdminSystemLogController extends BaseController {
      */
     @PostMapping("forceFlush")
     @AjaxResponseType(Object.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.LOG.FLUSH')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.DEV_LOG_FLUSH + ")")
     public AjaxResult forceFlush() {
         recorder.flush();
         return successResult();
