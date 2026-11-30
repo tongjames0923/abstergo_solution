@@ -1092,6 +1092,25 @@ export default {
     }
   },
 
+  // I18n Message Management
+  i18nMessage: {
+    title: 'I18n Message Management',
+    subtitle: 'Manage system multilingual messages',
+    messageKey: 'Message Key',
+    messageKeyPlaceholder: 'Enter message key',
+    messageLocale: 'Locale',
+    messageLocalePlaceholder: 'Select or enter a locale',
+    messageValue: 'Message Pattern',
+    messageValuePlaceholder: 'Enter message pattern, placeholders are supported',
+    flag: 'Status',
+    flagPlaceholder: 'Select status',
+    createTime: 'Created At',
+    updateTime: 'Updated At',
+    active: 'Active',
+    inactive: 'Inactive',
+    confirmDelete: 'Are you sure to delete message "{code}"?'
+  },
+
   // Network Request
   request: {
     networkError: 'Network connection failed, please check network settings',

@@ -2,7 +2,6 @@ package com.tbs.common.i18n;
 
 import com.tbs.common.util.framework.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.context.MessageSource;
 
@@ -53,8 +52,8 @@ public final class I18nUtil {
      * @param code 消息代码
      * @return 消息内容
      */
-    
-    public static String get( String code) {
+
+    public static String get(String code) {
         return get(code, (Object[])null);
     }
 
@@ -65,8 +64,8 @@ public final class I18nUtil {
      * @param args 消息参数
      * @return 消息内容
      */
-    
-    public static String get( String code, @Nullable Object... args) {
+
+    public static String get(String code, @Nullable Object... args) {
         return get(code, args, I18nContextHolder.getLocale());
     }
 
@@ -77,8 +76,8 @@ public final class I18nUtil {
      * @param locale 语言区域
      * @return 消息内容
      */
-    
-    public static String get( String code,  Locale locale) {
+
+    public static String get(String code, Locale locale) {
         return get(code, null, locale);
     }
 
@@ -90,11 +89,11 @@ public final class I18nUtil {
      * @param locale 语言区域
      * @return 消息内容
      */
-    
-    public static String get( String code, @Nullable Object[] args,  Locale locale) {
+
+    public static String get(String code, @Nullable Object[] args, Locale locale) {
         // 优先使用自定义消息源
-        IMessageSource custom = customMessageSource;
-        if (custom != null) {
+        IMessageSource custom = getCustomMessageSource().orElse(null);
+        if (custom != null && custom.hasMessage(code, locale)) {
             return custom.getMessage(code, args, code, locale);
         }
 
@@ -117,8 +116,8 @@ public final class I18nUtil {
      * @param defaultMessage 默认消息
      * @return 消息内容
      */
-    
-    public static String get( String code, @Nullable Object[] args, @Nullable String defaultMessage) {
+
+    public static String get(String code, @Nullable Object[] args, @Nullable String defaultMessage) {
         // 优先使用自定义消息源
         IMessageSource custom = customMessageSource;
         if (custom != null) {
@@ -141,7 +140,7 @@ public final class I18nUtil {
      * @param code 消息代码
      * @return 是否存在
      */
-    public static boolean has( String code) {
+    public static boolean has(String code) {
         IMessageSource custom = customMessageSource;
         if (custom != null) {
             return custom.hasMessage(code, I18nContextHolder.getLocale());
@@ -183,7 +182,7 @@ public final class I18nUtil {
      *
      * @param messageSource 自定义消息源
      */
-    public static void setCustomMessageSource( IMessageSource messageSource) {
+    public static void setCustomMessageSource(IMessageSource messageSource) {
         customMessageSource = messageSource;
         log.info("设置自定义MessageSource: {}", messageSource.getClass().getName());
     }
@@ -193,7 +192,7 @@ public final class I18nUtil {
      *
      * @return 自定义消息源，如果未设置返回Optional.empty()
      */
-    
+
     public static Optional<IMessageSource> getCustomMessageSource() {
         return Optional.ofNullable(customMessageSource);
     }
@@ -212,7 +211,7 @@ public final class I18nUtil {
      *
      * @return 当前Locale
      */
-    
+
     public static Locale getCurrentLocale() {
         return I18nContextHolder.getLocale();
     }
@@ -222,7 +221,7 @@ public final class I18nUtil {
      *
      * @param locale 语言区域
      */
-    public static void setCurrentLocale( Locale locale) {
+    public static void setCurrentLocale(Locale locale) {
         I18nContextHolder.setLocale(locale);
     }
 }
