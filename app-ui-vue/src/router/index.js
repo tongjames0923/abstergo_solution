@@ -3,11 +3,11 @@ import Router from 'vue-router'
 import store from '@/store'
 /* Layout */
 import Layout from '@/layout'
-import { detailRoutes } from './modules/detail-routes'
-import { getRoutes } from '@/api/view'
-import { getGatewayVersion } from '@/api/system'
-import { setUpRouterPermissions } from '@/permission'
-import { getToken } from '@/utils/auth'
+import {detailRoutes} from './modules/detail-routes'
+import {getRoutes} from '@/api/view'
+import {getGatewayVersion} from '@/api/system'
+import {setUpRouterPermissions} from '@/permission'
+import {getToken} from '@/utils/auth'
 import routeCacheService from '@/utils/route-cache'
 
 Vue.use(Router)
@@ -64,12 +64,12 @@ export const constantRoutes = [
     path: '/',
     component: Layout,
     redirect: '/Welcome',
-    meta: { title: '首页', icon: 'el-icon-s-home' },
+    meta: {title: '首页', icon: 'el-icon-s-home'},
     children: [{
       path: 'Welcome',
       name: '欢迎',
       component: () => import('@/views/dashboard/index'),
-      meta: { title: '欢迎页', icon: 'el-icon-star-on' }
+      meta: {title: '欢迎页', icon: 'el-icon-star-on'}
     }
     ]
   },
@@ -122,9 +122,6 @@ function mapComponent(route) {
 }
 
 var currentRouter = null
-
-// 添加一个标志位，防止重复加载动态路由
-let hasLoadedDynamicRoutes = false
 
 // 路由更新锁，防止并发更新
 let isUpdatingRoutes = false
@@ -223,9 +220,6 @@ async function generateRoutesFromServer() {
           routes.push(res[i])
         }
         console.log('映射后的动态路由:', routes) // 调试日志
-
-        // 标记动态路由已加载
-        hasLoadedDynamicRoutes = true
       } catch (error) {
         console.error('获取动态路由失败:', error)
         // 如果获取动态路由失败，只返回静态路由
@@ -236,13 +230,13 @@ async function generateRoutesFromServer() {
     }
 
     // 添加404路由
-    routes.push({ path: '*', redirect: '/404', hidden: true })
+    routes.push({path: '*', redirect: '/404', hidden: true})
     console.log('合并后的所有路由:', routes) // 调试日志
     return routes
   } catch (error) {
     console.error('生成路由失败:', error)
     // 如果生成路由失败，返回基础路由（静态路由 + 404）
-    return [...constantRoutes, { path: '*', redirect: '/404', hidden: true }]
+    return [...constantRoutes, {path: '*', redirect: '/404', hidden: true}]
   }
 }
 
@@ -250,7 +244,7 @@ async function getServiceRouter() {
   const routes = await generateRoutesFromServer()
   currentRouter = new Router({
     mode: 'history',
-    scrollBehavior: () => ({ y: 0 }),
+    scrollBehavior: () => ({y: 0}),
     routes
   })
   setUpRouterPermissions(currentRouter)
@@ -275,7 +269,7 @@ export async function updateRouter() {
     // 2. 创建新 router 实例
     const newRouter = new Router({
       mode: 'history',
-      scrollBehavior: () => ({ y: 0 }),
+      scrollBehavior: () => ({y: 0}),
       routes: newRoutes
     })
 
@@ -324,6 +318,8 @@ export async function updateRouter() {
     updateWaitQueue = []
     throw error
   } finally {
+    // 单飞锁标志置回字面量：并发调方已在入口分流到等待队列，不存在读改写竞态
+    // eslint-disable-next-line require-atomic-updates
     isUpdatingRoutes = false
   }
 }

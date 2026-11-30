@@ -1,6 +1,5 @@
 package com.tbs.app.web;
 
-import cn.hutool.core.date.DateUtil;
 import com.tbs.app.service.user.ISystemUserService;
 import com.tbs.app.service.user.IUserIdentityService;
 import com.tbs.app.service.user.model.ISystemUserDetails;
@@ -15,6 +14,7 @@ import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
+import com.tbs.common.util.time.TimeUtil;
 import com.tbs.shared.enums.LoginInfoFlagEnum;
 import com.tbs.shared.mapper.LoginInfoMapper;
 import com.tbs.shared.pojo.entity.SystemLoginInfoEntity;
@@ -45,7 +45,14 @@ import static com.tbs.app.web.CacheNamesConstants.USER_SESSIONS_CACHE;
  * <p>
  * 存储职责收敛为「会话」本身：一行只记录令牌、用户标识、会话标识、当前选中的部门与状态，
  * 不再保存用户详情、部门归属与权限。用户维度数据在认证时经 {@link IUserIdentityService}
- * 一次性装配为请求级快照，因此权限变更、部门调整无需清理会话即可在下次认证时生效。
+ * 一次性装配为请求级快照，会话内不保留权限副本，因此权限与部门变更无需清理会话即可在下次认证时重新装配。
+ * </p>
+ * <p>
+ * 「下次认证即生效」的前提是装配链路上的缓存已被及时失效：身份装配依赖按用户的权限组快照
+ * （{@code ROLE_GROUP_USER_ID}）与部门列表（{@code USER_DEPARTMENTS}）。前者不靠各写入点手工清除，而是由
+ * {@code PermissionUserSnapshotEvictLink} 向缓存框架声明「组权限缓存被清除时连带清除本缓存」；
+ * 后者由部门写入点注解失效。给身份装配新增一层派生缓存时，应补一条关联失效声明而不是在写入点
+ * 手写逐键 evict（03 分册 3.4.3 第 7 条），否则本类的实时性表述不成立。
  * </p>
  * <p>
  * 缓存设计说明：
@@ -96,7 +103,7 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
      */
     IQueryBuilder<SystemLoginInfoEntity> getAvailableTokensQuery() {
         Date now = new Date();
-        Date availableTime = DateUtil.offsetDay(now, -28);
+        Date availableTime = TimeUtil.offsetDay(now, -28);
         return QueryEngine.getEntityQueryWrapper(SystemLoginInfoEntity.class).query().where()
             .greaterThanOrEqual(SystemLoginInfoEntity::getCreateTime, availableTime).pour();
     }
@@ -241,9 +248,13 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
         } else {
             mapper.updateByPrimaryKey(loginInfoEntity);
         }
-        // 写库后必须清除会话缓存：token 键对应 getEntityByToken，username 键对应 getUserAvaliableSessionId（新增会话会使其结果集过期）；
+        // 写库后必须清除会话缓存：token 键对应 getEntityByToken；username 派生键对应
+        // getUserAvaliableSessionId（sessionIds: 前缀）与 listUserSessions（sessions: 前缀）。
+        // 签发/状态迁移的统一事件已由令牌颁发中心回调 ITokenCleanner 连带失效派生键，
+        // 此处保留属主侧直清作为清理器未装配部署形态的兜底（重复清除幂等无害）；
         // 不清则 TTL 窗口内认证仍读旧行/空列表，且本地缓存返回同一实例会污染缓存内容
-        evictSessionCache(token.getToken(), userDetails.getUsername());
+        evictSessionCache(token.getToken(),
+            SESSION_IDS_KEY_PREFIX + userDetails.getUsername(), SESSION_LIST_KEY_PREFIX + userDetails.getUsername());
     }
 
     /**
@@ -289,6 +300,20 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
                 cache.evict(key);
             }
         }
+    }
+
+    /**
+     * 失效会话快照类派生缓存：供令牌签发/失效链路的 ITokenCleanner 协调器回调，
+     * 令牌模型自带 userName，无需反查库
+     *
+     * @param username 用户名，空则不处理
+     */
+    @Override
+    public void evictUserSessionSnapshot(String username) {
+        if (StrUtil.isEmpty(username)) {
+            return;
+        }
+        evictSessionCache(SESSION_IDS_KEY_PREFIX + username, SESSION_LIST_KEY_PREFIX + username);
     }
 
     private List<String> getUserAvailableSessionIdsByUserName(String username) {
@@ -337,8 +362,16 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
         evictSessionCache(token.getToken());
     }
 
+    /**
+     * 会话列表类缓存在 USER_SESSIONS_CACHE 中的键前缀：
+     * getUserAvaliableSessionId（List<String>）与 listUserSessions（List<LoginSessionVO>）
+     * 同为 username 键但结果类型不同，必须分键隔离，否则互相覆盖污染（注解里为 SpEL 字面量，修改须与本常量同步）
+     */
+    private static final String SESSION_IDS_KEY_PREFIX = "sessionIds:";
+    private static final String SESSION_LIST_KEY_PREFIX = "sessions:";
+
     @Override
-    @Cacheable(cacheNames = USER_SESSIONS_CACHE, key = "#username")
+    @Cacheable(cacheNames = USER_SESSIONS_CACHE, key = "'sessionIds:' + #username")
     @ExpireOn(cacheNames = USER_SESSIONS_CACHE, value = 2, timeUnit = TimeUnit.MINUTES)
     public List<String> getUserAvaliableSessionId(String username) {
         return getUserAvailableSessionIdsByUserName(username);
@@ -347,11 +380,13 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
     /**
      * 按用户名列出会话列表。
      * <p>
-     * 缓存策略：空用户名不缓存；null / 空会话列表不缓存（unless）—— 避免用户刚登录产生新会话时，2 分钟 TTL 内持续读到旧的空列表（脏读）。
+     * 缓存策略：键加 sessions: 前缀与 getUserAvaliableSessionId 的 sessionIds: 键隔离；
+     * 空用户名不缓存，null / 空会话列表不缓存（unless）—— 避免用户刚登录产生新会话时，
+     * 2 分钟 TTL 内持续读到旧的空列表（脏读）。
      * </p>
      */
     @Override
-    @Cacheable(cacheNames = USER_SESSIONS_CACHE, key = "#username",
+    @Cacheable(cacheNames = USER_SESSIONS_CACHE, key = "'sessions:' + #username",
         condition = "#username != null and !#username.isEmpty()", unless = "#result == null || #result.isEmpty()")
     @ExpireOn(cacheNames = USER_SESSIONS_CACHE, value = 2, timeUnit = TimeUnit.MINUTES)
     public List<LoginSessionVO> listUserSessions(String username) {
@@ -392,10 +427,14 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
             // 设置额外信息
             vo.setTokenCount(accessTokens.size());
 
-            // 计算有效的刷新令牌数量
+            // 计算有效的刷新令牌数量。listSessions 返回存储原始状态（不做惰性过期修正），
+            // 自然到期但从未被读取的令牌在库中仍为 ACTIVE，须叠加到期时刻判定，
+            // 否则死令牌被计入活跃数、会话被误判为在线
+            long now = System.currentTimeMillis();
             long activeRefreshTokens = sessionTokens.stream()
                 .filter(token -> token.getTokenType() == TokenTypeEnum.REFRESH_TOKEN)
                 .filter(token -> token.getStatus() == TokenStatusEnum.ACTIVE)
+                .filter(token -> token.getExpireTime() == null || token.getExpireTime().getTime() >= now)
                 .count();
             vo.setActiveRefreshTokenCount((int) activeRefreshTokens);
 
@@ -420,8 +459,8 @@ public class DefaultUserLoginInfoService extends AbstractUserLoginInfoService im
             // 如果创建时间都存在
             if (createTime1 != null && createTime2 != null) {
                 // 比较创建日期（年月日）
-                Date date1 = DateUtil.beginOfDay(createTime1);
-                Date date2 = DateUtil.beginOfDay(createTime2);
+                Date date1 = TimeUtil.beginOfDay(createTime1);
+                Date date2 = TimeUtil.beginOfDay(createTime2);
 
                 int dateCompare = date2.compareTo(date1); // 按创建日期降序排序
                 if (dateCompare != 0) {

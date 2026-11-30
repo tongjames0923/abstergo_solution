@@ -3,6 +3,7 @@ package com.tbs.app.service.impl.view;
 import com.tbs.app.service.view.IViewService;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
@@ -15,16 +16,16 @@ import com.tbs.shared.pojo.model.view.FormField;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.view.IPropertyValueTransformer;
 import com.tbs.view.constant.ViewConstants;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
-import static com.tbs.app.service.impl.CacheNamesConstants.VIEW_FORM_CACHE;
-
-import jakarta.annotation.Resource;
-import jakarta.transaction.Transactional;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static com.tbs.app.service.impl.CacheNamesConstants.VIEW_FORM_CACHE;
 
 @Slf4j
 public class ViewServiceImpl implements IViewService {
@@ -67,7 +68,8 @@ public class ViewServiceImpl implements IViewService {
                     result.put(propertyValue.getName(), value);
                 }
             } catch (ClassNotFoundException e) {
-                throw new RuntimeException("属性值转换失败: " + propertyValue.getValue(), e);
+                AssertUtil.throwError(() -> new RuntimeException(
+                    I18nUtil.get("system.property.value.convert.failed", propertyValue.getValue()), e));
             }
         }
         return result;
@@ -214,7 +216,7 @@ public class ViewServiceImpl implements IViewService {
         return formConfig;
     }
 
-    @Transactional(rollbackOn = RuntimeException.class)
+    @Transactional(rollbackFor = RuntimeException.class)
     @Override
     public DynamicFormConfigrationEntity saveForm(FormConfig formConfig) {
         AssertUtil.isTrue(formConfig == null).message("表单配置不能为空").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -243,7 +245,7 @@ public class ViewServiceImpl implements IViewService {
     }
 
     @Override
-    @Transactional(rollbackOn = RuntimeException.class)
+    @Transactional(rollbackFor = RuntimeException.class)
     @CacheEvict(cacheNames = VIEW_FORM_CACHE, key = "#formConfigId")
     public DynamicFormConfigrationEntity updateForm(Long formConfigId, FormConfig formConfig) {
         AssertUtil.isTrue(formConfigId == null).message("表单配置ID不能为空")

@@ -1,14 +1,14 @@
 import axios from 'axios'
-import { Loading, Message, MessageBox, Notification } from 'element-ui'
+import {Loading, Message, MessageBox, Notification} from 'element-ui'
 import store from '@/store'
-import { getToken } from '@/utils/auth'
+import {getToken} from '@/utils/auth'
 import settings from '@/settings'
 import i18n from '@/i18n'
 
 // create an axios instance
 const service = axios.create({
   baseURL: process.env.VUE_APP_BASE_API, // url = base url + request url
-  withCredentials: true, // send cookies when cross-domain requests
+  withCredentials: true // send cookies when cross-domain requests
   // 全局超时：后端/网关无响应时请求必须能失败返回，
 })
 
@@ -88,8 +88,12 @@ const refreshTokenHandler = async(response) => {
 
   try {
     await store.dispatch('user/refreshToken')
+    const newToken = getToken()
+    // 触发刷新的请求自身也须换上新令牌重试：请求拦截器对已携带 Authorization 头的配置
+    // 不覆盖，留着旧令牌重试必再回未登录码（_retry 已置位），会被误判为刷新无效而强制重登
+    config.headers[settings.tokenHeader] = newToken
     // 处理队列中的请求
-    processQueue(null, getToken())
+    processQueue(null, newToken)
     // 修复：确保不会重复添加baseURL
     if (config.baseURL && config.url.startsWith(config.baseURL)) {
       // 如果URL已经包含了baseURL，则创建一个新的配置对象，避免重复
@@ -104,6 +108,8 @@ const refreshTokenHandler = async(response) => {
     processQueue(err, null)
     throw err
   } finally {
+    // 单飞锁标志置回字面量：并发请求已在入口 isRefreshing 分支转入等待队列，不存在读改写竞态
+    // eslint-disable-next-line require-atomic-updates
     isRefreshing = false
     // 关闭加载提示
     if (refreshLoadingInstance) {

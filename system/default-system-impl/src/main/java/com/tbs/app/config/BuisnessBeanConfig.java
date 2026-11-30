@@ -1,14 +1,22 @@
 package com.tbs.app.config;
 
 import com.tbs.app.service.company.ISystemCompanyService;
+import com.tbs.app.service.condition.IConditionRuleService;
 import com.tbs.app.service.department.IDepartmentUserRelationService;
 import com.tbs.app.service.department.ISystemDepartmentService;
+import com.tbs.app.service.event.IEventActionService;
+import com.tbs.app.service.event.IEventSubscriptionService;
 import com.tbs.app.service.genericapi.IGenericApiService;
+import com.tbs.app.service.genericapi.ISystemGenericApiParamService;
 import com.tbs.app.service.impl.company.CompanyTreeStructService;
 import com.tbs.app.service.impl.company.SimpleCompanyService;
+import com.tbs.app.service.impl.condition.ConditionRuleServiceImpl;
 import com.tbs.app.service.impl.department.DepartmentTreeStructService;
+import com.tbs.app.service.impl.event.EventActionServiceImpl;
+import com.tbs.app.service.impl.event.EventSubscriptionServiceImpl;
 import com.tbs.app.service.impl.department.SimpleDepartmentService;
 import com.tbs.app.service.impl.department.SimpleDepartmentUserRelationService;
+import com.tbs.app.service.impl.genericapi.GenericApiParamServiceImpl;
 import com.tbs.app.service.impl.genericapi.GenericApiServiceImpl;
 import com.tbs.app.service.impl.push.*;
 import com.tbs.app.service.impl.role.SimpleRoleGroupServiceImpl;
@@ -170,6 +178,21 @@ public class BuisnessBeanConfig {
         return new GenericApiServiceImpl();
     }
 
+    /**
+     * 泛化API入参定义服务
+     * <p>
+     * 新版泛化调用链路的元信息真源：标准增删改查沿用服务模板，额外提供按 apiId 读取整组入参定义。
+     * </p>
+     *
+     * @return 泛化API入参定义服务实例
+     */
+    @Bean
+    @ConditionalOnMissingBean(ISystemGenericApiParamService.class)
+    @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
+    public ISystemGenericApiParamService systemGenericApiParamService() {
+        return new GenericApiParamServiceImpl();
+    }
+
     @Bean
     @ConditionalOnMissingBean(ISystemRoleGroupService.class)
     @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
@@ -199,6 +222,27 @@ public class BuisnessBeanConfig {
     }
 
     @Bean
+    @ConditionalOnMissingBean(IConditionRuleService.class)
+    @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
+    public IConditionRuleService conditionRuleService() {
+        return new ConditionRuleServiceImpl();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(IEventSubscriptionService.class)
+    @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
+    public IEventSubscriptionService eventSubscriptionService() {
+        return new EventSubscriptionServiceImpl();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(IEventActionService.class)
+    @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
+    public IEventActionService eventActionService() {
+        return new EventActionServiceImpl();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(IPushNotifyService.class)
     @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
     public IPushNotifyService pushNotifyService() {
@@ -206,7 +250,6 @@ public class BuisnessBeanConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean(INotifyReceiverResolver.class)
     @ConditionalOnProperty(prefix = "tbs.system", value = "enable", havingValue = "true")
     public INotifyReceiverResolver notifyReceiverResolver() {
         return new TopicPrefixNotifyReceiverResolver();

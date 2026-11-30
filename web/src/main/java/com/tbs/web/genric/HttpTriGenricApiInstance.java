@@ -3,6 +3,7 @@ package com.tbs.web.genric;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.exception.FormattedRuntimeException;
+import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.framework.SpringUtil;
@@ -27,9 +28,16 @@ import java.util.stream.Collectors;
  * <p>
  * 利用Dubbo 3.3+ Triple协议的HTTP支持，直接通过HTTP POST调用远程服务。 调用格式: POST http://{host}:{port}/{interfaceName}/{methodName}
  * </p>
+ * <p>
+ * 现状：无任何构造点（旧控制器也只建 Dubbo 泛化实例），且序列化会把 POJO 参数压成字符串，接线即错。
+ * </p>
  *
  * @author abstergo
+ * @deprecated 未接线的旧链路残留实现。若需要 Triple/HTTP 来源，参照新链路重做
+ * （{@link ConfiguredGenricApiInstance} + 新增一个装配复用 {@code GenericArgumentAssembler} 的协议实现）；
+ * 无接管者前建议直接删除，判定记录在 {@code docs/generic-api-architecture-rethink.md} 第四节遗留项。
  */
+@Deprecated
 @Slf4j
 public class HttpTriGenricApiInstance extends AbstractGenricApiInstance<Serializable> {
 
@@ -134,7 +142,8 @@ public class HttpTriGenricApiInstance extends AbstractGenricApiInstance<Serializ
             } else {
                 log.warn("Triple HTTP调用失败, url={}, status={}, body={}", url, response.statusCode(),
                     response.body());
-                throw new RuntimeException("Triple HTTP调用失败: HTTP " + response.statusCode());
+                AssertUtil.throwError(() -> new RuntimeException(
+                    I18nUtil.get("web.generic.triple.http.failed", response.statusCode())));
             }
         } catch (FormattedRuntimeException e) {
             AssertUtil.isTrue(true).cause(e).throwIt();

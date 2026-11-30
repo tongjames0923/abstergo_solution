@@ -1,34 +1,38 @@
 package com.tbs.app.controller.privates.admin;
 
-
+import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.form.DisableTokenForm;
+import com.tbs.app.service.event.EventReportSupport;
+import com.tbs.app.service.event.reporter.BusinessEventReporter;
 import com.tbs.app.service.user.ISystemUserService;
+import com.tbs.app.web.AbstractCrudController;
+import com.tbs.common.data.PageVO;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
-import com.tbs.app.web.AbstractCrudController;
+import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.shared.interfaces.service.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonSystemUserQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemUserEntity;
-import com.tbs.web.enums.TokenStatusEnum;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.security.issuance.center.ITokenIssuanceCenter;
 import com.tbs.web.security.token.ITokenModel;
+import com.tbs.web.security.token.ITokenRemover;
 import com.tbs.web.security.user.IUserLoginInfoService;
 import com.tbs.web.security.user.vo.LoginSessionVO;
-import com.tbs.knife4j.annotation.AjaxResponseType;
-import com.tbs.common.data.PageVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.annotation.Resource;
-import jakarta.validation.Valid;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -54,6 +58,17 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Resource
     private ITokenIssuanceCenter center;
 
+    @Resource
+    private ITokenRemover tokenRemover;
+
+    @Resource
+    private EventReportSupport eventReportSupport;
+
+    /**
+     * 获取服务实例
+     *
+     * @return 当前控制器对应的业务服务
+     */
     @Override
     public IServiceTemplate<SystemUserEntity, Long> getService() {
         return service;
@@ -74,7 +89,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户数据", description = "根据用户ID获取用户数据详细信息")
     @ApiResponse(responseCode = "200", description = "成功获取用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.USER_QUERY + ")")
     public AjaxResult get(@Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
         var user = getService().queryById(id);
         AssertUtil.isTrue(user == null).i18n("user.not.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -94,10 +109,14 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "保存用户数据", description = "创建或更新用户数据信息")
     @ApiResponse(responseCode = "200", description = "成功保存用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.SAVE.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.USER_SAVE + ")")
     public AjaxResult save(
         @Parameter(name = "entity", description = "用户信息", required = true) @RequestBody SystemUserEntity entity) {
-        return super.save(entity);
+        boolean created = entity != null && entity.getId() == null;
+        AjaxResult result = super.save(entity);
+        reportUserEvent(created ? BusinessEventReporter.EVENT_USER_CREATED : BusinessEventReporter.EVENT_USER_UPDATED,
+            entity == null ? null : entity.getId(), entity == null ? null : entity.getUserName());
+        return result;
     }
 
     /**
@@ -112,9 +131,28 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "删除用户数据", description = "根据用户ID删除用户数据")
     @ApiResponse(responseCode = "200", description = "成功删除用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.SAVE.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.USER_SAVE + ")")
     public AjaxResult delete(@Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
-        return super.delete(id);
+        SystemUserEntity user = service.queryById(id);
+        AjaxResult result = super.delete(id);
+        reportUserEvent(BusinessEventReporter.EVENT_USER_DELETED, id, user == null ? null : user.getUserName());
+        return result;
+    }
+
+    /**
+     * 上报用户事件。
+     *
+     * <p>埋点失败的异常由上报门面吞掉，不影响主流程返回。</p>
+     *
+     * @param eventCode 事件编码
+     * @param userId    用户ID
+     * @param userName  用户名
+     */
+    private void reportUserEvent(String eventCode, Long userId, String userName) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put(BusinessEventReporter.PARAM_USER_ID, userId);
+        params.put(BusinessEventReporter.PARAM_USER_NAME, userName);
+        eventReportSupport.reportQuietly(BusinessEventReporter.REPORTER_ID, eventCode, params);
     }
 
     /**
@@ -131,7 +169,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "查询用户数据", description = "根据条件查询用户数据列表，支持分页")
     @ApiResponse(responseCode = "200", description = "成功查询用户数据列表",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.USER_QUERY + ")")
     public AjaxResult query(
         @Parameter(name = "criteria", description = "查询条件") @RequestBody CommonSystemUserQueryCriteria criteria,
         @Parameter(name = "pageNum", description = "页码") @RequestParam(required = false) Long pageNum,
@@ -149,7 +187,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户登录会话列表", description = "根据用户ID获取用户登录会话列表")
     @ApiResponse(responseCode = "200", description = "成功获取用户登录会话列表",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginSessionVO.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.LOGIN_QUERY + ")")
     public List<LoginSessionVO> getUserSessions(
         @Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
         var user = getService().queryById(id);
@@ -167,7 +205,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户登录会话的Token数据", description = "根据会话ID获取用户登录会话的Token数据")
     @ApiResponse(responseCode = "200", description = "成功获取用户登录会话的Token数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = ITokenModel.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.LOGIN_QUERY + ")")
     public List<ITokenModel> listTokensBySessionId(@Parameter(name = "sessionId", description = "用户登录会话ID",
         required = true) @PathVariable String sessionId) {
         return center.getTokensBySessionId(sessionId).stream().collect(Collectors.toList());
@@ -181,7 +219,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
      */
     @PostMapping("token/disable/")
     @AjaxResponseType(void.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.OPERATE.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.LOGIN_OPERATE + ")")
     public AjaxResult tokenDisable(@RequestBody @Valid DisableTokenForm form) {
         var user = getService().queryById(form.getUserId());
         AssertUtil.isTrue(user == null).message("用户不存在").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -190,10 +228,17 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
             .throwIt();
         AssertUtil.isTrue(!Objects.equals(user.getUserName(), tokenModel.getUserName())).message("Token不属于该用户")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        center.setTokenStatus(form.getToken(), TokenStatusEnum.REVOKE);
+        // 经令牌移除器吊销而非直写状态：吊销后回调 ITokenCleanner 连带失效会话快照等派生缓存，
+        // 否则 TTL 窗口内管理面板计数不更新；重复吊销已由移除器校验为“令牌已失效”
+        tokenRemover.revokeToken(tokenModel);
         return successResult(null);
     }
 
+    /**
+     * 获取操作日志业务名称
+     *
+     * @return 业务名称
+     */
     @Override
     public String getBusinessName() {
         return "管理员管理用户数据";

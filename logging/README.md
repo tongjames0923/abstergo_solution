@@ -190,15 +190,13 @@ List<LogOperateTypeView> report = systemLogService.getLogOperateTypeList(7);
 
 ### 启用组件
 
-启动类 `LoggingServiceApplication`：
+启动类 `LoggingServiceApplication`（sql 与方言由 `sql-impl` + `sql-mysql-impl` 依赖自动装配，无需注解）：
 
 ```java
 @SpringBootApplication(scanBasePackages = {"com.tbs.logging"})
-@EnableTbsSql            // sql 模块（注解驱动查询框架）
 @EnableTbsAsyncPack      // async 模块
 @EnableTbsCache          // cache 模块（Redisson 缓存管理器）
 @EnableSharedLibBean     // shared 共享库 Bean（含 SystemOperateMapper）
-@UseMysql                // MySQL 方言
 @EnableAspectJAutoProxy(exposeProxy = true)
 @EnableTbsRedis          // Redisson
 @EnableDubbo             // Dubbo 服务暴露
@@ -217,7 +215,7 @@ cd logging/logging-impl
 mvn spring-boot:run
 ```
 
-表结构经 JPA `ddl-auto: update` 自动建表/更新，无需手工 DDL。模块未内置 `.env` 文件（依赖 spring-dotenv，可自行在运行目录提供），环境变量需经进程环境注入：
+表结构经 jkit-sql-auto（`jkit.sql.auto.mode: update`）自动建表/更新，无需手工 DDL。模块未内置 `.env` 文件（依赖 spring-dotenv，可自行在运行目录提供），环境变量需经进程环境注入：
 
 | 变量 | 兜底默认 | 说明 |
 |------|----------|------|
@@ -295,7 +293,7 @@ tbs:
 
 - 驱动 `com.p6spy.engine.spy.P6SpyDriver`（SQL 打印），URL `jdbc:p6spy:mysql://...`；
 - HikariCP：最小空闲 5 / 最大 20 / 连接超时 30s / 空闲超时 600s / 最大存活 1800s / 测试查询 `SELECT 1`；
-- JPA `ddl-auto: update`，MyBatis 驼峰映射。
+- `jkit.sql.auto.mode: update`，MyBatis 驼峰映射。
 
 ### 消息队列（application-mq.yml）
 

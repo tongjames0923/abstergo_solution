@@ -307,6 +307,7 @@ CREATE TABLE `sys_generic_api` (
   `api_id` varchar(100) NOT NULL COMMENT 'API唯一标识',
   `api_name` varchar(200) NOT NULL COMMENT 'API名称',
   `app_name` varchar(100) NOT NULL COMMENT '服务应用名（用于服务发现）',
+  `business` varchar(100) DEFAULT NULL COMMENT '业务分区（Dubbo group），留空只匹配无group的提供者，*表示不限',
   `create_by` bigint DEFAULT NULL COMMENT '创建者用户ID',
   `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
   `description` varchar(500) DEFAULT NULL COMMENT '描述信息',
@@ -323,6 +324,30 @@ CREATE TABLE `sys_generic_api` (
   KEY `idx_generic_api_app_name` (`app_name`),
   KEY `idx_generic_api_flag` (`flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='泛化API配置表';
+
+-- ----------------------------
+-- Table structure for sys_generic_api_param
+-- 与实体 SystemGenericApiParamEntity 的 @Table/@Index 声明一一对应
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_generic_api_param`;
+CREATE TABLE `sys_generic_api_param` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花算法生成）',
+  `api_id` varchar(100) DEFAULT NULL COMMENT '所属泛化API标识（援引 sys_generic_api.api_id）',
+  `create_by` bigint DEFAULT NULL COMMENT '创建者用户ID',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  `description` varchar(500) DEFAULT NULL COMMENT '参数说明',
+  `example` varchar(500) DEFAULT NULL COMMENT '示例值（JSON字面量文本）',
+  `flag` int DEFAULT NULL COMMENT '状态标识：1-启用，-1-禁用，0-删除',
+  `param_name` varchar(100) DEFAULT NULL COMMENT '参数名，空表示只支持按位置传参',
+  `param_order` int DEFAULT NULL COMMENT '参数顺序，从0开始',
+  `param_type` varchar(300) DEFAULT NULL COMMENT '参数类型：擦除后的JVM类名或基本类型关键字，不写泛型',
+  `required_flag` bit(1) DEFAULT NULL COMMENT '是否必填',
+  `update_by` bigint DEFAULT NULL COMMENT '更新者用户ID',
+  `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_generic_api_param_api_id` (`api_id`),
+  KEY `idx_generic_api_param_flag` (`flag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='泛化API入参定义表';
 
 -- ----------------------------
 -- Table structure for sys_login_info
@@ -689,5 +714,76 @@ CREATE TABLE `view_route_version` (
   PRIMARY KEY (`id`),
   KEY `idx_group` (`route_group`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视图路由版本表';
+
+-- ----------------------------
+-- Table structure for sys_condition_rule
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_condition_rule`;
+CREATE TABLE `sys_condition_rule` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `rule_code` varchar(64) NOT NULL COMMENT '规则编码，全局唯一',
+  `rule_name` varchar(128) NOT NULL COMMENT '规则名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '规则说明',
+  `getter_id` varchar(128) NOT NULL COMMENT '顶层取值器 ID',
+  `invocation_json` text NOT NULL COMMENT '运行时调用载荷（ParamValue 列表 JSON）',
+  `editor_json` text COMMENT '前端编辑器状态快照 JSON',
+  `enabled` int NOT NULL DEFAULT 1 COMMENT '是否启用：1 启用，0 停用',
+  `flag` int DEFAULT NULL COMMENT '逻辑删除标志：1 有效，0 删除',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
+  `create_by` bigint DEFAULT NULL COMMENT '创建者',
+  `update_by` bigint DEFAULT NULL COMMENT '更新者',
+  PRIMARY KEY (`id`),
+  KEY `idx_condition_rule_code` (`rule_code`),
+  KEY `idx_condition_rule_enabled` (`enabled`),
+  KEY `idx_condition_rule_flag` (`flag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='条件规则表';
+
+-- ----------------------------
+-- Table structure for sys_event_subscription
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_event_subscription`;
+CREATE TABLE `sys_event_subscription` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `reporter_id` varchar(128) NOT NULL COMMENT '事件上报器 ID',
+  `event_code` varchar(128) NOT NULL COMMENT '事件编码',
+  `trigger_id` varchar(128) NOT NULL COMMENT '触发器 ID',
+  `rule_code` varchar(64) DEFAULT NULL COMMENT '条件规则编码，为空表示不做条件判定',
+  `sort_order` int DEFAULT NULL COMMENT '执行顺序，升序',
+  `enabled` int NOT NULL DEFAULT 1 COMMENT '是否启用：1 启用，0 停用',
+  `flag` int DEFAULT NULL COMMENT '逻辑删除标志：1 有效，0 删除',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
+  `create_by` bigint DEFAULT NULL COMMENT '创建者',
+  `update_by` bigint DEFAULT NULL COMMENT '更新者',
+  PRIMARY KEY (`id`),
+  KEY `idx_event_subscription_event` (`reporter_id`,`event_code`,`sort_order`),
+  KEY `idx_event_subscription_enabled` (`enabled`),
+  KEY `idx_event_subscription_flag` (`flag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件订阅表';
+
+-- ----------------------------
+-- Table structure for sys_event_action
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_event_action`;
+CREATE TABLE `sys_event_action` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `reporter_id` varchar(128) NOT NULL COMMENT '事件上报器 ID',
+  `event_code` varchar(128) NOT NULL COMMENT '事件编码',
+  `action_id` varchar(128) NOT NULL COMMENT '动作 ID',
+  `action_name` varchar(128) DEFAULT NULL COMMENT '动作名称展示快照',
+  `param_json` text COMMENT '运行时动作参数（ParamValue 列表 JSON）',
+  `sort_order` int DEFAULT NULL COMMENT '执行顺序，升序',
+  `enabled` int NOT NULL DEFAULT 1 COMMENT '是否启用：1 启用，0 停用',
+  `flag` int DEFAULT NULL COMMENT '逻辑删除标志：1 有效，0 删除',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
+  `create_by` bigint DEFAULT NULL COMMENT '创建者',
+  `update_by` bigint DEFAULT NULL COMMENT '更新者',
+  PRIMARY KEY (`id`),
+  KEY `idx_event_action_event` (`reporter_id`,`event_code`,`sort_order`),
+  KEY `idx_event_action_enabled` (`enabled`),
+  KEY `idx_event_action_flag` (`flag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件动作绑定表';
 
 SET FOREIGN_KEY_CHECKS = 1;

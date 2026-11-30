@@ -10,6 +10,7 @@ import com.tbs.web.genric.AbstractAuthGenricApiController;
 import com.tbs.web.genric.AbstractGenricApiInstance;
 import com.tbs.web.genric.DubboGenricApiInstance;
 import com.tbs.web.uitl.DubboUtils;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.dubbo.config.ApplicationConfig;
 import org.apache.dubbo.config.RegistryConfig;
@@ -17,7 +18,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -28,58 +28,80 @@ import java.util.Objects;
  * <p>
  * 提供需要认证的泛化API调用功能，配置信息从数据库实体中获取
  * </p>
+ * <p>
+ * 本控制器属于旧泛化调用链路（仅承载 {@code POST /private/genric/invoke}），与需登录的新入口 {@code POST
+ * /private/genric/call/{apiId}} 并行存活。
+ * </p>
  *
  * @author abstergo
+ * @since 1.0.0
+ * @deprecated 旧认证信封入口。替代：{@link GenricInvokeController}（参数定义取自
+ *             sys_generic_api_param， 响应单层，坐标按 business 约束）；旧入口无调用量后的首个发布版本移除。
  */
+@Deprecated
 @Slf4j
 @RestController
 @RequestMapping("/private/genric")
 @PreAuthorize("@preAuthUtils.accountActived")
 public class GenricController extends AbstractAuthGenricApiController {
 
-    @Resource
-    IGenericApiService genericApiService;
+	@Resource
+	IGenericApiService genericApiService;
 
-    @Resource
-    private ApplicationConfig applicationConfig;
+	@Resource
+	private ApplicationConfig applicationConfig;
 
-    @Resource
-    private RegistryConfig registryConfig;
+	@Resource
+	private RegistryConfig registryConfig;
 
-    @Override
-    public String getBusinessName() {
-        return "泛化调用接口";
-    }
+	/**
+	 * 获取操作日志业务名称
+	 *
+	 * @return 业务名称
+	 */
+	@Override
+	public String getBusinessName() {
+		return "泛化调用接口";
+	}
 
-    @Override
-    protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) {
-        // 从数据库获取API配置，而不是从字典
-        SystemGenericApiEntity apiConfig = genericApiService.getByApiId(id);
-        AssertUtil.isTrue(apiConfig == null).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n("generic.api.not.exists").params(id).throwIt();
-        AssertUtil.isTrue(!Objects.equals(CommonFlagEnum.ACTIVE.getCode(), apiConfig.getFlag()))
-            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).i18n("generic.api.disabled").params(apiConfig.getApiName())
-            .throwIt();
-        // 通过服务发现获取实例地址
-        var services = DubboUtils.getServiceInstance(apiConfig.getAppName());
-        AssertUtil.isTrue(CollUtil.isEmpty(services)).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n("generic.api.service.instance.not.found").params(apiConfig.getAppName()).throwIt();
+	/**
+	 * 按 API 标识从数据库配置构建 Dubbo 泛化实例
+	 * <p>
+	 * 校验配置存在且已启用，再经服务发现生成实例列表。
+	 * </p>
+	 *
+	 * @param id API 标识
+	 * @return 泛化 API 实例集合
+	 */
+	@Override
+	protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) {
+		// 从数据库获取API配置，而不是从字典
+		SystemGenericApiEntity apiConfig = genericApiService.getByApiId(id);
+		AssertUtil.isTrue(apiConfig == null).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
+				.i18n("generic.api.not.exists").params(id).throwIt();
+		AssertUtil.isTrue(!Objects.equals(CommonFlagEnum.ACTIVE.getCode(), apiConfig.getFlag()))
+				.errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).i18n("generic.api.disabled")
+				.params(apiConfig.getApiName()).throwIt();
+		// 通过服务发现获取实例地址
+		var services = DubboUtils.getServiceInstance(apiConfig.getAppName());
+		AssertUtil.isTrue(CollUtil.isEmpty(services)).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
+				.i18n("generic.api.service.instance.not.found").params(apiConfig.getAppName()).throwIt();
 
-        List<AbstractGenricApiInstance> instances = new ArrayList<>();
-        for (var service : services) {
-            // 从预认证Bean名称字符串解析为数组
-            String[] preAuthBeanNames = null;
-            if (apiConfig.getPreAuthBeans() != null && !apiConfig.getPreAuthBeans().trim().isEmpty()) {
-                preAuthBeanNames = apiConfig.getPreAuthBeans().split(",");
-                // 去除每个Bean名称的前后空格
-                for (int i = 0; i < preAuthBeanNames.length; i++) {
-                    preAuthBeanNames[i] = preAuthBeanNames[i].trim();
-                }
-            }
-            instances.add(new DubboGenricApiInstance(applicationConfig, registryConfig, id, apiConfig.getVersion(),
-                apiConfig.getNeedAuth(),
-                apiConfig.getInterfaceName(), apiConfig.getMethodName(), preAuthBeanNames));
-        }
-        return instances;
-    }
+		List<AbstractGenricApiInstance> instances = new ArrayList<>();
+		for (var service : services) {
+			// 从预认证Bean名称字符串解析为数组
+			String[] preAuthBeanNames = null;
+			if (apiConfig.getPreAuthBeans() != null && !apiConfig.getPreAuthBeans().trim().isEmpty()) {
+				preAuthBeanNames = apiConfig.getPreAuthBeans().split(",");
+				// 去除每个Bean名称的前后空格
+				for (int i = 0; i < preAuthBeanNames.length; i++) {
+					preAuthBeanNames[i] = preAuthBeanNames[i].trim();
+				}
+			}
+			instances.add(new DubboGenricApiInstance(applicationConfig, registryConfig, id, apiConfig.getVersion(),
+					apiConfig.getNeedAuth(), apiConfig.getInterfaceName(), apiConfig.getMethodName(),
+					preAuthBeanNames));
+		}
+		return instances;
+	}
 }

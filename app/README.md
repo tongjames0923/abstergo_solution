@@ -13,6 +13,7 @@ Abstergo Solution 的**主应用入口**（pom 描述：后端 web 运行包）�
 - [核心配置类与服务](#核心配置类与服务)
 - [定时任务](#定时任务)
 - [特殊机制](#特殊机制)
+- [事件订阅与动作编排链路](#事件订阅与动作编排链路)
 - [构建与部署](#构建与部署)
 - [注意事项](#注意事项)
 - [包结构](#包结构)
@@ -63,7 +64,7 @@ docker compose up -d
 
 ### 2. 初始化数据库
 
-应用库默认 `core_app`（JPA `ddl-auto: update` 启动时自动建表）；业务数据表结构由 shared 模块实体承载。
+应用库默认 `core_app`（jkit-sql-auto `mode: update` 启动时自动建表）；业务数据表结构由 shared 模块实体承载。
 
 ### 3. 启动应用
 
@@ -86,13 +87,11 @@ java -jar app/target/app-1.0-SNAPSHOT.jar
 
 ## 启动类与注解装配
 
-`AppApplication` 共叠加 **16 个平台注解**（模块能力的启用开关）：
+`AppApplication` 共叠加 **14 个平台注解**（模块能力的启用开关；sql 已改为自动装配，不再占用注解）：
 
 ```java
 @SpringBootApplication(scanBasePackages = {"com.tbs.app"})
 @EnableWebPack                // web：Spring Security + 令牌认证 + 统一响应（含 @EnableCommonPack）
-@EnableTbsSql                 // sql：QueryEngine（需配合下方 @UseMysql 方言）
-@UseMysql                     // MySQL 方言（SqlDialect 装配）
 @EnableTbsAsyncPack           // async：线程池/事件广播/调度
 @EnableTbsCache               // cache：TTL/多级缓存
 @EnableRabbitMq               // rabbitmq：MQ 收发
@@ -107,6 +106,8 @@ java -jar app/target/app-1.0-SNAPSHOT.jar
 @EnableDubbo                  // Dubbo RPC（应用名 dubbo-app-system-service）
 @EnableScriptEngine           // script-engine：SpEL 引擎
 ```
+
+> **sql 无启用注解**：依赖 `sql-impl` + `sql-mysql-impl`（方言）到位后，由 Spring Boot `AutoConfiguration.imports` 自动装配 QueryEngine/SqlDialect/事务/Mapper 扫描，无需 `@EnableTbsSql`/`@UseMysql`。
 
 > 注意 `@SpringBootApplication(scanBasePackages = {"com.tbs.app"})`：组件扫描仅限本包，但各平台注解经 AutoRegister 机制注册各自包的 Bean（`com.tbs.web`、`com.tbs.cache` 等），因此无需扩大扫描范围。
 
@@ -230,11 +231,11 @@ app:
 
 | 文件 | 内容 |
 | --- | --- |
-| `application-db.yml` | 数据源：MySQL 驱动、HikariCP（max 20）、JPA `ddl-auto: update`（自动建表）、MyBatis 驼峰映射、`tbs.sql` SQL 观测配置 |
+| `application-db.yml` | 数据源：MySQL 驱动、HikariCP（max 20）、`jkit.sql.auto`（自动建表）、MyBatis 驼峰映射、`tbs.sql` SQL 观测配置 |
 | `application-redis.yml` | Redis 连接 |
 | `application-mq.yml` | RabbitMQ + 手动 ACK |
 | `view-route.yml` | **视图路由 YML 兜底配置**（common/admin/develop 三组菜单，含角色 `MENU.ADMIN`/`MENU.DEV`）；数据库实现启用时此文件不生效 |
-| `i18n/messages-app*.properties` | 前端菜单文案（`view.menu.*` key，中英文） |
+| `i18n/messages-app*.properties` | 前端菜单文案（`view.menu.*` key）与取值器文案（`value.getter.*` key），中英文 |
 
 ## REST API 清单
 
@@ -246,10 +247,13 @@ app:
 
 | 控制器 | 路径 | 接口 |
 | --- | --- | --- |
-| `PublicUserController` | `/public/user` | `POST /login`（账密登录→`ITokenModel`）、`GET /refresh`（无感刷新令牌，无 `IRefreshTokenService` Bean 时返回 468） |
+| `PublicUserController` | `/public/user` | 已废弃：`POST /login`（账密登录→`ITokenModel`）、`GET /refresh`（无感刷新令牌，无 `IRefreshTokenService` Bean 时返回 468）；替代见 `PublicLoginGrantController` |
+| `PublicLoginGrantController` | `/public/user` | 统一登录授权入口：`POST /login/{grantType}`（按授权类型分发到 `ILoginGrantProvider`）、`GET /login-grants`（支持的授权类型） |
 | `PublicGatewayVersionController` | `/public/gateway` | `GET /version`（版本探针，见[特殊机制](#特殊机制)） |
 | `PublicAppVersionUpdateController` | `/public/app-update` | `POST /check`（客户端更新检查） |
-| `PublicGenricController` | `/public/genric` | 泛化 API 调用入口（免认证版）：按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端 |
+| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
+| `PublicGenricInvokeController` | `/public/genric` | 配置驱动的匿名泛化调用新入口：`POST /call/{apiId}`（参数定义取自 `sys_generic_api_param`）；`need_auth=true` 的登记项禁止走本入口 |
+| `PublicOssDownloadCodeController` | `/public/oss/download-code` | `GET /download?code=` 免认证下载（与私有下载码管理配套） |
 | `PublicTestController` | `/public` | 测试接口（条件装配）：树结构 `getChildren`/`getParentNodes`/`deleteNode`、SpEL `scriptTest` |
 
 ### 私有接口（/private）
@@ -274,9 +278,18 @@ app:
 | `AppVersionCompatibilityPolicyController` | `/private/admin/app-version-policy` | 版本兼容策略：CRUD + `POST enable/disable/{id}` + `POST check` |
 | `AppPackageController` | `/private/admin/app-package` | 安装包管理：CRUD + `GET listByVersion/{versionId}` |
 | `GenericApiController` | `/private/admin/generic-api` | 泛化 API 配置管理：CRUD + `POST enable/disable/{apiId}` + `GET allPreAuth` |
-| `GenricController` | `/private/genric` | 泛化 API 调用入口（认证版，当前用户注入） |
+| `GenricController` | `/private/genric` | 已废弃：旧认证信封入口 `POST /private/genric/invoke`（当前用户注入）；替代见 `GenricInvokeController` |
 | `AdminSystemLogController` | `/private/log` | 操作日志报表：`GET listWithOpType`、`GET operateTypes`、`POST listRecord`、`POST forceFlush` |
 | `PrivateTestController` | `/private` | 测试接口（条件装配）：`GET /test`、`GET /testAuth` |
+| `EventSubscriptionController` | `/private/event-subscription` | 订阅编排：`GET reporters` / `events?reporterId=` / `triggers` / `by-event`、`POST query` / `save` / `save-event` / `report`、`POST delete/{id}` / `enable/{id}` / `disable/{id}`；权限 `API.DEV.EVENT.SUBSCRIPTION.*` |
+| `EventActionController` | `/private/event-action` | 动作编排：`GET actions` / `by-event`、`POST query` / `save` / `save-event` / `test`、`POST delete/{id}` / `enable/{id}` / `disable/{id}`；权限 `API.DEV.EVENT.ACTION.*` |
+| `ConditionRuleController` | `/private/condition-rule` | 条件规则 CRUD + 启停 + `POST evaluate/{ruleCode}`（只返回布尔值，规则不可用为 false） |
+| `ThirdPartyController` | `/private/admin/third-party` | 第三方应用接出登记 CRUD（继承 `AbstractCrudController`，业务校验下沉服务层） |
+| `GenricInvokeController` | `/private/genric` | 配置驱动的认证泛化调用新入口：`POST /call/{apiId}`、`GET /meta/{apiId}`（参数定义取自 `sys_generic_api_param`） |
+| `PrivateExternalIdentityController` | `/private/external-identity` | 外部身份绑定：`GET /my`、`GET /types`、`POST /self-bind/{identityType}`、`GET /page`、`POST /bind`、解绑 |
+| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
+| `SsePushController` | `/private/push/sse` | SSE 推送通道 HTTP 接入（薄壳，逻辑委托协议层） |
+| `SsePushAuthController` | SSE 连接认证 | 连接建立第一步的认证入口（薄壳，逻辑委托 `PushCredentialService`） |
 
 > 具体参数与响应结构见 `doc.html`（Swagger 注解齐全，含 `@AjaxResponseType` 包装响应 Schema）。
 
@@ -310,14 +323,16 @@ app:
 | --- | --- |
 | `AppExecutor` | XXL-Job 任务执行器（见[定时任务](#定时任务)） |
 | `CacheListenner` | 缓存键收集器：`onPut`/`onEvict` 等事件把缓存键登记进 `CACHE_INFO_HOLDER` DataHolder（供 `CacheController` 的 keys 查询；经 Redis 持有，多实例共享） |
+| `getter/` | 值获取器集合（见[值获取器](#值获取器动态事件条件来源)）：系统信息/当前用户/日期时间/配置属性/数据持有者变量/请求上下文，供脚本与未来动态事件触发系统作为条件来源 |
+| `event/` | 事件上报与动作执行链路（见[事件订阅与动作编排链路](#事件订阅与动作编排链路)）：`EventReportSupport`、`DbEventSubscriptionRegistry`、`ActionParamInterpolator`、`ActionConfigValidator`，以及 `reporter/` / `action/` / `condition/` 子包实现 |
 | `oss/UploadTaskProgressManager` | 内存上传进度注册表：`register/updateTransferred/markSuccess/markFailed/get`，条目 10 分钟过期自动清理，供前端轮询 `GET /private/oss/upload/progress` |
 
 > 业务服务实现（用户/角色/字典/版本/树结构等）位于 `default-system-impl` 模块（同包名 `com.tbs.app.service`），本模块仅做控制器层装配。
 
 ### form / vo
 
-- form：`LoginForm`（登录）、`CacheForm`、`DicSaveForm`/`DicItemSaveForm`/`DicSearchForm`/`DicItemSearchForm`（字典）、`DisableTokenForm`（令牌禁用）
-- vo：`UserInfoVO`（用户信息聚合）、`RoleVO`、`UploadTaskProgressVO`（上传进度：taskId/status/totalBytes/transferredBytes/percentage）
+- form：`LoginForm`（登录）、`CacheForm`、`DicSaveForm`/`DicItemSaveForm`/`DicSearchForm`/`DicItemSearchForm`（字典）、`DisableTokenForm`（令牌禁用）、`EventSubscriptionSaveForm`/`EventActionSaveForm`（按事件整体替换绑定）、`EventActionTestForm`（单动作测试）
+- vo：`UserInfoVO`（用户信息聚合）、`RoleVO`、`UploadTaskProgressVO`（上传进度：taskId/status/totalBytes/transferredBytes/percentage）、`EventActionTestResultVO`（动作测试回执：actionId/success/elapsedMs/errorMsg）
 
 ## 定时任务（AppExecutor）
 
@@ -342,6 +357,67 @@ app:
 | `instancePort` | 当前实例端口（蓝绿切换时区分流量落点） |
 | `viewVersion` | 视图路由配置版本号（版本表 `MAX(id)`，YML 实现时为 0）——**前端菜单缓存比对依据**（app-ui-vue 拉取本地缓存的版本号与之比较，不一致则重新拉取动态路由） |
 
+### 值获取器（动态事件条件来源）
+
+`com.tbs.app.service.getter` 下的 `IValueGetter` 实现由 `IValueGetterService` 统一注册与调用，并经 `ValueGetterController`（`private/value-getter/list|detail|invoke`）暴露给前端调试。取值失败一律返回空字符串，不中断脚本执行。
+
+| Getter ID | 用途 |
+| --- | --- |
+| `SystemInfoGetter` | 主机/系统信息：主机名称、IP、MAC、端口、OS、CPU、内存 |
+| `CurrentUserGetter` | 当前登录会话：登录状态、用户名、会话 ID、令牌过期时间/类型/状态（不返回令牌原文） |
+| `DateTimeGetter` | 当前时间：时间戳、日期时间、日期、时间、年/月/日/星期/小时，可选 Java ZoneId 时区 |
+| `ConfigPropertyGetter` | 配置属性：仅允许 `tbs.`/`app.`/`server.` 前缀及 `spring.application.name`，含敏感词的 key 一律拒绝 |
+| `DataHolderGetter` | 运行时变量：按 holder 名与 key 只读访问本地/Redis DataHolder，默认 `defaultDataHolder` |
+| `RequestContextGetter` | 请求上下文：traceId 或自定义上下文变量 |
+| `ConditionGetter` | 布尔条件：对左右操作数比较输出 true/false，两个操作数都可以是另一次 getter 调用，可嵌套为复合条件 |
+
+`ConditionGetter` 的操作数中，普通字符串按字面量处理；以 `{` 开头的字符串按 JSON 解析为 getter 调用：
+
+```json
+{"getterId":"DateTimeGetter","paramValues":[{"value":"dayOfWeek"}]}
+```
+
+例如左操作数填上述 JSON、运算符选 `ge`、右操作数填 `5`，即「星期 >= 5 则返回 true」。两个操作数都可填 getter 调用以比较两个 getter 的返回值，也可嵌套 `ConditionGetter` 自身构建复合条件（内置循环引用检测，最大嵌套深度 8 层）。大小比较在两边均为数值时按数值比较，否则按字典序；任何取值失败均返回 false。
+
+`AbstractStringValueGetter` 收敛字符串结果构造、参数按下标读取与 i18n 文案解析。文案位于 `i18n/messages-app*.properties` 的 `value.getter.*` 命名空间。`@Component` 实现 `IValueGetter` 即被 `IRegistryCenter` 自动发现，新增 getter 无需改动注册代码。
+
+### 事件订阅与动作编排链路
+
+本模块是事件链路的**接入层**：脚本模块（`script-api`）提供事件/触发器/动作的契约与编排内核，`system` 模块提供服务与存储实现，本模块负责埋点、持久化覆盖、动作实现与 HTTP 管理接口。
+
+```
+业务代码埋点（AdminUserController / PrivateUserController）
+  → EventReportSupport.reportQuietly(reporterId, eventCode, params)
+  → IEventOrchestrator.report(envelope)
+      → BusinessEventReporter.report（编排层已完成校验，上报器记录审计日志；返回汇总结果由编排层组装）
+      → DbEventSubscriptionRegistry.find（sys_event_subscription，@Primary 覆盖内存实现）
+      → ConditionRuleTrigger → ConditionRuleConditionEvaluator → ConditionRuleEvaluator
+          → IValueGetterService.invokeValueGetter（sys_condition_rule 中 getter 编排）
+      → ConditionActionTriggerCallback
+          → sys_event_action（顺序读取启用绑定）
+          → ActionParamInterpolator（${paramName} 替换为事件参数）
+          → ITriggerAction.execute（PushNotifyAction / LogEventAction）
+```
+
+| 类 | 职责 |
+| --- | --- |
+| `service/event/EventReportSupport` | 统一上报门面：把 `Map`/`Collection` 参数转成 `ParamValue` 并构造 `EventEnvelope`；`reportQuietly` 捕获全部异常只记 warn，保证事件链路故障不影响主业务 |
+| `service/event/reporter/BusinessEventReporter` | 声明用户事件 `user.created` / `user.updated` / `user.deleted` / `user.loggedOut`，参数 `userId` / `userName` 均带 `ParamType` 元数据 |
+| `service/event/DbEventSubscriptionRegistry` | `@Primary` 覆盖脚本模块 `InMemoryEventSubscriptionRegistry`；每次读取实时查库，写操作走 `IEventSubscriptionService.replaceByEvent` 增量合并 |
+| `service/event/condition/ConditionActionTriggerCallback` | 继承 `AbstractActionConditionTriggerCallback`，一次查询解析全部动作绑定；参数 JSON 非法或动作未注册时跳过该动作并 warn |
+| `service/event/ActionParamInterpolator` | 用正则解析 `${paramName}` 占位符，仅替换本次事件参数中存在的同名参数 |
+| `service/event/ActionConfigValidator` | 保存前校验动作已注册、`paramJson` 为合法 `List<ParamValue>` 数组 |
+| `service/event/action/PushNotifyAction` | 复用 `IPushNotifyService.send`，参数含 `msgType` / `title` / `content` / `priority` / `topic` / `url`，`source` 固定为 `event` |
+| `service/event/action/LogEventAction` | 最小示例动作：分级日志输出事件编码与参数 |
+
+埋点位置：`AdminUserController.save`（按 id 是否为空区分 created/updated）、`AdminUserController.delete`、`PrivateUserController.logout`（在令牌失效前读取用户名）；均只在主流程成功后调用 `reportQuietly`。
+
+前端对接接口：`EventSubscriptionController` 提供上报器/事件/触发器元数据、订阅 CRUD 与 `POST report` 模拟上报（返回 `EventReportResult` 及触发器明细）；`EventActionController` 提供动作元数据、动作绑定 CRUD 与 `POST test` 单动作测试。
+
+持久化与初始化：两张表 `sys_event_subscription`、`sys_event_action` 由 `shared-pojo` 实体定义（索引声明在 `@Table`），DDL、API 权限（`API.DEV.EVENT.SUBSCRIPTION.*` / `API.DEV.EVENT.ACTION.*`）与开发者角色组绑定分别见 `etc/sql_file/sys_event_subscription.sql`、`etc/sql_file/sys_event_action.sql`，全量结构同步在 `etc/sql_file/app_system_struct.sql`。未执行权限脚本时管理接口会返回 403，前端下拉框将为空。
+
+i18n：校验与业务文案分别在 `i18n/messages-app*.properties`（`event.action.*` / `event.subscription.*`）与 `system` 模块的 `messages-system*.properties`（服务层校验）中维护，中英文同步。
+
 ### 登录与令牌链路
 
 ```
@@ -359,7 +435,7 @@ GET /public/user/refresh（携带旧访问令牌）
 
 ### 表结构自动维护
 
-JPA `spring.jpa.hibernate.ddl-auto: update`：shared/tree-struct 等模块的实体表（`sys_user`、`tree_node` 等）在启动时自动创建/更新，无需手工 DDL。
+jkit-sql-auto（`jkit.sql.auto.mode: update`）：按 `jkit.sql.auto.packages` 扫描 shared/tree-struct/dic 等模块的实体表（`sys_user`、`tree_node` 等）并在启动时自动创建/更新，无需手工 DDL。
 
 ### SQL 观测
 
@@ -385,7 +461,7 @@ DB_HOST=mysql.internal NACOS_ADDRESS=nacos.internal:8848 java -jar app-*.jar
 
 ## 注意事项
 
-1. **JPA + MyBatis 双 ORM 并存**：JPA 负责 DDL 生成（`ddl-auto: update`），业务 CRUD 走 MyBatis 的 `GenericMapper`；生产环境建议把 `ddl-auto` 改为 `validate`/`none`，用迁移脚本管理表结构。
+1. **MyBatis 读写 + jkit 建表**：jkit-sql-auto 只负责启动期 DDL（`jkit.sql.auto.mode: update`），业务 CRUD 走自研 sql 框架/MyBatis 的 `GenericMapper`；生产环境建议把 `jkit.sql.auto.enabled` 置 `false`（或 `mode: none`），用迁移脚本管理表结构。
 2. **`enable-test-controller` 默认 none，本模块配置为 `pri`**：`PrivateTestController`（`/private/test`、`/private/testAuth`）默认注册；生产部署应改回 `none` 关闭全部测试控制器。
 3. **`dubbo.consumer.filter: -ContextHolderAuthenticationPrepareFilter`**：显式移除 web 模块的 Dubbo 消费端认证上下文过滤器，本应用作为消费端调用时不注入用户身份头。
 4. **上传大小限制 1024MB/2048MB**：远大于 Spring Boot 默认（1MB/10MB），网关/反向代理层需同步放开限制，且 Undertow 缓冲区会占用内存。
@@ -416,13 +492,16 @@ com.tbs.app
 ├── service/
 │   ├── AppExecutor             XXL-Job 任务执行器（树重建/日志刷盘）
 │   ├── CacheListenner          缓存键收集（DataHolder 登记）
+│   ├── getter/                 IValueGetter 实现：SystemInfo/CurrentUser/DateTime/
+│   │                           ConfigProperty/DataHolder/RequestContext/Condition
+│   │                           （+抽象基类）
 │   └── oss/UploadTaskProgressManager   上传进度注册表
 └── vo/                         UserInfoVO/RoleVO/UploadTaskProgressVO
 
 resources/
 ├── application.yml             主配置（profiles/Nacos导入/Dubbo/app.gateway）
 ├── application-tbs.yml          平台 tbs.* 配置聚合
-├── application-db.yml           数据源（MySQL 驱动/HikariCP/JPA + tbs.sql 观测）
+├── application-db.yml           数据源（MySQL 驱动/HikariCP/jkit 建表配置 + tbs.sql 观测）
 ├── application-redis.yml        Redis
 ├── application-mq.yml           RabbitMQ
 ├── view-route.yml               视图路由 YML 兜底配置

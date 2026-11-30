@@ -298,7 +298,7 @@ AssertUtil.isTrue(dup, e -> new MyBizException(e, "重复提交"), "重复提交
 
 - `AssertUtil` 实现了 `IStartup`，启动时收集容器内全部 `IErrorTransformer`（按 `getOrder()` 升序）与 `IErrorThrowEvent`；
 - `throwError(Supplier)`：抛出前先询问所有 `IErrorThrowEvent#onAssertUtilThrow(Throwable)`，任一返回 `true` 则吞掉异常不再抛出；
-- `toFormattedRuntimeException(Throwable)`：按 `support()` 匹配转换器，将任意异常归一为 `FormattedRuntimeException`（无匹配时原样返回）。
+- `toFormattedRuntimeException(Throwable)`：按 `support()` 匹配转换器做**特化转换**（如 SQL/权限异常转 i18n 安全文案），未命中时原样返回、不做泛化包装。
 
 #### IErrorTransformer - 异常转换器
 
@@ -310,7 +310,9 @@ public interface IErrorTransformer extends Ordered {
 }
 ```
 
-默认实现 `DefaultErrorTransformer`：所有非空异常均支持；`IExceptionLevel` 实现类保留其级别，其余 `RuntimeException` 归为 `SYSTEM_ERROR`、受检异常归为 `CRITICAL_SYSTEM_ERROR`。
+模块不再提供全量兜底的默认转换器：转换链只处理有特化语义的异常，其余异常类型原样传递，
+由响应层的 `resolveErrorMessage` 分层兜底（自建异常原文回传、框架异常回退通用提示），
+避免包装丢失异常类型语义（如重登类异常被降级为通用 500）。
 
 #### ExceptionUtil - 异常工具
 
@@ -394,8 +396,20 @@ featureManager.getSupportedFeatures();                       // 已注册功能�
 
 - **SnowFlakeUUID**（默认，`tbs.uuid.type`）：CAS 无锁雪花算法。workerId 与 dataCenterId 范围 `[0,31]`，越界、时钟回退、时间戳溢出均抛出 i18n 化异常；无参构造自动计算（workerId 取本机 IP 末段对 32 取模，dataCenterId 取 `server.port` 对 32 取模）；`getUuidString` 以 16 进制拼接至期望长度。
 - **SimpleUUID**：基于随机数（`Random.nextLong()`）的 16 进制实现。
+- **PooledUuidGenerator**：通用池化包装器，可包装任意 `IUuidGenerator`（雪花、随机数等）以降低每次取 ID 的开销；双缓冲 + 异步预填充，缓冲耗尽时降级直调底层生成器。旧名 `PooledSnowFlakeUUID` 已废弃。
 
 装配（`UuidConfig`）：`tbs.uuid.type` 为 `SnowFlakeUUID` 时按配置传入 workerId / dataCenterId，否则按类型经无参构造实例化（缺省回退 `SnowFlakeUUID()`）。
+
+手动包装任意生成器（不改变 `tbs.uuid.type` 的默认装配）：
+
+```java
+IUuidGenerator pooled = new PooledUuidGenerator(new SnowFlakeUUID(0, 0), 4096);
+Long id = pooled.getUuidLong();
+```
+
+包装器预生成 ID，若底层算法把时间戳编入 ID，取用时刻会略晚于生成时刻；强依赖时间戳精确性时请减小缓冲容量。包装器实现 `AutoCloseable`，需在应用关闭时调用 `close()` 停止填充线程。
+
+池化适合“底层生成昂贵、消费突发”的场景；持续满速消费时单填充线程可能跟不上，降级计数会上升。对 `SimpleUUID` 这类本身极廉价的生成器，池化的原子与锁开销可能超过收益，建议按实测结果选用。
 
 使用方式（`UuidUtil` 为 Spring 组件，内部持有生成器与 `UuidProperty`）：
 
@@ -495,7 +509,19 @@ boolean ok = JsonUtils.isJson(json);
 long millis = TimeUtil.getUtcTime();                    // UTC 毫秒时间戳
 long seconds = TimeUtil.getUtcTime(TimeUnit.SECONDS);   // 指定单位
 // 常量：DATE_FORMAT_yyyyMMddHHmmss_STR、DATE_FORMAT_yyyyMMddHHmm_STR 及对应 Formatter
+
+// 基于 Hutool DateUtil 封装：出入参均为 JDK 类型，返回的 Date 不会是 Hutool DateTime
+Date now = TimeUtil.now();
+Date weekAgo = TimeUtil.offsetDay(now, -7);             // 无需再手动 toJdkDate()
+Date monthStart = TimeUtil.beginOfMonth(now);
+String text = TimeUtil.format(now, "yyyyMMdd");
+Date parsed = TimeUtil.parse("2026-11-26", "yyyy-MM-dd");
+LocalDateTime dateTime = TimeUtil.parseLocalDateTime("2026-11-26 10:00:00", TimeUtil.DATE_FORMAT_yyyyMMddHHmmss_STR);
+long days = TimeUtil.between(weekAgo, now, ChronoUnit.DAYS);
 ```
+
+另有 `offsetSecond/Minute/Hour/Day/Week/Month/Year`、`begin|endOfDay`、`begin|endOfMonth`、
+`toLocalDateTime`/`toLocalDate`/`toDate`、`formatDateTime`、`isSameDay`、`isIn` 等方法，覆盖 Hutool 常用日期操作且对外不泄漏 Hutool 类型。
 
 #### 加密 - EncryptUitl / AESUtil / RSAUtil
 
@@ -703,7 +729,7 @@ com.tbs.common
 │   ├── provider      # 目标/标记/执行器提供者接口
 │   └── provider.impl # SimpleCallerDelegateTargetProvider / CompletableFutureFlagProvider 等
 ├── error             # AssertUtil / ErrorLevelEnum / IErrorTransformer / IErrorThrowEvent 等
-│   └── impl          # DefaultErrorTransformer / SimpleErrorThrowEvent
+│   └── impl          # SimpleErrorThrowEvent
 ├── exception         # FormattedRuntimeException
 ├── function          # SSupplier / SFunction / SConsumer / SBiConsumer
 ├── i18n              # I18nUtil / IMessageSource / AbstractMessageSourceProvider /
@@ -724,7 +750,7 @@ com.tbs.common
 │   ├── helper        # FeatureWrapperHelper / IFeatureWrapperExtension
 │   └── time          # TimeUtil
 └── uuid              # IUuidGenerator
-    └── impl          # SnowFlakeUUID / SimpleUUID
+    └── impl          # SnowFlakeUUID / SimpleUUID / PooledUuidGenerator / PooledSnowFlakeUUID(废弃兼容)
 ```
 
 ## 许可证
