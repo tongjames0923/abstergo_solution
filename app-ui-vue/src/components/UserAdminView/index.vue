@@ -4,6 +4,7 @@
       ref="userManagement"
       :main-title="$t('user.title')"
       :config-name="userSearchFormKey()"
+      :data-handler-id="userImportHandlerId"
       :search-handler="searchHandler"
       :columns="columns"
       title-field="userName"
@@ -179,6 +180,7 @@ export default {
     }
 
     return {
+      userImportHandlerId: 'UserImportDataHandler',
       resetPasswordDialogVisible: false,
       loginInfoDialogVisible: false,
       roleGroupsDialogVisible: false,

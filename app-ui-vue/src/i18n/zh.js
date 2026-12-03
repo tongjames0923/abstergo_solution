@@ -554,7 +554,10 @@ export default {
     searchPlaceholder: '搜索表格内容...',
     resetFilter: '清除条件',
     noMatch: '没有匹配的数据，请调整搜索或筛选条件',
-    filteredCount: '匹配 {count} / {total} 行'
+    filteredCount: '匹配 {count} / {total} 行',
+    import: '导入数据',
+    importTip: '请选择 UTF-8 编码的 CSV 文件，必填列：userName、nickName；可选列：password、remark、deptId、flag',
+    importSuccess: '导入成功'
   },
 
   // 对象存储管理

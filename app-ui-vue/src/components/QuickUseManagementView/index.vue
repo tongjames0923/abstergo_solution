@@ -14,6 +14,17 @@
             {{ addButtonText || $t('common.add') }}
           </el-button>
 
+          <!-- 导入按钮：仅在绑定 dataHandlerId 时出现 -->
+          <el-button
+            v-if="dataHandlerId"
+            type="warning"
+            icon="el-icon-upload2"
+            class="import-button"
+            @click="handleOpenImport"
+          >
+            {{ $t('dataHandle.import') }}
+          </el-button>
+
           <!-- 添加导出按钮 -->
           <el-button
             type="success"
@@ -133,12 +144,36 @@
         </template>
       </DynamicFormWithApi>
     </el-dialog>
+
+    <!-- 数据导入弹窗 -->
+    <el-dialog
+      :title="$t('dataHandle.import')"
+      :visible.sync="importDialogVisible"
+      :modal="true"
+      :close-on-click-modal="false"
+      :width="isMobile ? '100%' : '520px'"
+      class="import-dialog"
+      @close="handleImportDialogClose"
+    >
+      <p class="import-tip">{{ $t('dataHandle.importTip') }}</p>
+      <PresetHandlerUploader
+        v-if="importDialogVisible"
+        ref="importUploader"
+        :handler-id="dataHandlerId"
+        :upload-tip="$t('dataHandle.onlyCsv')"
+        @success="handleImportSuccess"
+      />
+      <div slot="footer" class="dialog-actions">
+        <el-button @click="handleImportDialogClose">{{ $t('common.cancel') }}</el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script>
 import DynamicFormWithApi from '@/components/DynamicForm/DynamicFormWithApi'
 import DynamicTable from '@/components/DynamicTable'
+import PresetHandlerUploader from '@/components/DataHandleUpload/PresetHandlerUploader'
 import ResponsiveMixin from '@/mixins/responsive'
 import {exportTableToExcel} from '@/utils/excel' // 导入Excel导出工具函数
 
@@ -146,7 +181,8 @@ export default {
   name: 'QuickUseManagementView',
   components: {
     DynamicFormWithApi,
-    DynamicTable
+    DynamicTable,
+    PresetHandlerUploader
   },
   // 设备档位由响应式契约 mixin 提供，与全站判定同源
   mixins: [ResponsiveMixin],
@@ -172,6 +208,11 @@ export default {
     configName: {
       type: String,
       required: true
+    },
+    // 数据导入处理器ID，传入后显示导入按钮
+    dataHandlerId: {
+      type: String,
+      default: ''
     },
     // 表格列配置
     columns: {
@@ -276,6 +317,7 @@ export default {
     return {
       searchForm: {},
       dialogVisible: false,
+      importDialogVisible: false,
       dialogType: 'add',
       editFormData: {},
       internalColumns: [],
@@ -551,6 +593,26 @@ export default {
       }
     },
 
+    // 打开导入弹窗
+    handleOpenImport() {
+      this.importDialogVisible = true
+    },
+
+    // 关闭导入弹窗并重置上传状态
+    handleImportDialogClose() {
+      this.importDialogVisible = false
+      if (this.$refs.importUploader) {
+        this.$refs.importUploader.reset()
+      }
+    },
+
+    // 导入成功后刷新表格并关闭弹窗
+    handleImportSuccess() {
+      this.$message.success(this.$t('dataHandle.importSuccess'))
+      this.handleImportDialogClose()
+      this.refresh()
+    },
+
     // 导出功能 - 使用原始数据
     async handleExport() {
       try {
@@ -638,7 +700,8 @@ export default {
         gap: 8px;
 
         .add-button,
-        .export-button {
+        .export-button,
+        .import-button {
           height: 28px;
           padding: 0 12px;
           font-size: 13px;
@@ -840,6 +903,15 @@ export default {
     justify-content: flex-end;
     gap: 10px;
     padding: 0 16px 16px;
+  }
+
+  .import-dialog {
+    .import-tip {
+      margin: 0 0 12px;
+      font-size: 12px;
+      color: #606266;
+      line-height: 1.6;
+    }
   }
 
   // 弹窗紧凑化：保持现有色调，压缩纵向空间

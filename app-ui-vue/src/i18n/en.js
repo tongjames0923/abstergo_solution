@@ -550,7 +550,10 @@ export default {
     searchPlaceholder: 'Search table content...',
     resetFilter: 'Clear Conditions',
     noMatch: 'No matching data, please adjust search or filters',
-    filteredCount: '{count} / {total} rows matched'
+    filteredCount: '{count} / {total} rows matched',
+    import: 'Import Data',
+    importTip: 'Select a UTF-8 encoded CSV file. Required columns: userName, nickName; optional: password, remark, deptId, flag',
+    importSuccess: 'Import successful'
   },
 
   // Object Storage Management
