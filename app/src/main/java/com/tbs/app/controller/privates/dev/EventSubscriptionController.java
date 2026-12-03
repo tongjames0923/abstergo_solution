@@ -100,7 +100,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = List.class, genericArgs = {EventReporterQueryService.ReporterSummary.class})
 	@Operation(summary = "查询事件上报器", description = "列出已注册的事件上报器摘要，供订阅编排选择事件来源")
 	@ApiResponse(responseCode = "200", description = "成功查询事件上报器", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult reporters() {
 		return successResult(eventReporterQueryService.listReporters());
 	}
@@ -116,7 +116,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = List.class, genericArgs = {EventMeta.class})
 	@Operation(summary = "查询事件定义", description = "按上报器查询事件及其参数声明，用于渲染模拟上报表单")
 	@ApiResponse(responseCode = "200", description = "成功查询事件定义", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult events(
 			@Parameter(name = "reporterId", description = "事件上报器ID", required = true) @RequestParam String reporterId) {
 		return successResult(eventReporterQueryService.listEvents(reporterId));
@@ -131,7 +131,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = List.class, genericArgs = {TriggerMeta.class})
 	@Operation(summary = "查询触发器", description = "列出已注册的触发器，供订阅绑定选择触发器")
 	@ApiResponse(responseCode = "200", description = "成功查询触发器", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult triggers() {
 		return successResult(triggerQueryService.listTriggers());
 	}
@@ -149,7 +149,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = List.class, genericArgs = {SystemEventSubscriptionEntity.class})
 	@Operation(summary = "按事件查询订阅", description = "查询指定事件下的全部订阅，供编排页回显")
 	@ApiResponse(responseCode = "200", description = "成功查询事件订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult byEvent(
 			@Parameter(name = "reporterId", description = "事件上报器ID", required = true) @RequestParam String reporterId,
 			@Parameter(name = "eventCode", description = "事件编码", required = true) @RequestParam String eventCode) {
@@ -167,7 +167,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = List.class, genericArgs = {SystemEventSubscriptionEntity.class})
 	@Operation(summary = "保存事件订阅", description = "整体替换指定事件下的订阅，按触发器增量合并")
 	@ApiResponse(responseCode = "200", description = "成功保存事件订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE +"')")
 	public AjaxResult saveEvent(
 			@Parameter(name = "form", description = "订阅保存表单", required = true) @RequestBody EventSubscriptionSaveForm form) {
 		AssertUtil.isTrue(form == null).i18n("event.subscription.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -190,7 +190,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(EventReportResult.class)
 	@Operation(summary = "调试上报事件", description = "按信封上报模拟事件，返回分发明细与耗时")
 	@ApiResponse(responseCode = "200", description = "成功上报事件", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult report(
 			@Parameter(name = "envelope", description = "事件信封", required = true) @RequestBody EventEnvelope envelope) {
 		return successResult(eventReportSupport.report(envelope.getReporterId(), envelope.getEventCode(),
@@ -209,7 +209,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(SystemEventSubscriptionEntity.class)
 	@Operation(summary = "保存单条订阅", description = "新建或更新单条事件订阅，保存前校验触发器与条件规则存在性")
 	@ApiResponse(responseCode = "200", description = "成功保存订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE +"')")
 	public AjaxResult save(
 			@Parameter(name = "entity", description = "订阅实体", required = true) @RequestBody SystemEventSubscriptionEntity entity) {
 		validateBinding(entity);
@@ -228,7 +228,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "删除订阅", description = "根据主键逻辑删除事件订阅")
 	@ApiResponse(responseCode = "200", description = "成功删除订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_DELETE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_DELETE +"')")
 	public AjaxResult delete(@Parameter(name = "id", description = "订阅主键", required = true) @PathVariable Long id) {
 		return super.delete(id);
 	}
@@ -249,7 +249,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(value = PageVO.class, genericArgs = {SystemEventSubscriptionEntity.class})
 	@Operation(summary = "查询订阅列表", description = "分页查询事件订阅，支持上报器、事件、触发器与启停过滤")
 	@ApiResponse(responseCode = "200", description = "成功查询订阅列表", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_QUERY +"')")
 	public AjaxResult query(
 			@Parameter(name = "criteria", description = "查询条件") @RequestBody(required = false) EventSubscriptionCriteria criteria,
 			@Parameter(name = "pageNum", description = "页码") @RequestParam(required = false, defaultValue = "1") Long pageNum,
@@ -268,7 +268,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "启用订阅", description = "启用指定事件订阅")
 	@ApiResponse(responseCode = "200", description = "成功启用订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE +"')")
 	public AjaxResult enable(@Parameter(name = "id", description = "订阅主键", required = true) @PathVariable Long id) {
 		eventSubscriptionService.setEnabled(id, true);
 		return successResult(null);
@@ -285,7 +285,7 @@ public class EventSubscriptionController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "停用订阅", description = "停用指定事件订阅")
 	@ApiResponse(responseCode = "200", description = "成功停用订阅", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_SUBSCRIPTION_SAVE +"')")
 	public AjaxResult disable(@Parameter(name = "id", description = "订阅主键", required = true) @PathVariable Long id) {
 		eventSubscriptionService.setEnabled(id, false);
 		return successResult(null);

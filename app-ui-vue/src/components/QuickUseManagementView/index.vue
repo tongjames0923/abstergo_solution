@@ -681,13 +681,14 @@ export default {
 
   .header-section {
     flex: 0 0 auto;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 
     .header-content {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
+      min-height: 32px;
 
       .main-title {
         font-size: 17px;
@@ -731,10 +732,16 @@ export default {
 
   .search-card {
     flex: 0 0 auto;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     border-radius: 6px;
     box-shadow: 0 1px 8px 0 rgba(0, 0, 0, 0.03);
     overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
 
     ::v-deep .el-card__body {
       padding: 0 12px 4px;
@@ -863,6 +870,12 @@ export default {
       padding: 6px 8px;
       display: flex;
       flex-direction: column;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
     }
 
     .table-header {

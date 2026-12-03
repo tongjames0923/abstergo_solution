@@ -1,80 +1,52 @@
 <template>
   <div class="dept-view">
-    <!-- 页面头部 -->
-    <div class="dept-hero">
-      <div class="hero-left">
-        <div class="hero-badge">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
-        </div>
-        <div>
-          <h2 class="hero-title">部门管理</h2>
-          <p class="hero-subtitle">{{ companyName }}</p>
-        </div>
+    <!-- 部门命令栏：单行搜索 + 筛选 + 新增 -->
+    <div class="dept-command-bar">
+      <div class="dept-command-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+        <input
+          v-model="searchForm.likeName"
+          type="text"
+          :placeholder="$t('department.searchPlaceholder')"
+          @input="onSearchInput"
+          @keyup.enter="handleSearch"
+        >
       </div>
-      <button class="dept-btn-primary" @click="handleAdd">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-        <span>新增部门</span>
+      <input
+        v-model="searchForm.equalsDepartmentCode"
+        type="text"
+        class="dept-command-field"
+        :placeholder="$t('department.code')"
+        @input="onSearchInput"
+        @keyup.enter="handleSearch"
+      >
+      <el-select
+        v-model="searchForm.flagEquals"
+        class="dept-command-status"
+        :placeholder="$t('department.status')"
+        clearable
+        multiple
+        collapse-tags
+        @change="handleSearch"
+      >
+        <el-option
+          v-for="item in statusOptions"
+          :key="item.code"
+          :label="item.label"
+          :value="item.code"
+        />
+      </el-select>
+      <button class="dept-command-reset" @click="handleReset">{{ $t('common.reset') }}</button>
+      <button class="dept-btn-primary dept-btn-sm dept-command-add" @click="handleAdd">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        {{ $t('department.addDepartment') }}
       </button>
     </div>
 
     <!-- 分栏布局 -->
     <div class="dept-split">
-      <!-- 左侧面板：搜索 + 树 -->
+      <!-- 左侧面板：树 -->
       <div class="dept-left">
-        <!-- 搜索区域 -->
-        <div class="dept-search">
-          <div class="dept-search-inner">
-            <div class="search-field">
-              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <input
-                v-model="searchForm.likeName"
-                type="text"
-                class="search-input"
-                placeholder="搜索部门名称..."
-                @input="onSearchInput"
-                @keyup.enter="handleSearch"
-              >
-            </div>
-            <div class="search-field">
-              <input
-                v-model="searchForm.equalsDepartmentCode"
-                type="text"
-                class="search-input"
-                placeholder="部门编码"
-                @input="onSearchInput"
-                @keyup.enter="handleSearch"
-              >
-            </div>
-            <div class="search-field search-select-field">
-              <el-select
-                v-model="searchForm.flagEquals"
-                placeholder="状态筛选"
-                clearable
-                multiple
-                collapse-tags
-                @change="handleSearch"
-              >
-                <el-option
-                  v-for="item in statusOptions"
-                  :key="item.code"
-                  :label="item.label"
-                  :value="item.code"
-                />
-              </el-select>
-            </div>
-            <div class="search-actions">
-              <button class="dept-btn-primary dept-btn-sm" @click="handleSearch">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-                搜索
-              </button>
-              <button class="dept-btn-ghost" @click="handleReset">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
-                重置
-              </button>
-            </div>
-          </div>
-        </div>
-
         <!-- 树形区域 -->
         <div class="dept-tree-wrap">
           <div v-loading="loading" class="dept-tree-inner">
@@ -180,66 +152,226 @@
         </div>
       </div>
 
-      <!-- 右侧面板：员工管理 -->
+      <!-- 右侧面板：人员归属工作台 -->
       <div class="dept-right">
         <div v-if="!selectedDepartment" class="emp-placeholder">
           <div class="emp-placeholder-inner">
             <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-            <p class="emp-placeholder-title">选择一个部门</p>
-            <p class="emp-placeholder-desc">点击左侧部门树中的任意部门，即可查看和管理该部门的员工</p>
+            <p class="emp-placeholder-title">{{ $t('department.membership.selectDept') }}</p>
+            <p class="emp-placeholder-desc">{{ $t('department.membership.selectDeptHint') }}</p>
           </div>
         </div>
 
         <template v-else>
-          <!-- 员工面板头部 -->
-          <div class="emp-panel-header">
-            <div class="emp-panel-title-area">
-              <div class="emp-dept-badge">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-              </div>
-              <div>
-                <h3 class="emp-panel-title">{{ selectedDepartment.departmentName }}</h3>
-                <p class="emp-panel-subtitle">
-                  <span class="emp-count-badge">{{ employees.length }}</span>
-                  名成员
-                </p>
-              </div>
+          <!-- 归属路径：公司 / 部门，明确当前操作对象 -->
+          <div class="mbr-context">
+            <div class="mbr-breadcrumb">
+              <span class="mbr-crumb-company">{{ companyName }}</span>
+              <span class="mbr-crumb-sep">/</span>
+              <span class="mbr-crumb-dept">{{ selectedDepartment.departmentName }}</span>
             </div>
-            <button class="dept-btn-primary dept-btn-sm" @click="handleOpenAddEmployeeDialog">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-              添加成员
-            </button>
+            <div class="mbr-context-actions">
+              <span class="mbr-total">{{ $t('department.membership.memberCount', { count: employees.length }) }}</span>
+              <el-tooltip :content="$t('common.refresh')" placement="bottom">
+                <el-button
+                  class="mbr-refresh"
+                  size="mini"
+                  icon="el-icon-refresh"
+                  circle
+                  :loading="employeesLoading || candidatesLoading"
+                  @click="refreshWorkspace"
+                />
+              </el-tooltip>
+            </div>
           </div>
 
-          <!-- 员工列表 -->
-          <div v-loading="employeesLoading" class="emp-list">
-            <div v-if="employees.length > 0" class="emp-list-inner">
-              <div v-for="emp in employees" :key="emp.id" class="emp-card">
-                <div class="emp-card-main">
-                  <div class="emp-avatar">
-                    {{ (emp.nickName || emp.userName || '?').charAt(0).toUpperCase() }}
-                  </div>
-                  <div class="emp-info">
-                    <span class="emp-name">{{ emp.nickName || emp.userName }}</span>
-                    <span class="emp-username">@{{ emp.userName }}</span>
-                  </div>
-                  <span class="emp-status" :class="emp.flag === 1 ? 'emp-status-active' : 'emp-status-disabled'">
-                    {{ emp.flag === 1 ? '活跃' : '禁用' }}
-                  </span>
+          <!-- 归属规则 -->
+          <div class="mbr-rules">
+            <button class="mbr-rules-toggle" @click="rulesExpanded = !rulesExpanded">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+              <span>{{ $t('department.membership.rulesTitle') }}</span>
+              <i :class="rulesExpanded ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" />
+            </button>
+            <div v-show="rulesExpanded" class="mbr-rules-body">
+              <span><b>01</b>{{ $t('department.membership.ruleMulti') }}</span>
+              <span><b>02</b>{{ $t('department.membership.ruleScope') }}</span>
+              <span><b>03</b>{{ $t('department.membership.ruleCurrent') }}</span>
+            </div>
+          </div>
+
+          <!-- 双栏归属操作区 -->
+          <div class="mbr-transfer">
+            <section class="mbr-pane is-assigned">
+              <header class="mbr-pane-head">
+                <div class="mbr-pane-id">
+                  <span class="mbr-dot dot-assigned" />
+                  <span class="mbr-pane-title">{{ $t('department.membership.assignedTitle') }}</span>
+                  <span class="mbr-pane-count">{{ filteredEmployees.length }}</span>
                 </div>
-                <button class="emp-remove-btn" title="从部门移除" @click="handleRemoveEmployee(emp)">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-                </button>
+                <div class="mbr-pane-search">
+                  <i class="el-icon-search" />
+                  <input
+                    v-model="assignedKeyword"
+                    type="text"
+                    class="mbr-search-input"
+                    :placeholder="$t('department.membership.searchAssigned')"
+                  >
+                  <i v-if="assignedKeyword" class="el-icon-close mbr-search-clear" @click="assignedKeyword = ''" />
+                </div>
+              </header>
+
+              <div v-loading="employeesLoading" class="mbr-pane-scroll">
+                <div v-if="!employeesLoading && filteredEmployees.length === 0" class="mbr-empty">
+                  <div class="mbr-empty-glyph"><i :class="assignedKeyword ? 'el-icon-search' : 'el-icon-user'" /></div>
+                  <p>{{ assignedKeyword ? $t('department.membership.noAssignedSearch') : $t('department.membership.noAssigned') }}</p>
+                </div>
+                <div v-else class="mbr-member-list">
+                  <el-checkbox
+                    v-for="emp in filteredEmployees"
+                    :key="emp.id"
+                    v-model="pickedEmployeeIds"
+                    :label="emp.id"
+                    class="mbr-member is-assigned"
+                  >
+                    <span class="mbr-member-inner">
+                      <span class="mbr-avatar">{{ formatInitial(emp) }}</span>
+                      <span class="mbr-info">
+                        <span class="mbr-name">{{ displayName(emp) }}</span>
+                        <span class="mbr-account">@{{ emp.userName }}</span>
+                      </span>
+                      <span class="mbr-status" :class="emp.flag === 1 ? 'is-active' : 'is-disabled'">
+                        {{ emp.flag === 1 ? $t('department.membership.active') : $t('department.membership.disabled') }}
+                      </span>
+                    </span>
+                  </el-checkbox>
+                </div>
               </div>
+              <footer class="mbr-pane-foot">
+                <el-button
+                  type="text"
+                  size="mini"
+                  class="mbr-link"
+                  :disabled="!filteredEmployees.length"
+                  @click="toggleSelectAllAssigned"
+                >
+                  {{ allAssignedSelected ? $t('department.membership.cancelSelectAll') : $t('department.membership.selectAll') }}
+                </el-button>
+                <el-button
+                  size="mini"
+                  type="danger"
+                  plain
+                  :disabled="!pickedEmployeeIds.length"
+                  :loading="batchRemoving"
+                  @click="handleBatchRemove"
+                >
+                  {{ $t('department.membership.batchRemove', { count: pickedEmployeeIds.length }) }}
+                </el-button>
+              </footer>
+            </section>
+            <div class="mbr-bridge" aria-hidden="true">
+              <span class="mbr-bridge-line" />
+              <span class="mbr-bridge-symbol">⇄</span>
+              <span class="mbr-bridge-line" />
             </div>
-            <div v-else-if="!employeesLoading" class="emp-empty">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.25"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
-              <p>该部门暂无成员</p>
-              <button class="dept-btn-ghost dept-btn-sm" @click="handleOpenAddEmployeeDialog">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                添加第一个成员
-              </button>
-            </div>
+
+            <section class="mbr-pane is-available">
+              <header class="mbr-pane-head">
+                <div class="mbr-pane-id">
+                  <span class="mbr-dot dot-available" />
+                  <span class="mbr-pane-title">{{ $t('department.membership.availableTitle') }}</span>
+                  <span class="mbr-pane-count">{{ candidateTotal }}</span>
+                </div>
+                <div class="mbr-filter-row">
+                  <el-select
+                    v-model="userSearchField"
+                    size="mini"
+                    class="mbr-field-select"
+                    @change="onUserSearchFieldChange"
+                  >
+                    <el-option :label="$t('department.membership.searchByNick')" value="nickNameLike" />
+                    <el-option :label="$t('department.membership.searchByUser')" value="userNameLike" />
+                  </el-select>
+                  <div class="mbr-pane-search">
+                    <i class="el-icon-search" />
+                    <input
+                      v-model="userSearchQuery"
+                      type="text"
+                      class="mbr-search-input"
+                      :placeholder="$t('department.membership.searchAvailable')"
+                      @input="onUserSearchInput"
+                      @keyup.enter="loadCandidates"
+                    >
+                    <i v-if="userSearchQuery" class="el-icon-close mbr-search-clear" @click="clearUserSearch" />
+                  </div>
+                </div>
+              </header>
+              <div v-loading="candidatesLoading" class="mbr-pane-scroll">
+                <div v-if="candidateError" class="mbr-error">
+                  <i class="el-icon-warning-outline" />
+                  <p>{{ $t('department.membership.loadFailed') }}</p>
+                  <el-button size="mini" type="primary" plain @click="loadCandidates">
+                    {{ $t('department.membership.retry') }}
+                  </el-button>
+                </div>
+                <div v-else-if="!candidatesLoading && candidates.length === 0" class="mbr-empty">
+                  <div class="mbr-empty-glyph"><i :class="userSearchQuery ? 'el-icon-search' : 'el-icon-user'" /></div>
+                  <p>{{ userSearchQuery ? $t('department.membership.noCandidatesSearch') : $t('department.membership.noCandidates') }}</p>
+                </div>
+                <div v-else class="mbr-member-list">
+                  <el-checkbox
+                    v-for="user in candidates"
+                    :key="user.id"
+                    v-model="pickedUserIds"
+                    :label="user.id"
+                    :disabled="isDepartmentMember(user)"
+                    class="mbr-member is-available"
+                    :class="{ 'is-already-member': isDepartmentMember(user) }"
+                  >
+                    <span class="mbr-member-inner">
+                      <span class="mbr-avatar">{{ formatInitial(user) }}</span>
+                      <span class="mbr-info">
+                        <span class="mbr-name">{{ displayName(user) }}</span>
+                        <span class="mbr-account">@{{ user.userName }}</span>
+                      </span>
+                      <span v-if="isDepartmentMember(user)" class="mbr-already">
+                        {{ $t('department.membership.alreadyMember') }}
+                      </span>
+                    </span>
+                  </el-checkbox>
+                </div>
+              </div>
+              <footer class="mbr-pane-foot mbr-pane-foot-available">
+                <el-pagination
+                  class="mbr-pagination"
+                  small
+                  layout="prev, pager, next"
+                  :current-page="candidatePage"
+                  :page-size="candidatePageSize"
+                  :total="candidateTotal"
+                  @current-change="handleCandidatePageChange"
+                />
+                <div class="mbr-add-actions">
+                  <el-button
+                    type="text"
+                    size="mini"
+                    class="mbr-link"
+                    :disabled="!selectableCandidateIds.length"
+                    @click="toggleSelectAllCandidates"
+                  >
+                    {{ allCandidatesSelected ? $t('department.membership.cancelSelectAll') : $t('department.membership.selectAll') }}
+                  </el-button>
+                  <el-button
+                    size="mini"
+                    type="primary"
+                    :disabled="!pickedUserIds.length"
+                    :loading="batchAdding"
+                    @click="handleBatchAdd"
+                  >
+                    {{ $t('department.membership.confirmAdd', { count: pickedUserIds.length }) }}
+                  </el-button>
+                </div>
+              </footer>
+            </section>
           </div>
         </template>
       </div>
@@ -347,65 +479,22 @@
       </div>
     </el-dialog>
 
-    <!-- 添加员工对话框 -->
-    <el-dialog
-      title="添加成员"
-      :visible.sync="addEmployeeDialogVisible"
-      width="520px"
-      :modal="true"
-      append-to-body
-      class="dept-dialog emp-add-dialog"
-      @close="addEmployeeDialogVisible = false"
-    >
-      <div class="emp-search-bar">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-        <input
-          v-model="userSearchQuery"
-          type="text"
-          class="emp-search-input"
-          placeholder="输入用户昵称搜索..."
-          @input="onUserSearchInput"
-          @keyup.enter="searchUsersList"
-        >
-      </div>
-
-      <div v-loading="searchUsersLoading" class="emp-search-results">
-        <div v-if="!userSearchQuery.trim()" class="emp-search-hint">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.4"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <span>请输入用户昵称进行搜索</span>
-        </div>
-        <div v-else-if="searchUsers.length > 0" class="emp-search-list">
-          <div v-for="user in searchUsers" :key="user.id" class="emp-search-item">
-            <div class="emp-search-item-main">
-              <div class="emp-avatar emp-avatar-sm">
-                {{ (user.nickName || user.userName || '?').charAt(0).toUpperCase() }}
-              </div>
-              <div class="emp-info">
-                <span class="emp-name">{{ user.nickName || user.userName }}</span>
-                <span class="emp-username">@{{ user.userName }}</span>
-              </div>
-            </div>
-            <button
-              class="emp-add-btn"
-              :disabled="addingUserId === user.id"
-              @click="handleAddEmployee(user)"
-            >
-              <span v-if="addingUserId === user.id" class="btn-spinner" />
-              {{ addingUserId === user.id ? '添加中' : '添加' }}
-            </button>
-          </div>
-        </div>
-        <div v-else class="emp-search-empty">
-          <p>未找到匹配的用户</p>
-        </div>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
 <script>
-import { adminQueryDepartment, deleteDepartment, listChildren, moveDepartmentTo, saveDepartment, getDepartmentEmployees, applyUserToDepartment, removeUserFromDepartment } from '@/api/department'
-import { adminQueryUser } from '@/api/admin_user'
+import {
+  adminQueryDepartment,
+  applyUserToDepartment,
+  deleteDepartment,
+  getDepartmentEmployees,
+  listChildren,
+  moveDepartmentTo,
+  removeUserFromDepartment,
+  saveDepartment
+} from '@/api/department'
+import {adminQueryUser} from '@/api/admin_user'
+import {runBatchWithLimit} from '@/utils/batch-request'
 
 export default {
   name: 'DepartmentTreeView',
@@ -436,17 +525,25 @@ export default {
       dialogSaving: false,
       moveSaving: false,
       searchDebounceTimer: null,
-      // 员工管理相关
+      // 人员归属工作台
       selectedDepartment: null,
+      rulesExpanded: true,
       employees: [],
       employeesLoading: false,
-      addEmployeeDialogVisible: false,
-      addEmployeeLoading: false,
+      assignedKeyword: '',
+      pickedEmployeeIds: [],
+      batchRemoving: false,
+      candidates: [],
+      candidateTotal: 0,
+      candidatePage: 1,
+      candidatePageSize: 10,
+      candidatesLoading: false,
+      candidateError: false,
+      userSearchField: 'nickNameLike',
       userSearchQuery: '',
       userSearchDebounceTimer: null,
-      searchUsers: [],
-      searchUsersLoading: false,
-      addingUserId: null,
+      pickedUserIds: [],
+      batchAdding: false,
       searchForm: {
         likeName: '',
         equalsDepartmentCode: '',
@@ -501,6 +598,21 @@ export default {
   computed: {
     dialogTitle() {
       return this.dialogType === 'add' ? '新增部门' : '编辑部门'
+    },
+    filteredEmployees() {
+      const keyword = this.assignedKeyword.trim().toLowerCase()
+      if (!keyword) return this.employees
+      return this.employees.filter(user => this.matchKeyword(user, keyword))
+    },
+    allAssignedSelected() {
+      return this.filteredEmployees.length > 0 && this.filteredEmployees.every(emp => this.pickedEmployeeIds.includes(emp.id))
+    },
+    selectableCandidateIds() {
+      const memberIds = this.employees.map(emp => emp.id)
+      return this.candidates.filter(user => !memberIds.includes(user.id)).map(user => user.id)
+    },
+    allCandidatesSelected() {
+      return this.selectableCandidateIds.length > 0 && this.selectableCandidateIds.every(id => this.pickedUserIds.includes(id))
     }
   },
   watch: {
@@ -811,93 +923,172 @@ export default {
       }
     },
 
-    // ==================== 员工管理 ====================
+    // ==================== 人员归属 ====================
 
     handleNodeClick(data) {
+      if (this.selectedDepartment && this.selectedDepartment.id === data.id) return
       this.selectedDepartment = data
+      this.assignedKeyword = ''
+      this.userSearchQuery = ''
+      this.pickedEmployeeIds = []
+      this.pickedUserIds = []
+      this.candidatePage = 1
+      this.candidateError = false
       this.loadEmployees(data.id)
+      this.loadCandidates()
     },
 
     async loadEmployees(departmentId) {
       this.employeesLoading = true
       this.employees = []
+      this.pickedEmployeeIds = []
       try {
         const response = await getDepartmentEmployees(departmentId)
         this.employees = response.data || []
       } catch (error) {
-        console.error('加载员工列表失败:', error)
-        // 消息提示由后端统一控制
+        this.employees = []
       } finally {
         this.employeesLoading = false
       }
     },
 
-    handleOpenAddEmployeeDialog() {
-      this.userSearchQuery = ''
-      this.searchUsers = []
-      this.addEmployeeDialogVisible = true
+    async loadCandidates() {
+      if (!this.selectedDepartment) return
+      this.candidatesLoading = true
+      this.candidateError = false
+      this.pickedUserIds = []
+      try {
+        const keyword = this.userSearchQuery.trim()
+        const params = keyword ? { [this.userSearchField]: keyword } : {}
+        const response = await adminQueryUser(params, this.candidatePage, this.candidatePageSize)
+        const resData = response.data || {}
+        this.candidates = Array.isArray(resData.data) ? resData.data : (resData.list || [])
+        this.candidateTotal = resData.total != null ? resData.total : this.candidates.length
+      } catch (error) {
+        this.candidates = []
+        this.candidateTotal = 0
+        this.candidateError = true
+      } finally {
+        this.candidatesLoading = false
+      }
     },
 
     onUserSearchInput() {
       clearTimeout(this.userSearchDebounceTimer)
       this.userSearchDebounceTimer = setTimeout(() => {
-        this.searchUsersList()
-      }, 400)
+        this.candidatePage = 1
+        this.loadCandidates()
+      }, 350)
     },
 
-    async searchUsersList() {
-      if (!this.userSearchQuery.trim()) {
-        this.searchUsers = []
+    onUserSearchFieldChange() {
+      this.candidatePage = 1
+      this.loadCandidates()
+    },
+
+    clearUserSearch() {
+      this.userSearchQuery = ''
+      this.candidatePage = 1
+      this.loadCandidates()
+    },
+
+    handleCandidatePageChange(page) {
+      this.candidatePage = page
+      this.loadCandidates()
+    },
+
+    refreshWorkspace() {
+      if (!this.selectedDepartment) return
+      this.loadEmployees(this.selectedDepartment.id)
+      this.loadCandidates()
+    },
+
+    isDepartmentMember(user) {
+      return this.employees.some(emp => emp.id === user.id)
+    },
+
+    displayName(user) {
+      return user.nickName || user.userName
+    },
+
+    formatInitial(user) {
+      return String(this.displayName(user) || '?').charAt(0).toUpperCase()
+    },
+
+    matchKeyword(user, keyword) {
+      return [user.userName, user.nickName]
+        .filter(Boolean)
+        .some(field => String(field).toLowerCase().includes(keyword))
+    },
+
+    toggleSelectAllAssigned() {
+      const ids = this.filteredEmployees.map(emp => emp.id)
+      this.pickedEmployeeIds = this.allAssignedSelected ? [] : ids
+    },
+
+    toggleSelectAllCandidates() {
+      const ids = this.selectableCandidateIds
+      this.pickedUserIds = this.allCandidatesSelected ? [] : [...ids]
+    },
+
+    async handleBatchAdd() {
+      if (!this.selectedDepartment || this.pickedUserIds.length === 0) return
+      const ids = [...this.pickedUserIds]
+      const departmentId = this.selectedDepartment.id
+      this.batchAdding = true
+      try {
+        const results = await runBatchWithLimit(ids, id => applyUserToDepartment(id, departmentId))
+        const success = results.filter(result => result.ok).length
+        const fail = results.length - success
+        if (fail === 0) {
+          this.$message.success(this.$t('department.membership.addSuccess', { count: success }))
+        } else if (success === 0) {
+          this.$message.error(this.$t('department.membership.addFailed', { fail }))
+        } else {
+          this.$message.warning(this.$t('department.membership.addPartial', { success, fail }))
+        }
+        this.pickedUserIds = []
+        await Promise.all([this.loadEmployees(departmentId), this.loadCandidates()])
+      } finally {
+        this.batchAdding = false
+      }
+    },
+
+    async handleBatchRemove() {
+      if (!this.selectedDepartment || this.pickedEmployeeIds.length === 0) return
+      const ids = [...this.pickedEmployeeIds]
+      const departmentId = this.selectedDepartment.id
+      try {
+        await this.$confirm(
+          this.$t('department.membership.removeConfirm', { count: ids.length, dept: this.selectedDepartment.departmentName }),
+          this.$t('department.membership.removeConfirmTitle'),
+          {
+            confirmButtonText: this.$t('department.membership.removeConfirmBtn'),
+            cancelButtonText: this.$t('common.cancel'),
+            type: 'warning',
+            confirmButtonClass: 'el-button--danger'
+          }
+        )
+      } catch (error) {
         return
       }
-      this.searchUsersLoading = true
+      this.batchRemoving = true
       try {
-        const params = {
-          nickNameLike: this.userSearchQuery.trim()
+        const results = await runBatchWithLimit(ids, id => removeUserFromDepartment(id, departmentId))
+        const success = results.filter(result => result.ok).length
+        const fail = results.length - success
+        if (fail === 0) {
+          this.$message.success(this.$t('department.membership.removeSuccess', { count: success }))
+        } else if (success === 0) {
+          this.$message.error(this.$t('department.membership.removeFailed', { fail }))
+        } else {
+          this.$message.warning(this.$t('department.membership.removePartial', { success, fail }))
         }
-        const response = await adminQueryUser(params, 1, 50)
-        const resData = response.data || {}
-        const list = (resData.data && Array.isArray(resData.data)) ? resData.data : (resData.list || [])
-        const memberIds = this.employees.map(e => e.id)
-        this.searchUsers = list.filter(u => !memberIds.includes(u.id))
-      } catch (error) {
-        console.error('搜索用户失败:', error)
-        this.searchUsers = []
+        this.pickedEmployeeIds = []
+        await Promise.all([this.loadEmployees(departmentId), this.loadCandidates()])
       } finally {
-        this.searchUsersLoading = false
+        this.batchRemoving = false
       }
-    },
-
-    async handleAddEmployee(user) {
-      if (!this.selectedDepartment) return
-      this.addingUserId = user.id
-      try {
-        await applyUserToDepartment(user.id, this.selectedDepartment.id)
-        // 消息提示由后端统一控制
-        this.loadEmployees(this.selectedDepartment.id)
-        this.searchUsers = this.searchUsers.filter(u => u.id !== user.id)
-      } catch (error) {
-        console.error('添加员工失败:', error)
-      } finally {
-        this.addingUserId = null
-      }
-    },
-
-    handleRemoveEmployee(user) {
-      if (!this.selectedDepartment) return
-      this.$confirm(`确定要将 ${user.nickName || user.userName} 从 ${this.selectedDepartment.departmentName} 中移除吗？`, '移除确认', {
-        confirmButtonText: '确认移除',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(async() => {
-        try {
-          await removeUserFromDepartment(user.id, this.selectedDepartment.id)
-          // 消息提示由后端统一控制
-          this.loadEmployees(this.selectedDepartment.id)
-        } catch (error) {
-          console.error('移除员工失败:', error)
-        }
-      }).catch(() => {})
     },
 
     handlePageChange(page) {

@@ -41,7 +41,9 @@ module.exports = {
           '^/api': ''
         }
       },
-      '/d': {
+      // 注意 key 必须是 '/d/'（带尾斜杠）：'/d' 会被 http-proxy-middleware 按前缀匹配，
+      // 把 /develop/... 这类以 /d 开头的 history 路由也转发到后端，导致刷新返回 401
+      '/d/': {
         target: defaultSettings.backend,
         changeOrigin: true,
         pathRewrite: function(path) {
