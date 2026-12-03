@@ -11,6 +11,10 @@ module.exports = {
   roleGroupAddFormKey: '15',
   roleGroupEditFormKey: '15',
 
+  formCreateEnabled: false,
+  formCreateConfigKeys: [],
+  formCreateFallbackOnError: true,
+
   /**
    * @type {boolean} true | false
    * @description Whether fix the header

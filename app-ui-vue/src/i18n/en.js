@@ -671,6 +671,23 @@ export default {
     confirmDelete: 'Are you sure to delete this form?'
   },
 
+  // Form Engine
+  formEngine: {
+    switchToLegacy: 'Legacy Designer',
+    switchToNew: 'New Designer',
+    convertFailed: 'Failed to convert form rule',
+    engineFallback: 'New renderer failed, switched to legacy',
+    previewNew: 'New Preview',
+    loading: 'Loading form configuration',
+    empty: 'No form configuration',
+    localStorageLimit: 'Configuration is too large to keep a local backup',
+    localStorageFailed: 'Failed to write local backup',
+    configParseFailed: 'Failed to parse local configuration, default configuration is used',
+    warning: {
+      unregisteredComponent: 'Component {type} is not registered, rendered as input'
+    }
+  },
+
   // Route Management
   routeManager: {
     title: 'Route Management',

@@ -675,6 +675,23 @@ export default {
     confirmDelete: '确定要删除该表单吗？'
   },
 
+  // 表单引擎
+  formEngine: {
+    switchToLegacy: '旧版设计器',
+    switchToNew: '新版设计器',
+    convertFailed: '表单规则转换失败',
+    engineFallback: '新版渲染失败，已切换为旧版',
+    previewNew: '新版预览',
+    loading: '正在加载表单配置',
+    empty: '暂无表单配置',
+    localStorageLimit: '配置较大，未写入本地备份',
+    localStorageFailed: '本地备份写入失败',
+    configParseFailed: '本地配置解析失败，已使用默认配置',
+    warning: {
+      unregisteredComponent: '组件 {type} 未注册，已按输入框渲染'
+    }
+  },
+
   // 路由管理
   routeManager: {
     title: '路由管理',

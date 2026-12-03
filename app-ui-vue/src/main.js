@@ -5,6 +5,8 @@ import '@fortawesome/fontawesome-free/css/all.css'
 import '@fortawesome/fontawesome-free/js/all.js'
 import ElementUI from 'element-ui'
 import 'element-ui/lib/theme-chalk/index.css'
+import formCreate from '@form-create/element-ui'
+import FcDesigner from '@form-create/designer'
 import '@/styles/index.scss' // global css
 import App from './App'
 import store from './store'
@@ -21,6 +23,8 @@ import installResponsiveGuard from '@/utils/responsive-guard'
 Vue.use(ElementUI, {
   i18n: (key, value) => i18n.t(key, value)
 })
+Vue.use(formCreate)
+Vue.use(FcDesigner)
 
 Vue.config.productionTip = false
 

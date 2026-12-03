@@ -1,10 +1,11 @@
 <template>
   <div class="dynamic-form-with-api">
-    <DynamicForm
+    <FormEngineRouter
       v-if="localConfig"
       ref="dynamicForm"
       v-model="formData"
       :config="localConfig"
+      :config-name="configName"
       :title="title"
       :form-props="formProps"
       :custom-components="customComponents"
@@ -14,7 +15,7 @@
       <template v-for="(_, slotName) in $scopedSlots" #[slotName]="slotData">
         <slot :name="slotName" v-bind="slotData" />
       </template>
-    </DynamicForm>
+    </FormEngineRouter>
 
     <!-- 加载状态 -->
     <el-card v-else-if="loading" shadow="never" class="loading-card">
@@ -67,13 +68,13 @@
 </template>
 
 <script>
-import DynamicForm from './index.vue'
+import FormEngineRouter from '@/components/FormCreate/FormEngineRouter.vue'
 import request from '@/utils/request'
 
 export default {
   name: 'DynamicFormWithApi',
   components: {
-    DynamicForm
+    FormEngineRouter
   },
   props: {
     // 表单标题

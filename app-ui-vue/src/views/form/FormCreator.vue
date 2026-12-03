@@ -20,9 +20,18 @@
             <el-button type="primary" icon="el-icon-view" @click="previewForm">预览表单</el-button>
             <el-button type="success" icon="el-icon-document-checked" @click="saveForm">保存表单</el-button>
             <el-button type="info" icon="el-icon-refresh" @click="resetForm">重置配置</el-button>
+            <el-button
+              :type="designerMode === 'legacy' ? 'primary' : 'info'"
+              @click="switchDesigner('legacy')"
+            >{{ $t('formEngine.switchToLegacy') }}</el-button>
+            <el-button
+              :type="designerMode === 'fc' ? 'primary' : 'info'"
+              @click="switchDesigner('fc')"
+            >{{ $t('formEngine.switchToNew') }}</el-button>
           </div>
 
-          <FormConfigEditor
+          <component
+            :is="currentDesignerComponent"
             ref="formConfigEditor"
             :value.sync="formConfig"
             class="form-config-editor"
@@ -39,11 +48,12 @@
             <el-button type="info" icon="el-icon-data-analysis" @click="collectFormData">获取数据</el-button>
           </div>
 
-          <DynamicForm
+          <FormEngineRouter
             v-if="previewConfig"
             ref="dynamicForm"
             :config="previewConfig"
             :value="formData"
+            :engine-override="designerMode === 'fc' ? 'form-create' : undefined"
             class="dynamic-form-preview"
             @submit="handleFormSubmit"
             @reset="handleFormReset"
@@ -100,18 +110,21 @@
 
 <script>
 import Index from '@/components/FormEditor/index.vue'
-import DynamicForm from '@/components/DynamicForm/index.vue'
+import FormEngineRouter from '@/components/FormCreate/FormEngineRouter.vue'
 import {getFormById, saveFormConfig, updateFormConfig} from '@/api/view'
+
+const FcDesigner = () => import('@/components/FormCreate/Designer.vue')
 
 export default {
   name: 'FormCreator',
   components: {
     FormConfigEditor: Index,
-    DynamicForm
+    FormEngineRouter
   },
   data() {
     return {
       activeTab: 'config',
+      designerMode: 'legacy',
       formConfig: {
         expandable: true,
         expanded: true,
@@ -123,6 +136,11 @@ export default {
       previewConfig: null,
       formData: {},
       collectedData: null
+    }
+  },
+  computed: {
+    currentDesignerComponent() {
+      return this.designerMode === 'fc' ? FcDesigner : 'FormConfigEditor'
     }
   },
   created() {
@@ -137,7 +155,7 @@ export default {
         try {
           this.formConfig = JSON.parse(savedConfig)
         } catch (e) {
-          console.warn('Failed to parse saved form config:', e)
+          this.$message.warning(this.$t('formEngine.configParseFailed'))
         }
       }
     }
@@ -159,9 +177,41 @@ export default {
       }
     },
 
+    switchDesigner(mode) {
+      if (this.designerMode === mode) {
+        return
+      }
+      this.designerMode = mode
+      this.formConfig = Object.assign({}, this.formConfig)
+    },
+
+    getEditorData() {
+      const editor = this.$refs.formConfigEditor
+      if (!editor) {
+        return this.formConfig
+      }
+      const data = editor.getData()
+      if (this.designerMode === 'fc') {
+        return data.legacyConfig
+      }
+      return data
+    },
+
+    persistLocalConfig(data) {
+      try {
+        const raw = JSON.stringify(data)
+        if (raw.length > 500000) {
+          this.$message.warning(this.$t('formEngine.localStorageLimit'))
+          return
+        }
+        localStorage.setItem('formCreatorConfig', raw)
+      } catch (error) {
+        this.$message.warning(this.$t('formEngine.localStorageFailed'))
+      }
+    },
+
     previewForm() {
-      // 通过 ref 调用子组件的 getData 方法获取数据
-      const data = this.$refs.formConfigEditor.getData()
+      const data = this.getEditorData()
       this.previewConfig = data
       this.activeTab = 'preview'
     },
@@ -169,23 +219,22 @@ export default {
     saveForm() {
       // 保存表单配置到服务器
       try {
-        const data = this.$refs.formConfigEditor.getData()
-        console.log('表单配置数据:', data)
+        const data = this.getEditorData()
 
         // 检查是否是更新现有表单
         if (this.$route.query.id) {
           // 更新现有表单
-          updateFormConfig(this.$route.query.id, data).then(response => {
+          updateFormConfig(this.$route.query.id, data).then(() => {
             // 消息提示由后端统一控制
           }).catch(() => {
             // 消息提示由后端统一控制
           })
         } else {
           // 创建新表单
-          saveFormConfig(data).then(response => {
+          saveFormConfig(data).then(() => {
             // 消息提示由后端统一控制
             // 同时也保存到本地存储作为备份
-            localStorage.setItem('formCreatorConfig', JSON.stringify(data))
+            this.persistLocalConfig(data)
           }).catch(() => {
             // 消息提示由后端统一控制
           })
@@ -216,9 +265,8 @@ export default {
       })
     },
 
-    handleFormSubmit(data) {
+    handleFormSubmit() {
       // 消息提示由后端统一控制
-      console.log('表单提交数据:', data)
     },
 
     handleFormReset() {
@@ -237,16 +285,13 @@ export default {
       if (this.$refs.dynamicForm) {
         const data = this.$refs.dynamicForm.getFormData()
         this.collectedData = JSON.stringify(data, null, 2)
-        console.log('表单当前数据:', data)
         // 消息提示由后端统一控制
       }
     },
 
     submitForm() {
       if (this.$refs.dynamicForm) {
-        const data = this.$refs.dynamicForm.getFormData()
-        // 消息提示由后端统一控制
-        console.log('提交的表单数据:', data)
+        this.$refs.dynamicForm.getFormData()
       }
     }
   }
