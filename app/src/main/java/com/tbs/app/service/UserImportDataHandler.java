@@ -88,6 +88,25 @@ public class UserImportDataHandler implements ITableDataHandler {
     }
 
     /**
+     * 获取用户导入示例模板
+     *
+     * @return 包含列名与一行示例数据的表格数据
+     */
+    @Override
+    public TableData getTemplate() {
+        return TableData.builder()
+            .tableName(getName())
+            .addColumn("userName", 0)
+            .addColumn("nickName", 1)
+            .addColumn("password", 2)
+            .addColumn("remark", 3)
+            .addColumn("deptId", 4)
+            .addColumn("flag", 5)
+            .addRow(java.util.Arrays.asList("zhangsan", "张三", "123456", "示例用户", "1", "1"), 0)
+            .build();
+    }
+
+    /**
      * 将表头规范化为小写无下划线的字段名映射
      *
      * @param columns 列定义列表

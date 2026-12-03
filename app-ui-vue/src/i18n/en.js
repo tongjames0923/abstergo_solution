@@ -553,7 +553,9 @@ export default {
     filteredCount: '{count} / {total} rows matched',
     import: 'Import Data',
     importTip: 'Select a UTF-8 encoded CSV file. Required columns: userName, nickName; optional: password, remark, deptId, flag',
-    importSuccess: 'Import successful'
+    importSuccess: 'Import successful',
+    downloadTemplate: 'Download Sample Template',
+    downloadTemplateFailed: 'Failed to download sample template'
   },
 
   // Object Storage Management

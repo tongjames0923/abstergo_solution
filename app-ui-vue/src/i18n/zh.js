@@ -557,7 +557,9 @@ export default {
     filteredCount: '匹配 {count} / {total} 行',
     import: '导入数据',
     importTip: '请选择 UTF-8 编码的 CSV 文件，必填列：userName、nickName；可选列：password、remark、deptId、flag',
-    importSuccess: '导入成功'
+    importSuccess: '导入成功',
+    downloadTemplate: '下载示例模板',
+    downloadTemplateFailed: '示例模板下载失败'
   },
 
   // 对象存储管理

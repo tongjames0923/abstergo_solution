@@ -1,4 +1,8 @@
+import axios from 'axios'
 import request from '@/utils/request'
+import {getToken} from '@/utils/auth'
+import settings from '@/settings'
+import i18n from '@/i18n'
 
 /**
  * 获取数据处理器选项列表
@@ -30,6 +34,39 @@ export function validateHandler(handlerId) {
  * @param {Function} [onProgress] - 上传进度回调，入参为 0~100 的整数
  * @returns {Promise} 解析后的表格数据
  */
+/**
+ * 下载数据处理器提供的示例模板 CSV
+ * @param {string} handlerId - 数据处理器ID
+ * @returns {Promise} 下载结果
+ */
+export function downloadHandlerTemplate(handlerId) {
+  return axios({
+    url: `${process.env.VUE_APP_BASE_API}/private/data/handler/template/${encodeURIComponent(handlerId)}`,
+    method: 'get',
+    responseType: 'blob',
+    headers: {
+      [settings.tokenHeader]: getToken(),
+      'Accept-Language': i18n.locale === 'en' ? 'en_US' : 'zh_CN'
+    }
+  }).then(response => {
+    const blob = new Blob([response.data])
+    if (blob.type.includes('application/json')) {
+      return blob.text().then(text => {
+        const result = JSON.parse(text)
+        throw new Error(result.message || '模板下载失败')
+      })
+    }
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', `${handlerId}-template.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+  })
+}
+
 export function handleCsv(handlerId, file, onProgress) {
   const formData = new FormData()
   formData.append('file', file)

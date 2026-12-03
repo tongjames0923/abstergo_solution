@@ -90,4 +90,9 @@ public final class FileProcessI18nConstant {
      * 数据处理器未找到提示：未找到数据处理器，ID：{0}
      */
     public static final String DATA_HANDLE_HANDLER_NOT_FOUND = "data.handle.handler.not.found";
+
+    /**
+     * 数据处理器未提供示例模板提示：处理器 {0} 未提供示例模板
+     */
+    public static final String DATA_HANDLE_TEMPLATE_NOT_FOUND = "data.handle.template.not.found";
 }

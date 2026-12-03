@@ -156,6 +156,14 @@
       @close="handleImportDialogClose"
     >
       <p class="import-tip">{{ $t('dataHandle.importTip') }}</p>
+      <el-button
+        type="text"
+        icon="el-icon-document"
+        class="import-template-link"
+        @click="handleDownloadTemplate"
+      >
+        {{ $t('dataHandle.downloadTemplate') }}
+      </el-button>
       <PresetHandlerUploader
         v-if="importDialogVisible"
         ref="importUploader"
@@ -174,6 +182,7 @@
 import DynamicFormWithApi from '@/components/DynamicForm/DynamicFormWithApi'
 import DynamicTable from '@/components/DynamicTable'
 import PresetHandlerUploader from '@/components/DataHandleUpload/PresetHandlerUploader'
+import {downloadHandlerTemplate} from '@/api/data-handle'
 import ResponsiveMixin from '@/mixins/responsive'
 import {exportTableToExcel} from '@/utils/excel' // 导入Excel导出工具函数
 
@@ -606,6 +615,15 @@ export default {
       }
     },
 
+    // 下载当前处理器提供的示例模板
+    async handleDownloadTemplate() {
+      try {
+        await downloadHandlerTemplate(this.dataHandlerId)
+      } catch (error) {
+        this.$message.error(this.$t('dataHandle.downloadTemplateFailed'))
+      }
+    },
+
     // 导入成功后刷新表格并关闭弹窗
     handleImportSuccess() {
       this.$message.success(this.$t('dataHandle.importSuccess'))
@@ -907,10 +925,16 @@ export default {
 
   .import-dialog {
     .import-tip {
-      margin: 0 0 12px;
+      margin: 0 0 8px;
       font-size: 12px;
       color: #606266;
       line-height: 1.6;
+    }
+
+    .import-template-link {
+      padding: 0;
+      margin-bottom: 12px;
+      font-size: 12px;
     }
   }
 
