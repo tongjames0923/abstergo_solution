@@ -247,10 +247,13 @@ app:
 
 | 控制器 | 路径 | 接口 |
 | --- | --- | --- |
-| `PublicUserController` | `/public/user` | `POST /login`（账密登录→`ITokenModel`）、`GET /refresh`（无感刷新令牌，无 `IRefreshTokenService` Bean 时返回 468） |
+| `PublicUserController` | `/public/user` | 已废弃：`POST /login`（账密登录→`ITokenModel`）、`GET /refresh`（无感刷新令牌，无 `IRefreshTokenService` Bean 时返回 468）；替代见 `PublicLoginGrantController` |
+| `PublicLoginGrantController` | `/public/user` | 统一登录授权入口：`POST /login/{grantType}`（按授权类型分发到 `ILoginGrantProvider`）、`GET /login-grants`（支持的授权类型） |
 | `PublicGatewayVersionController` | `/public/gateway` | `GET /version`（版本探针，见[特殊机制](#特殊机制)） |
 | `PublicAppVersionUpdateController` | `/public/app-update` | `POST /check`（客户端更新检查） |
-| `PublicGenricController` | `/public/genric` | 泛化 API 调用入口（免认证版）：按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端 |
+| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
+| `PublicGenricInvokeController` | `/public/genric` | 配置驱动的匿名泛化调用新入口：`POST /call/{apiId}`（参数定义取自 `sys_generic_api_param`）；`need_auth=true` 的登记项禁止走本入口 |
+| `PublicOssDownloadCodeController` | `/public/oss/download-code` | `GET /download?code=` 免认证下载（与私有下载码管理配套） |
 | `PublicTestController` | `/public` | 测试接口（条件装配）：树结构 `getChildren`/`getParentNodes`/`deleteNode`、SpEL `scriptTest` |
 
 ### 私有接口（/private）
@@ -275,11 +278,18 @@ app:
 | `AppVersionCompatibilityPolicyController` | `/private/admin/app-version-policy` | 版本兼容策略：CRUD + `POST enable/disable/{id}` + `POST check` |
 | `AppPackageController` | `/private/admin/app-package` | 安装包管理：CRUD + `GET listByVersion/{versionId}` |
 | `GenericApiController` | `/private/admin/generic-api` | 泛化 API 配置管理：CRUD + `POST enable/disable/{apiId}` + `GET allPreAuth` |
-| `GenricController` | `/private/genric` | 泛化 API 调用入口（认证版，当前用户注入） |
+| `GenricController` | `/private/genric` | 已废弃：旧认证信封入口 `POST /private/genric/invoke`（当前用户注入）；替代见 `GenricInvokeController` |
 | `AdminSystemLogController` | `/private/log` | 操作日志报表：`GET listWithOpType`、`GET operateTypes`、`POST listRecord`、`POST forceFlush` |
 | `PrivateTestController` | `/private` | 测试接口（条件装配）：`GET /test`、`GET /testAuth` |
 | `EventSubscriptionController` | `/private/event-subscription` | 订阅编排：`GET reporters` / `events?reporterId=` / `triggers` / `by-event`、`POST query` / `save` / `save-event` / `report`、`POST delete/{id}` / `enable/{id}` / `disable/{id}`；权限 `API.DEV.EVENT.SUBSCRIPTION.*` |
 | `EventActionController` | `/private/event-action` | 动作编排：`GET actions` / `by-event`、`POST query` / `save` / `save-event` / `test`、`POST delete/{id}` / `enable/{id}` / `disable/{id}`；权限 `API.DEV.EVENT.ACTION.*` |
+| `ConditionRuleController` | `/private/condition-rule` | 条件规则 CRUD + 启停 + `POST evaluate/{ruleCode}`（只返回布尔值，规则不可用为 false） |
+| `ThirdPartyController` | `/private/admin/third-party` | 第三方应用接出登记 CRUD（继承 `AbstractCrudController`，业务校验下沉服务层） |
+| `GenricInvokeController` | `/private/genric` | 配置驱动的认证泛化调用新入口：`POST /call/{apiId}`、`GET /meta/{apiId}`（参数定义取自 `sys_generic_api_param`） |
+| `PrivateExternalIdentityController` | `/private/external-identity` | 外部身份绑定：`GET /my`、`GET /types`、`POST /self-bind/{identityType}`、`GET /page`、`POST /bind`、解绑 |
+| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
+| `SsePushController` | `/private/push/sse` | SSE 推送通道 HTTP 接入（薄壳，逻辑委托协议层） |
+| `SsePushAuthController` | SSE 连接认证 | 连接建立第一步的认证入口（薄壳，逻辑委托 `PushCredentialService`） |
 
 > 具体参数与响应结构见 `doc.html`（Swagger 注解齐全，含 `@AjaxResponseType` 包装响应 Schema）。
 

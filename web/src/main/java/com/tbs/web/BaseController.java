@@ -4,12 +4,12 @@ import com.tbs.common.i18n.I18nUtil;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.uitl.AjaxUtil;
 import lombok.Getter;
-import com.tbs.web.constant.WebI18nConstant;
 
 /**
  * 基础的控制器, 提供获取当前用户和TokenModel的方法
  *
  * @author tongj
+ * @since 1.0.0
  */
 @Getter
 public abstract class BaseController {

@@ -16,6 +16,7 @@ import com.tbs.web.uitl.AjaxUtil;
  * @param <K> 主键类型
  * @param <Q> 查询条件类型，必须实现IQueryCriteria接口
  * @author tongj
+ * @since 1.0.0
  */
 public abstract class AbstractCrudController<T, K, Q extends IQueryCriteria> extends BaseController {
 

@@ -26,6 +26,7 @@ import java.util.List;
  * </p>
  *
  * @author abstergo
+ * @since 1.0.0
  * @deprecated 旧信封式泛化入口。替代：{@link AbstractGenricInvokeController}（{@code POST /call/{apiId}} 与
  * {@code GET /meta/{apiId}}，参数定义取自 sys_generic_api_param）；旧入口无调用量后的首个发布版本移除。
  * 迁移策略与旧链路缺陷清单见 {@code docs/generic-api-architecture-rethink.md} 第七、十二节。

@@ -1,20 +1,22 @@
 package com.tbs.app.controller.privates.dev;
 
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.tbs.app.config.condition.ConditionalOnTestControllerMode;
 import com.tbs.app.config.property.TestControllerMode;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.uitl.AjaxUtil;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 私有测试控制器
@@ -37,15 +39,14 @@ public class PrivateTestController extends BaseController {
 	 * 用于测试用户是否有权限访问受保护的接口
 	 * </p>
 	 *
-	 * @param value 测试值参数
+	 * @param value
+	 *            测试值参数
 	 * @return 测试结果
 	 */
 	@GetMapping("/test")
 	@AjaxResponseType(Object.class)
 	@Operation(summary = "测试权限", description = "测试权限")
-	@ApiResponse(responseCode = "200", description = "测试权限",
-		content = @Content(mediaType = "application/json",
-			schema = @Schema(implementation = AjaxResult.class)))
+	@ApiResponse(responseCode = "200", description = "测试权限", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
 	public AjaxResult test(@Parameter(name = "value", description = "测试值") int value) {
 		return AjaxUtil.getInstance().custom(468, "测试权限", value);
 	}
@@ -61,9 +62,7 @@ public class PrivateTestController extends BaseController {
 	@GetMapping("/testAuth")
 	@AjaxResponseType(void.class)
 	@Operation(summary = "测试认证", description = "测试认证")
-	@ApiResponse(responseCode = "200", description = "测试认证成功",
-		content = @Content(mediaType = "application/json",
-			schema = @Schema(implementation = AjaxResult.class)))
+	@ApiResponse(responseCode = "200", description = "测试认证成功", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
 	public AjaxResult testAuth() {
 		return AjaxUtil.getInstance().success(null);
 	}
