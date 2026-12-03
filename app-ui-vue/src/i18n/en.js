@@ -590,7 +590,12 @@ export default {
     searchPlaceholder: 'Search table content...',
     resetFilter: 'Clear Conditions',
     noMatch: 'No matching data, please adjust search or filters',
-    filteredCount: '{count} / {total} rows matched'
+    filteredCount: '{count} / {total} rows matched',
+    import: 'Import Data',
+    importTip: 'Select a UTF-8 encoded CSV file. Required columns: userName, nickName; optional: password, remark, deptId, flag',
+    importSuccess: 'Import successful',
+    downloadTemplate: 'Download Sample Template',
+    downloadTemplateFailed: 'Failed to download sample template'
   },
 
   // Object Storage Management
@@ -708,7 +713,20 @@ export default {
     edit: 'Edit Form',
     delete: 'Delete Form',
     preview: 'Preview',
-    confirmDelete: 'Are you sure to delete this form?'
+    confirmDelete: 'Are you sure to delete this form?',
+    generateFromController: 'Generate from Controller',
+    generateFromControllerHint: 'Select a controller to generate a default config, then review and fine-tune it',
+    controller: 'Controller',
+    controllerPlaceholder: 'Select a CRUD controller',
+    scene: 'Scene',
+    sceneSearch: 'Search form',
+    sceneSave: 'Create form',
+    sceneEdit: 'Edit form',
+    generate: 'Generate config',
+    generatePreview: 'Generated config preview',
+    generateApply: 'Apply to editor',
+    generateConfirm: 'Apply generated config',
+    generateConfirmTip: 'Applying will replace the current draft in the editor. You can still fine-tune it afterwards.'
   },
 
   // Route Management

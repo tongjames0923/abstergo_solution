@@ -32,6 +32,18 @@ public interface ITableDataHandler extends IRouteMeta {
     void handle(TableData table);
 
     /**
+     * 获取导入示例模板
+     *
+     * <p>默认返回 null 表示该处理器不提供模板；需要模板的业务处理器覆写此方法，
+     * 返回包含列名与示例行的 TableData，由数据处理控制器序列化为 CSV 文件下载。</p>
+     *
+     * @return 示例模板表格数据，null 表示不提供
+     */
+    default TableData getTemplate() {
+        return null;
+    }
+
+    /**
      * 获取元信息
      */
     @Override

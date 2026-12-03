@@ -50,6 +50,30 @@ export default Vue.extend({
 
   ::v-deep .quick-use-management-view {
     padding: 0;
+
+    > .header-section {
+      margin-bottom: 4px;
+
+      .header-content {
+        min-height: 28px;
+      }
+    }
+
+    > .search-card {
+      margin-bottom: 6px;
+
+      ::v-deep .el-card__body {
+        padding: 0 12px;
+      }
+
+      ::v-deep .card-header {
+        padding: 0;
+      }
+
+      ::v-deep .card-title {
+        font-size: 12px;
+      }
+    }
   }
 }
 </style>
