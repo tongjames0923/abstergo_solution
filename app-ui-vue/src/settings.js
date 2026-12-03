@@ -26,7 +26,7 @@ module.exports = {
    * @type {string}
    * 后台接口地址
    */
-  backend: 'http://localhost:8083',
+  backend: 'http://192.168.80.32:8082',
   /**
    * @type {string}
    * token header
@@ -36,8 +36,11 @@ module.exports = {
   /**
    * @type {array}
    * 未登录的错误码
+   * 405：需要重新登录（token 过期/会话失效）
+   * 401：未授权访问（未认证，如 token 缺失或网关路径未匹配到受保护前缀）
+   * 两者均触发「无感刷新 → 失败则重登」流程，避免 401 落到兜底分支弹“未授权访问”
    */
-  noLoginCode: [405],
+  noLoginCode: [405, 401],
 
   /**
    * @type {array}

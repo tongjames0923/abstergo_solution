@@ -70,7 +70,7 @@ public class ConditionRuleController
 	@AjaxResponseType(SystemConditionRuleEntity.class)
 	@Operation(summary = "获取规则详情", description = "根据主键获取条件规则详情")
 	@ApiResponse(responseCode = "200", description = "成功获取规则详情", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_QUERY +"')")
 	public AjaxResult get(@Parameter(name = "id", description = "规则主键", required = true) @PathVariable Long id) {
 		return super.get(id);
 	}
@@ -86,7 +86,7 @@ public class ConditionRuleController
 	@AjaxResponseType(SystemConditionRuleEntity.class)
 	@Operation(summary = "按编码获取规则", description = "根据规则编码获取条件规则详情，供调试页与编辑器加载")
 	@ApiResponse(responseCode = "200", description = "成功获取规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_QUERY +"')")
 	public AjaxResult getByCode(
 			@Parameter(name = "ruleCode", description = "规则编码", required = true) @PathVariable String ruleCode) {
 		return successResult(conditionRuleService.queryByCode(ruleCode));
@@ -104,7 +104,7 @@ public class ConditionRuleController
 	@AjaxResponseType(SystemConditionRuleEntity.class)
 	@Operation(summary = "保存规则", description = "新建或编辑条件规则，保存前校验取值器是否已注册")
 	@ApiResponse(responseCode = "200", description = "成功保存规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_SAVE +"')")
 	public AjaxResult save(
 			@Parameter(name = "entity", description = "规则实体", required = true) @RequestBody SystemConditionRuleEntity entity) {
 		if (entity != null) {
@@ -125,7 +125,7 @@ public class ConditionRuleController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "删除规则", description = "根据主键逻辑删除条件规则")
 	@ApiResponse(responseCode = "200", description = "成功删除规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_DELETE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_DELETE +"')")
 	public AjaxResult delete(@Parameter(name = "id", description = "规则主键", required = true) @PathVariable Long id) {
 		return super.delete(id);
 	}
@@ -146,7 +146,7 @@ public class ConditionRuleController
 	@AjaxResponseType(value = PageVO.class, genericArgs = {SystemConditionRuleEntity.class})
 	@Operation(summary = "查询规则列表", description = "分页查询条件规则列表，支持编码、名称与启用状态过滤")
 	@ApiResponse(responseCode = "200", description = "成功查询规则列表", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_QUERY +"')")
 	public AjaxResult query(
 			@Parameter(name = "criteria", description = "查询条件") @RequestBody(required = false) ConditionRuleCriteria criteria,
 			@Parameter(name = "pageNum", description = "页码") @RequestParam(required = false, defaultValue = "1") Long pageNum,
@@ -165,7 +165,7 @@ public class ConditionRuleController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "启用规则", description = "启用指定的条件规则")
 	@ApiResponse(responseCode = "200", description = "成功启用规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_SAVE +"')")
 	public AjaxResult enable(@Parameter(name = "id", description = "规则主键", required = true) @PathVariable Long id) {
 		conditionRuleService.setEnabled(id, true);
 		return successResult(null);
@@ -182,7 +182,7 @@ public class ConditionRuleController
 	@AjaxResponseType(void.class)
 	@Operation(summary = "停用规则", description = "停用指定的条件规则")
 	@ApiResponse(responseCode = "200", description = "成功停用规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_SAVE +"')")
 	public AjaxResult disable(@Parameter(name = "id", description = "规则主键", required = true) @PathVariable Long id) {
 		conditionRuleService.setEnabled(id, false);
 		return successResult(null);
@@ -199,7 +199,7 @@ public class ConditionRuleController
 	@AjaxResponseType(Boolean.class)
 	@Operation(summary = "执行规则", description = "按规则编码执行条件规则并返回布尔结果")
 	@ApiResponse(responseCode = "200", description = "成功执行规则", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.CONDITION_RULE_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.CONDITION_RULE_QUERY +"')")
 	public AjaxResult evaluate(
 			@Parameter(name = "ruleCode", description = "规则编码", required = true) @PathVariable String ruleCode) {
 		return successResult(conditionRuleEvaluator.evaluate(ruleCode));
