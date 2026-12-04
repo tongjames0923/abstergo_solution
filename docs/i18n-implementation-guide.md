@@ -127,13 +127,13 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 
 该顺序保证运营只补一条中文覆盖时，英文环境仍会先取 properties 中的英文条目，不会因数据库中存在同 key 就被整体屏蔽。
 
-启动时装配：`app/src/main/java/com/tbs/app/config/BuisnessBeanConfig.java` 声明 `I18nService` Bean；`I18nServiceImpl` 实现 `IStartup`，在 `startUp()` 中调用 `I18nUtil.setCustomMessageSource(this)` 并预热内存快照，预热失败只告警不阻断启动。
+启动时装配：`app/src/main/java/com/tbs/app/config/BuisnessBeanConfig.java` 声明 `I18nService` Bean；`QueryEngine` 以 `Ordered.HIGHEST_PRECEDENCE` 最先启动，`I18nServiceImpl` 实现 `IStartup` 并以 `Ordered.HIGHEST_PRECEDENCE + 1` 紧随其后，在 `startUp()` 中调用 `I18nUtil.setCustomMessageSource(this)` 并预热内存快照，预热失败只告警不阻断启动。
 
 #### 6.2.1 Locale 规范化
 
 - 写入：新增/编辑时把 `messageLocale` 规范化为“语言小写 + 地区大写”（如 `en_US`），唯一性校验基于规范化值；`en-us` 与 `en_US` 不会重复入库。编辑时排除自身 id，避免同 key + locale 更新被误判为重复。
 - 读取：`refreshCache()` 构建内存快照时也按规范化值建键，历史非规范记录可被正常命中；重复形式在快照内收敛为一条。
-- 请求：`I18nFilter` / `I18nInterceptor` 解析出的 Locale 统一规范化，数据库查询只做一次精确匹配，不再尝试 BCP47 / `Locale.toString()` / 语言码三种猜测。
+- 请求：`I18nFilter` / `I18nInterceptor` 解析出的 Locale 统一规范化；数据库查询先做规范化精确匹配，未命中时只回退一次到该语言码（兼容数据库中按 `zh` / `en` 配置的菜单文案），不再尝试 BCP47 / `Locale.toString()` / 语言码三种格式猜测。
 
 ### 6.3 内存快照与刷新
 
@@ -142,7 +142,7 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 | 项目 | 说明 |
 |------|------|
 | 缓存结构 | `volatile Map<String, Map<String, String>>`：`messageKey → (规范化 locale → 消息模式)`，整体替换、读取无锁 |
-| 预热 | `IStartup.startUp()` 全量查询 `flag=1` 记录构建快照；失败只告警，不阻断启动 |
+| 预热 | `QueryEngine` 以 `HIGHEST_PRECEDENCE` 先初始化，`I18nServiceImpl.startUp()` 以 `HIGHEST_PRECEDENCE + 1` 紧随其后，全量查询 `flag=1` 记录构建快照；失败只告警，不阻断启动 |
 | 读路径 | `findMessage()` 只查内存快照，不访问数据库 |
 | 写路径 | 仅通过管理接口修改数据；`insertNew()` / `updateBy()` 在事务提交后调用 `refreshCache()` 全量重载 |
 | 手动刷新 | `I18nService.refreshCache()` + `POST /private/admin/i18n/message/refresh`，全量重载快照 |
@@ -151,6 +151,36 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 这样不存在原 cache-aside 的读-写竞态，整体替换也避免读到半加载状态。人工直接改库不会自动生效，必须走刷新接口或重启进程。
 
 新增/编辑还会校验必填项与 `message_key + message_locale` 唯一性，错误文案 key 为 `i18n.message.empty`、`i18n.message.key.exists`，错误级别为 `USER_INPUT_ERROR`。
+
+### 6.4 日志
+
+| 级别 | 位置 | 日志内容 |
+|------|------|----------|
+| INFO | `I18nServiceImpl.startUp()` | 预热开始 / 自定义源注册 / 预热完成（消息键数、耗时）/ 失败告警 |
+| INFO | `I18nServiceImpl.refreshCache()` | 刷新开始 / 刷新完成（数据库记录、有效记录、跳过记录、消息键、Locale 条目、耗时）/ 失败异常栈 |
+| DEBUG | `I18nServiceImpl.refreshCache()` | 完整内存快照 |
+| INFO | `insertNew()` / `updateBy()` | 写入的 code、locale、value、flag |
+| INFO | `refreshCacheAfterCommit()` | 事务提交后刷新注册 / 事务已提交开始刷新 / 无事务立即刷新 |
+| DEBUG | `I18nUtil.lookupCustom()` / `lookupSpring()` | 每个 key 在 DB / properties 源的命中或未命中，含 key、locale、value |
+| DEBUG | `ViewController.removeWithRoleAndTranslate()` | 菜单 name / title 的原始 key、当前 locale、最终文案 |
+
+典型输出：
+
+```text
+INFO  QueryEngine - SQL QueryEngine 初始化完成，SQL拦截器数=3
+INFO  I18nServiceImpl - 国际化消息预热开始（IStartup，紧随 QueryEngine）
+INFO  I18nServiceImpl - 国际化消息自定义源已注册
+INFO  I18nServiceImpl - 国际化消息缓存刷新开始
+INFO  I18nServiceImpl - 国际化消息缓存刷新完成: 数据库记录=42, 有效记录=42, 跳过记录=0, 消息键=18, Locale条目=36, 耗时=17ms
+INFO  I18nServiceImpl - 国际化消息预热完成（IStartup，紧随 QueryEngine），消息键数=18, 耗时=18ms
+INFO  I18nServiceImpl - 国际化消息新增: code=view.menu.common, locale=zh_CN, value=通用功能
+INFO  I18nServiceImpl - 国际化消息缓存刷新已注册到事务提交后执行
+INFO  I18nServiceImpl - 事务已提交，开始刷新国际化消息缓存
+DEBUG I18nUtil - 国际化消息 DB 源命中: key=view.menu.common, locale=zh_CN, value=通用功能
+DEBUG ViewController - 菜单i18n翻译: field=title, key=view.menu.common, locale=zh_CN, value=通用功能
+```
+
+排查数据库中已配置的菜单文案不生效时，把 `com.tbs.common.i18n.I18nUtil`、`com.tbs.app.controller.privates.dev.ViewController` 的日志级别设为 `DEBUG`，即可看到 key 是否被 DB 源命中以及最终下发的文案。
 
 ## 7. 管理接口
 

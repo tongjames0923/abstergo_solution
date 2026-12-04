@@ -6,6 +6,7 @@ import com.tbs.common.IStartup;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.error.ExceptionUtil;
 import com.tbs.common.i18n.I18nContextHolder;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.StrUtil;
@@ -17,6 +18,7 @@ import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.core.Ordered;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -26,7 +28,8 @@ import java.util.*;
 /**
  * 系统国际化消息服务
  * <p>
- * 启动时把 t_system_i18n_message 全量加载为内存快照，读请求只走快照；通过本服务接口写入后事务提交即重载，
+ * 通过 {@link IStartup} 在容器就绪后以 {@link Ordered#HIGHEST_PRECEDENCE} 最先执行预热，
+ * 把 t_system_i18n_message 全量加载为内存快照；读请求只走快照，通过本服务接口写入后事务提交即重载，
  * 另提供手动全量刷新入口。只回答请求 Locale 的精确命中，跨源回退由 {@link I18nUtil} 统一负责。
  * </p>
  *
@@ -36,7 +39,7 @@ import java.util.*;
 @Slf4j
 public class I18nServiceImpl
     extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemI18nMessageEntity, Long, SystemI18nMapper>
-    implements I18nService, IStartup {
+    implements I18nService, IStartup, Ordered {
 
     @Resource
     private SystemI18nMapper systemI18nMapper;
@@ -93,7 +96,7 @@ public class I18nServiceImpl
     }
 
     /**
-     * 按规范化后的 Locale 精确查找消息，不做默认语言兜底。
+     * 按规范化后的 Locale 精确查找；未命中时仅回退到该语言码，不做多格式猜测或默认语言兜底。
      *
      * @param code   消息编码
      * @param locale 请求 Locale
@@ -105,27 +108,59 @@ public class I18nServiceImpl
             return null;
         }
         Map<String, String> messages = messageCache.get(code);
-        return messages == null ? null : messages.get(normalizedLocale);
+        if (messages == null) {
+            return null;
+        }
+        String pattern = messages.get(normalizedLocale);
+        if (StrUtil.isNotEmpty(pattern)) {
+            return pattern;
+        }
+        String language = locale.getLanguage().toLowerCase(Locale.ROOT);
+        if (!language.isEmpty() && !language.equals(normalizedLocale)) {
+            pattern = messages.get(language);
+            if (StrUtil.isNotEmpty(pattern)) {
+                log.debug("国际化消息 DB 源语言级回退命中: key={}, locale={}, language={}", code, normalizedLocale,
+                    language);
+                return pattern;
+            }
+        }
+        return null;
     }
 
     public void refreshCache() {
-        List<SystemI18nMessageEntity> entities = systemI18nMapper.query(new SystemI18nMessageEntity()).where()
-            .equal(SystemI18nMessageEntity::getFlag, CommonFlagEnum.ACTIVE.getCode()).pour().fetch();
-        Map<String, Map<String, String>> loaded = new HashMap<>();
-        if (entities != null) {
-            for (SystemI18nMessageEntity entity : entities) {
-                String code = entity.getMessageKey();
-                String locale = I18nUtil.normalizeLocale(entity.getMessageLocale());
-                if (StrUtil.isEmpty(code) || locale == null || entity.getMessageValue() == null) {
-                    continue;
+        long start = System.currentTimeMillis();
+        log.info("国际化消息缓存刷新开始");
+        try {
+            List<SystemI18nMessageEntity> entities = systemI18nMapper.query(new SystemI18nMessageEntity()).where()
+                .equal(SystemI18nMessageEntity::getFlag, CommonFlagEnum.ACTIVE.getCode()).pour().fetch();
+            int rawCount = entities == null ? 0 : entities.size();
+            int skippedCount = 0;
+            int validCount = 0;
+            Map<String, Map<String, String>> loaded = new HashMap<>();
+            if (entities != null) {
+                for (SystemI18nMessageEntity entity : entities) {
+                    String code = entity.getMessageKey();
+                    String locale = I18nUtil.normalizeLocale(entity.getMessageLocale());
+                    if (StrUtil.isEmpty(code) || locale == null || entity.getMessageValue() == null) {
+                        skippedCount++;
+                        continue;
+                    }
+                    loaded.computeIfAbsent(code, key -> new HashMap<>()).put(locale, entity.getMessageValue());
+                    validCount++;
                 }
-                loaded.computeIfAbsent(code, key -> new HashMap<>()).put(locale, entity.getMessageValue());
             }
+            Map<String, Map<String, String>> snapshot = new HashMap<>();
+            loaded.forEach((code, messages) -> snapshot.put(code, Collections.unmodifiableMap(messages)));
+            int localeEntryCount = snapshot.values().stream().mapToInt(Map::size).sum();
+            messageCache = Collections.unmodifiableMap(snapshot);
+            log.info("国际化消息缓存刷新完成: 数据库记录={}, 有效记录={}, 跳过记录={}, 消息键={}, Locale条目={}, 耗时={}ms",
+                rawCount, validCount, skippedCount, snapshot.size(), localeEntryCount, System.currentTimeMillis() - start);
+            log.debug("国际化消息缓存快照: {}", snapshot);
+        } catch (Exception e) {
+            long cost = System.currentTimeMillis() - start;
+            log.error("国际化消息缓存刷新失败, 耗时={}ms", cost, e);
+            AssertUtil.throwError(() -> ExceptionUtil.newException(e, "国际化消息缓存刷新失败，耗时={}ms", cost));
         }
-        Map<String, Map<String, String>> snapshot = new HashMap<>();
-        loaded.forEach((code, messages) -> snapshot.put(code, Collections.unmodifiableMap(messages)));
-        messageCache = Collections.unmodifiableMap(snapshot);
-        log.info("国际化消息缓存已刷新，消息键数: {}", snapshot.size());
     }
 
     /**
@@ -189,6 +224,8 @@ public class I18nServiceImpl
             .throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
+        log.info("国际化消息新增: code={}, locale={}, value={}", entity.getMessageKey(), entity.getMessageLocale(),
+            entity.getMessageValue());
         refreshCacheAfterCommit();
         return entity;
     }
@@ -196,6 +233,8 @@ public class I18nServiceImpl
     @Override
     protected List<SystemI18nMessageEntity> updateBy(SystemI18nMessageEntity entity) {
         getMapper().updateByPrimaryKey(entity);
+        log.info("国际化消息更新: id={}, code={}, locale={}, value={}, flag={}", entity.getId(),
+            entity.getMessageKey(), entity.getMessageLocale(), entity.getMessageValue(), entity.getFlag());
         refreshCacheAfterCommit();
         return List.of(entity);
     }
@@ -246,12 +285,15 @@ public class I18nServiceImpl
      */
     private void refreshCacheAfterCommit() {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            log.info("无事务上下文，立即刷新国际化消息缓存");
             refreshCache();
             return;
         }
+        log.info("国际化消息缓存刷新已注册到事务提交后执行");
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                log.info("事务已提交，开始刷新国际化消息缓存");
                 refreshCache();
             }
         });
@@ -264,13 +306,28 @@ public class I18nServiceImpl
         return EMPTY_ENTITY;
     }
 
+    /**
+     * 启动顺序：紧随 QueryEngine 之后、先于其他业务启动任务，保证预热时数据库访问已可用。
+     *
+     * @return 启动顺序值
+     */
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE + 1;
+    }
+
     @Override
     public void startUp() throws RuntimeException {
+        long start = System.currentTimeMillis();
+        log.info("国际化消息预热开始（IStartup，紧随 QueryEngine）");
         I18nUtil.setCustomMessageSource(this);
+        log.info("国际化消息自定义源已注册");
         try {
             refreshCache();
+            log.info("国际化消息预热完成（IStartup，紧随 QueryEngine），消息键数={}, 耗时={}ms", messageCache.size(),
+                System.currentTimeMillis() - start);
         } catch (Exception e) {
-            log.warn("国际化消息缓存预热失败", e);
+            log.warn("国际化消息预热失败，当前使用空快照，可调用刷新接口重试", e);
         }
     }
 }

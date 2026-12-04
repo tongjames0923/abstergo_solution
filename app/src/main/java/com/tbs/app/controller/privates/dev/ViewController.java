@@ -1,12 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import java.util.*;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.config.property.GatewayProperty;
 import com.tbs.app.service.user.model.ISystemUserDetails;
 import com.tbs.app.service.user.model.impl.DefaultGrantedAuthority;
@@ -26,7 +19,6 @@ import com.tbs.view.route.model.ViewRouteVersionModel;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.uitl.AuthUtil;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -41,8 +33,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 import java.util.stream.Collectors;
-import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 视图控制器
@@ -311,9 +301,15 @@ public class ViewController extends BaseController {
 			}
 			if (flag) {
 				// 角色校验通过后才进行翻译
-				copy.setName(I18nUtil.get(copy.getName()));
+				String nameKey = copy.getName();
+				copy.setName(I18nUtil.get(nameKey));
+				log.debug("菜单i18n翻译: field=name, key={}, locale={}, value={}", nameKey,
+					I18nUtil.getCurrentLocale(), copy.getName());
 				if (copy.getMeta() != null) {
-					copy.getMeta().setTitle(I18nUtil.get(copy.getMeta().getTitle()));
+					String titleKey = copy.getMeta().getTitle();
+					copy.getMeta().setTitle(I18nUtil.get(titleKey));
+					log.debug("菜单i18n翻译: field=title, key={}, locale={}, value={}", titleKey,
+						I18nUtil.getCurrentLocale(), copy.getMeta().getTitle());
 				}
 				if (CollUtil.isNotEmpty(copy.getChildren())) {
 					copy.setChildren(removeWithRoleAndTranslate(roles,

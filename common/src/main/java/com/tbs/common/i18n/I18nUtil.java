@@ -163,7 +163,12 @@ public final class I18nUtil {
             return null;
         }
         String value = custom.getMessage(code, args, MISSING, locale);
-        return MISSING.equals(value) ? null : value;
+        if (MISSING.equals(value)) {
+            log.debug("国际化消息 DB 源未命中: key={}, locale={}", code, locale);
+            return null;
+        }
+        log.debug("国际化消息 DB 源命中: key={}, locale={}, value={}", code, locale, value);
+        return value;
     }
 
     /**
@@ -180,7 +185,12 @@ public final class I18nUtil {
             return null;
         }
         String value = spring.getMessage(code, args, MISSING, locale);
-        return MISSING.equals(value) ? null : value;
+        if (MISSING.equals(value)) {
+            log.debug("国际化消息 properties 源未命中: key={}, locale={}", code, locale);
+            return null;
+        }
+        log.debug("国际化消息 properties 源命中: key={}, locale={}, value={}", code, locale, value);
+        return value;
     }
 
     /**
