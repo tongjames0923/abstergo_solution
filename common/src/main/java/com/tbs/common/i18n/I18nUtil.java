@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import org.springframework.context.MessageSource;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -31,6 +32,11 @@ import java.util.Optional;
 public final class I18nUtil {
 
     private static final String DEFAULT_MESSAGE_SOURCE_BEAN_NAME = "messageSource";
+
+    /**
+     * 消息未命中的哨兵值，用于区分“确实没有文案”和“文案内容恰好等于 code”
+     */
+    private static final String MISSING = "\u0000TBS_I18N_MISSING\u0000";
 
     /**
      * Spring MessageSource实例（延迟加载）
@@ -91,21 +97,7 @@ public final class I18nUtil {
      */
 
     public static String get(String code, @Nullable Object[] args, Locale locale) {
-        // 优先使用自定义消息源
-        IMessageSource custom = getCustomMessageSource().orElse(null);
-        if (custom != null && custom.hasMessage(code, locale)) {
-            return custom.getMessage(code, args, code, locale);
-        }
-
-        // 尝试使用Spring MessageSource
-        MessageSource spring = getSpringMessageSource();
-        if (spring != null) {
-            return spring.getMessage(code, args, code, locale);
-        }
-
-        // 都不可用时返回代码本身
-        log.debug("没有可用的MessageSource，返回消息代码: {}", code);
-        return code;
+        return resolve(code, args, locale, null);
     }
 
     /**
@@ -118,20 +110,77 @@ public final class I18nUtil {
      */
 
     public static String get(String code, @Nullable Object[] args, @Nullable String defaultMessage) {
-        // 优先使用自定义消息源
-        IMessageSource custom = customMessageSource;
-        if (custom != null) {
-            return custom.getMessage(code, args, defaultMessage, I18nContextHolder.getLocale());
-        }
+        return resolve(code, args, I18nContextHolder.getLocale(), defaultMessage);
+    }
 
-        // 尝试使用Spring MessageSource
-        MessageSource spring = getSpringMessageSource();
-        if (spring != null) {
-            return spring.getMessage(code, args, defaultMessage, I18nContextHolder.getLocale());
-        }
+    /**
+     * 按 (key, locale) 粒度跨消息源协商，顺序为：自定义源精确语言、Spring 源精确语言、
+     * 自定义源默认语言、Spring 源默认语言、调用方默认值。
+     *
+     * @param code           消息代码
+     * @param args           消息参数
+     * @param locale         请求语言
+     * @param defaultMessage 全部未命中时的返回值，为 null 时返回代码本身
+     * @return 消息内容
+     */
+    private static String resolve(String code, @Nullable Object[] args, Locale locale,
+        @Nullable String defaultMessage) {
+        Locale target = locale == null ? I18nContextHolder.getLocale() : locale;
+        Locale defaultLocale = I18nContextHolder.getDefaultLocale();
 
-        // 都不可用时返回默认消息或代码
+        String value = lookupCustom(code, args, target);
+        if (value != null) {
+            return value;
+        }
+        value = lookupSpring(code, args, target);
+        if (value != null) {
+            return value;
+        }
+        if (!Objects.equals(normalizeLocale(target), normalizeLocale(defaultLocale))) {
+            value = lookupCustom(code, args, defaultLocale);
+            if (value != null) {
+                return value;
+            }
+            value = lookupSpring(code, args, defaultLocale);
+            if (value != null) {
+                return value;
+            }
+        }
         return defaultMessage != null ? defaultMessage : code;
+    }
+
+    /**
+     * 仅查询自定义消息源的精确语言命中，未命中返回 null。
+     *
+     * @param code   消息代码
+     * @param args   消息参数
+     * @param locale 语言区域
+     * @return 命中的消息，未命中返回 null
+     */
+    private static String lookupCustom(String code, @Nullable Object[] args, Locale locale) {
+        IMessageSource custom = customMessageSource;
+        if (custom == null) {
+            return null;
+        }
+        String value = custom.getMessage(code, args, MISSING, locale);
+        return MISSING.equals(value) ? null : value;
+    }
+
+    /**
+     * 仅查询 Spring 消息源的精确语言命中，未命中返回 null。
+     *
+     * @param code   消息代码
+     * @param args   消息参数
+     * @param locale 语言区域
+     * @return 命中的消息，未命中返回 null
+     */
+    private static String lookupSpring(String code, @Nullable Object[] args, Locale locale) {
+        MessageSource spring = getSpringMessageSource();
+        if (spring == null) {
+            return null;
+        }
+        String value = spring.getMessage(code, args, MISSING, locale);
+        return MISSING.equals(value) ? null : value;
     }
 
     /**
@@ -141,17 +190,10 @@ public final class I18nUtil {
      * @return 是否存在
      */
     public static boolean has(String code) {
-        IMessageSource custom = customMessageSource;
-        if (custom != null) {
-            return custom.hasMessage(code, I18nContextHolder.getLocale());
-        }
-
-        try {
-            String message = get(code);
-            return !message.equals(code);
-        } catch (Exception e) {
+        if (code == null || code.isEmpty()) {
             return false;
         }
+        return !MISSING.equals(resolve(code, null, I18nContextHolder.getLocale(), MISSING));
     }
 
     /**
@@ -204,6 +246,81 @@ public final class I18nUtil {
      */
     public static void clearSpringMessageSourceCache() {
         springMessageSource = null;
+    }
+
+    /**
+     * 将 Locale 字符串解析为规范 Locale：语言小写、地区大写。
+     *
+     * @param localeStr 形如 zh_CN、en-us、ja 的语言字符串
+     * @return 规范 Locale，无法解析时返回 null
+     */
+    @Nullable
+    public static Locale parseLocale(String localeStr) {
+        if (localeStr == null || localeStr.isBlank()) {
+            return null;
+        }
+        String[] parts = localeStr.trim().replace('-', '_').split("_");
+        String language = parts[0].toLowerCase(Locale.ROOT);
+        if (language.isEmpty()) {
+            return null;
+        }
+        if (parts.length >= 2 && !parts[1].isEmpty()) {
+            return new Locale(language, parts[1].toUpperCase(Locale.ROOT));
+        }
+        return new Locale(language);
+    }
+
+    /**
+     * 将 Locale 规范化为唯一存储形式：语言小写、地区大写，形如 zh_CN。
+     *
+     * @param locale 语言区域
+     * @return 规范化字符串，无法规范化时返回 null
+     */
+    @Nullable
+    public static String normalizeLocale(Locale locale) {
+        if (locale == null) {
+            return null;
+        }
+        String language = locale.getLanguage().toLowerCase(Locale.ROOT);
+        if (language.isEmpty()) {
+            return null;
+        }
+        String country = locale.getCountry().toUpperCase(Locale.ROOT);
+        return country.isEmpty() ? language : language + "_" + country;
+    }
+
+    /**
+     * 将 Locale 字符串规范化为唯一存储形式。
+     *
+     * @param localeStr 语言字符串
+     * @return 规范化字符串，无法规范化时返回 null
+     */
+    @Nullable
+    public static String normalizeLocale(String localeStr) {
+        return normalizeLocale(parseLocale(localeStr));
+    }
+
+    /**
+     * 解析 Accept-Language 头，按 q 权重从高到低取第一个可接受的 Locale，q=0 会被跳过。
+     *
+     * @param header Accept-Language 请求头
+     * @return 语言区域，无法解析时返回 null
+     */
+    @Nullable
+    public static Locale parseAcceptLanguage(String header) {
+        if (header == null || header.isBlank()) {
+            return null;
+        }
+        try {
+            return Locale.LanguageRange.parse(header).stream()
+                .filter(range -> range.getWeight() > 0)
+                .findFirst()
+                .map(range -> Locale.forLanguageTag(range.getRange()))
+                .orElse(null);
+        } catch (IllegalArgumentException e) {
+            log.debug("解析Accept-Language失败，回退到首段: {}", header, e);
+            return parseLocale(header.split(",")[0].trim().split(";")[0].trim());
+        }
     }
 
     /**

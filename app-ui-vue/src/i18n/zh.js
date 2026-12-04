@@ -1607,6 +1607,9 @@ export default {
     updateTime: '更新时间',
     active: '启用',
     inactive: '禁用',
+    refreshCache: '刷新消息缓存',
+    cacheRefreshSuccess: '消息缓存已刷新',
+    cacheRefreshFailed: '刷新消息缓存失败',
     confirmDelete: '确定要删除消息 "{code}" 吗？'
   },
 

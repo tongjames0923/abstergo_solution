@@ -11,4 +11,8 @@ import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
  */
 public interface I18nService extends IServiceTemplate<SystemI18nMessageEntity, Long>, IMessageSource {
 
+    /**
+     * 从数据库全量重载国际化消息内存快照。
+     */
+    void refreshCache();
 }

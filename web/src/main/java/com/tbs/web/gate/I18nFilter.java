@@ -1,7 +1,10 @@
 package com.tbs.web.gate;
 
+import com.tbs.common.config.property.I18nProperty;
 import com.tbs.common.i18n.I18nContextHolder;
+import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.StrUtil;
+import jakarta.annotation.Resource;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +50,9 @@ public class I18nFilter extends OncePerRequestFilter {
     private static final String X_LOCALE_HEADER = "X-Locale";
     private static final String ACCEPT_LANGUAGE_HEADER = "Accept-Language";
 
+    @Resource
+    private I18nProperty i18nProperty;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -67,25 +73,19 @@ public class I18nFilter extends OncePerRequestFilter {
      * 从请求中解析Locale
      */
     protected Locale resolveLocale(HttpServletRequest request) {
-        // 1. 从请求参数获取
-        Locale locale = resolveFromParams(request);
+        if (i18nProperty.isUrlParamOverride()) {
+            Locale locale = resolveFromParams(request);
+            if (locale != null) {
+                return locale;
+            }
+        }
+
+        Locale locale = resolveFromAcceptLanguage(request);
         if (locale != null) {
             return locale;
         }
 
-        // 2. 从Accept-Language头获取
-        locale = resolveFromAcceptLanguage(request);
-        if (locale != null) {
-            return locale;
-        }
-
-        // 3. 从自定义头获取
-        locale = resolveFromCustomHeaders(request);
-        if (locale != null) {
-            return locale;
-        }
-
-        return null;
+        return resolveFromCustomHeaders(request);
     }
 
     protected Locale resolveFromParams(HttpServletRequest request) {
@@ -103,18 +103,7 @@ public class I18nFilter extends OncePerRequestFilter {
     }
 
     protected Locale resolveFromAcceptLanguage(HttpServletRequest request) {
-        String acceptLanguage = request.getHeader(ACCEPT_LANGUAGE_HEADER);
-        if (StrUtil.isEmpty(acceptLanguage)) {
-            return null;
-        }
-
-        String[] languages = acceptLanguage.split(",");
-        if (languages.length > 0) {
-            String primary = languages[0].trim().split(";")[0].trim();
-            return parseLocale(primary);
-        }
-
-        return null;
+        return I18nUtil.parseAcceptLanguage(request.getHeader(ACCEPT_LANGUAGE_HEADER));
     }
 
     protected Locale resolveFromCustomHeaders(HttpServletRequest request) {
@@ -132,19 +121,7 @@ public class I18nFilter extends OncePerRequestFilter {
     }
 
     protected Locale parseLocale(String localeStr) {
-        if (StrUtil.isEmpty(localeStr)) {
-            return null;
-        }
-
-        String normalized = localeStr.replace('-', '_');
-        String[] parts = normalized.split("_");
-        if (parts.length >= 2) {
-            return new Locale(parts[0], parts[1]);
-        } else if (parts.length == 1 && !parts[0].isEmpty()) {
-            return new Locale(parts[0]);
-        }
-
-        return null;
+        return I18nUtil.parseLocale(localeStr);
     }
 
 }

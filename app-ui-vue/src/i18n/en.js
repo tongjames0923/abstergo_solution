@@ -1322,6 +1322,9 @@ export default {
     updateTime: 'Updated At',
     active: 'Active',
     inactive: 'Inactive',
+    refreshCache: 'Refresh Message Cache',
+    cacheRefreshSuccess: 'Message cache refreshed',
+    cacheRefreshFailed: 'Failed to refresh message cache',
     confirmDelete: 'Are you sure to delete message "{code}"?'
   },
 

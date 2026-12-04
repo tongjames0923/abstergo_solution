@@ -53,3 +53,14 @@ export function deleteI18nMessage(id) {
     method: 'post'
   })
 }
+
+/**
+ * 刷新国际化消息缓存
+ * @returns {Promise}
+ */
+export function refreshI18nMessageCache() {
+  return request({
+    url: '/private/admin/i18n/message/refresh',
+    method: 'post'
+  })
+}

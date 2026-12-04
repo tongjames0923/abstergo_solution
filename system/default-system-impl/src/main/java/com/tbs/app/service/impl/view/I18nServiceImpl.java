@@ -15,7 +15,10 @@ import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTe
 import com.tbs.shared.mapper.SystemI18nMapper;
 import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.text.MessageFormat;
 import java.util.*;
@@ -23,12 +26,14 @@ import java.util.*;
 /**
  * 系统国际化消息服务
  * <p>
- * 读取 t_system_i18n_message 中的消息，按照 Spring MessageSource 语义完成 Locale 回退、 MessageFormat 参数格式化与默认文案兜底。
+ * 启动时把 t_system_i18n_message 全量加载为内存快照，读请求只走快照；通过本服务接口写入后事务提交即重载，
+ * 另提供手动全量刷新入口。只回答请求 Locale 的精确命中，跨源回退由 {@link I18nUtil} 统一负责。
  * </p>
  *
  * @author abstergo
  * @since 1.0.0
  */
+@Slf4j
 public class I18nServiceImpl
     extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemI18nMessageEntity, Long, SystemI18nMapper>
     implements I18nService, IStartup {
@@ -36,8 +41,10 @@ public class I18nServiceImpl
     @Resource
     private SystemI18nMapper systemI18nMapper;
 
-    @Resource
-    private I18nMessageCacheStore messageCacheStore;
+    /**
+     * 消息内存快照：messageKey → (规范化 locale → 消息模式)，整体替换保证读取一致性
+     */
+    private volatile Map<String, Map<String, String>> messageCache = Map.of();
 
     @Override
     public String getMessage(String code) {
@@ -86,51 +93,39 @@ public class I18nServiceImpl
     }
 
     /**
-     * 按 Locale 候选序列从 code 级缓存中查找有效消息
+     * 按规范化后的 Locale 精确查找消息，不做默认语言兜底。
      *
      * @param code   消息编码
      * @param locale 请求 Locale
      * @return 消息模式，未命中返回 null
      */
     private String findMessage(String code, Locale locale) {
-        Map<String, String> messages = messageCacheStore.loadByCode(code);
-        for (String localeValue : localeCandidates(locale)) {
-            String pattern = messages.get(localeValue);
-            if (StrUtil.isNotEmpty(pattern)) {
-                return pattern;
+        String normalizedLocale = I18nUtil.normalizeLocale(locale);
+        if (normalizedLocale == null) {
+            return null;
+        }
+        Map<String, String> messages = messageCache.get(code);
+        return messages == null ? null : messages.get(normalizedLocale);
+    }
+
+    public void refreshCache() {
+        List<SystemI18nMessageEntity> entities = systemI18nMapper.query(new SystemI18nMessageEntity()).where()
+            .equal(SystemI18nMessageEntity::getFlag, CommonFlagEnum.ACTIVE.getCode()).pour().fetch();
+        Map<String, Map<String, String>> loaded = new HashMap<>();
+        if (entities != null) {
+            for (SystemI18nMessageEntity entity : entities) {
+                String code = entity.getMessageKey();
+                String locale = I18nUtil.normalizeLocale(entity.getMessageLocale());
+                if (StrUtil.isEmpty(code) || locale == null || entity.getMessageValue() == null) {
+                    continue;
+                }
+                loaded.computeIfAbsent(code, key -> new HashMap<>()).put(locale, entity.getMessageValue());
             }
         }
-        return null;
-    }
-
-    /**
-     * 构造 Locale 候选值，兼容 BCP47 与 Java Locale 两种存储格式
-     *
-     * @param locale 请求 Locale
-     * @return Locale 候选值列表
-     */
-    private List<String> localeCandidates(Locale locale) {
-        LinkedHashSet<String> candidates = new LinkedHashSet<>();
-        addLocaleCandidates(candidates, locale);
-        addLocaleCandidates(candidates, I18nContextHolder.getDefaultLocale());
-        return new ArrayList<>(candidates);
-    }
-
-    /**
-     * 将单个 Locale 展开为语言标签、完整 Locale 与语言码
-     *
-     * @param candidates Locale 候选集合
-     * @param locale     待展开的 Locale
-     */
-    private void addLocaleCandidates(LinkedHashSet<String> candidates, Locale locale) {
-        if (locale == null) {
-            return;
-        }
-        candidates.add(locale.toLanguageTag());
-        candidates.add(locale.toString());
-        if (!locale.getLanguage().isEmpty()) {
-            candidates.add(locale.getLanguage());
-        }
+        Map<String, Map<String, String>> snapshot = new HashMap<>();
+        loaded.forEach((code, messages) -> snapshot.put(code, Collections.unmodifiableMap(messages)));
+        messageCache = Collections.unmodifiableMap(snapshot);
+        log.info("国际化消息缓存已刷新，消息键数: {}", snapshot.size());
     }
 
     /**
@@ -182,6 +177,10 @@ public class I18nServiceImpl
             .params(entity.getMessageKey(), entity.getMessageLocale()).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .throwIt();
 
+        String normalizedLocale = I18nUtil.normalizeLocale(entity.getMessageLocale());
+        if (normalizedLocale != null) {
+            entity.setMessageLocale(normalizedLocale);
+        }
         var existEntity = getMapper().query(EMPTY_ENTITY).where()
             .equal(SystemI18nMessageEntity::getMessageKey, entity.getMessageKey())
             .equal(SystemI18nMessageEntity::getMessageLocale, entity.getMessageLocale()).pour().fetchOne();
@@ -190,25 +189,31 @@ public class I18nServiceImpl
             .throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
-        evictMessageCache(entity.getMessageKey());
+        refreshCacheAfterCommit();
         return entity;
     }
 
     @Override
     protected List<SystemI18nMessageEntity> updateBy(SystemI18nMessageEntity entity) {
         getMapper().updateByPrimaryKey(entity);
-        evictMessageCache(entity.getMessageKey());
+        refreshCacheAfterCommit();
         return List.of(entity);
     }
 
     @Override
     protected SystemI18nMessageEntity compareAndUpdateValue(SystemI18nMessageEntity newOne,
         SystemI18nMessageEntity oldOne) {
-        String previousKey = oldOne.getMessageKey();
+        if (StrUtil.isNotEmpty(newOne.getMessageLocale())) {
+            String normalizedLocale = I18nUtil.normalizeLocale(newOne.getMessageLocale());
+            if (normalizedLocale != null) {
+                newOne.setMessageLocale(normalizedLocale);
+            }
+        }
         var existEntity = getMapper().query(EMPTY_ENTITY).where()
             .equal(SystemI18nMessageEntity::getMessageKey, newOne.getMessageKey())
             .equal(SystemI18nMessageEntity::getMessageLocale, newOne.getMessageLocale()).pour().fetchOne();
-        AssertUtil.isTrue(existEntity != null).i18n("i18n.message.key.exists")
+        AssertUtil.isTrue(existEntity != null && !Objects.equals(existEntity.getId(), oldOne.getId()))
+            .i18n("i18n.message.key.exists")
             .params(newOne.getMessageKey(), newOne.getMessageLocale()).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .throwIt();
 
@@ -228,25 +233,7 @@ public class I18nServiceImpl
             !Objects.equals(newOne.getFlag(), CommonFlagEnum.DELETED.getCode())) {
             oldOne.setFlag(newOne.getFlag());
         }
-
-        evictMessageCache(previousKey);
-        evictMessageCache(oldOne.getMessageKey());
         return oldOne;
-    }
-
-    /**
-     * 逻辑删除后失效消息缓存
-     *
-     * @param id 消息ID
-     * @return 已删除的消息实体
-     */
-    @Override
-    protected SystemI18nMessageEntity handleDelete(SystemI18nMessageEntity id) {
-        SystemI18nMessageEntity entity = super.handleDelete(id);
-        if (entity != null) {
-            evictMessageCache(entity.getMessageKey());
-        }
-        return entity;
     }
 
     @Override
@@ -255,14 +242,19 @@ public class I18nServiceImpl
     }
 
     /**
-     * 失效指定消息 code 的缓存
-     *
-     * @param code 消息编码
+     * 写接口提交后全量重载内存快照，避免回滚后留下错误数据。
      */
-    private void evictMessageCache(String code) {
-        if (StrUtil.isNotEmpty(code)) {
-            messageCacheStore.evictByCode(code);
+    private void refreshCacheAfterCommit() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            refreshCache();
+            return;
         }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refreshCache();
+            }
+        });
     }
 
     private static final SystemI18nMessageEntity EMPTY_ENTITY = new SystemI18nMessageEntity();
@@ -275,5 +267,10 @@ public class I18nServiceImpl
     @Override
     public void startUp() throws RuntimeException {
         I18nUtil.setCustomMessageSource(this);
+        try {
+            refreshCache();
+        } catch (Exception e) {
+            log.warn("国际化消息缓存预热失败", e);
+        }
     }
 }

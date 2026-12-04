@@ -65,4 +65,11 @@ public class I18nProperty {
      * 当找不到消息时，如果返回true则返回代码本身
      */
     private boolean useCodeAsDefaultMessage = true;
+
+    /**
+     * 是否允许 URL 参数 lang/locale 覆盖浏览器语言偏好
+     * <p>
+     * 内部后台可开启以支持手工切换；C 端应关闭，避免同一 URL 按参数返回不同语言影响缓存与 SEO。
+     */
+    private boolean urlParamOverride = false;
 }

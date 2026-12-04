@@ -116,6 +116,22 @@ public class I18nMessageController extends AbstractCrudController<SystemI18nMess
     }
 
     /**
+     * 手动刷新国际化消息缓存
+     *
+     * @return 刷新结果
+     */
+    @PostMapping("refresh")
+    @AjaxResponseType(void.class)
+    @Operation(summary = "刷新消息缓存", description = "从数据库全量重载国际化消息内存快照")
+    @ApiResponse(responseCode = "200", description = "成功刷新消息缓存",
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+    @PreAuthorize("@preAuthUtils.accountActived")
+    public AjaxResult refresh() {
+        i18nService.refreshCache();
+        return successResult();
+    }
+
+    /**
      * 获取业务名称
      *
      * @return 业务名称

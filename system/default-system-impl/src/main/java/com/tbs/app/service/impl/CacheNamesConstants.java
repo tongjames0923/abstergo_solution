@@ -72,12 +72,6 @@ public final class CacheNamesConstants {
      */
     public static final String VIEW_FORM_CACHE = "app:view_form_cache";
 
-    // ===== 国际化 =====
-    /**
-     * 国际化消息缓存（按 code，值为 locale 到消息模式的映射）
-     */
-    public static final String I18N_MESSAGE = "app:i18n_message";
-
     // ===== 部门 =====
     /**
      * 用户所属部门列表缓存（按 userId）
