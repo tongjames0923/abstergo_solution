@@ -12,7 +12,7 @@
 
 核心结论：
 
-- 默认语言为 `zh_CN`；无语言上下文、无匹配文案时分别回退到默认语言、消息 key。
+- 默认语言为 `zh_CN`；无语言上下文时使用默认语言，未命中时回退到 properties 默认语言，最后返回消息 key。数据库消息不参与默认语言兜底。
 - 解析优先级：按 `(key, locale)` 逐层执行 **DB 精确 locale → properties 精确 locale → properties 默认 locale → key**；数据库消息不参与默认语言兜底。
 - 数据库消息不走 Spring Cache / Redis，使用进程内不可变快照；写入接口提交后整体替换，支持手动全量刷新。
 
@@ -23,19 +23,25 @@
 | `71350535` | 新增国际化消息管理功能（接口、服务、实体/条件、前端页面与 API、中英文案、`I18nUtil` 自定义消息源扩展） | `I18nMessageController.java`、`I18nServiceImpl.java`、`I18nMessageAdminView/index.vue`、`api/i18n.js`、`SystemI18nMessageEntity.java`、`I18nUtil.java` |
 | `f3871b7c` | 消息查询引入缓存并支持写操作失效（该方案已被下方“当前改造”替换） | `I18nMessageCacheStore.java`、`CacheNamesConstants.java`、`I18nServiceImpl.java` |
 | `11bb67e3` | `handleDelete` 参数改为实体对象以适配基类签名 | `I18nServiceImpl.java` |
-| 当前改造 | 缓存改为进程内快照（启动预热 + 写后提交重载 + 手动刷新），修复逐层 fallback 与 Locale 规范化 | `I18nUtil.java`、`I18nServiceImpl.java`、`I18nService.java`、`I18nMessageController.java`、`api/i18n.js` |
+| 当前改造 | 缓存改为进程内快照（启动预热 + 写后提交重载 + 手动刷新）；修复逐层 fallback、移除 DB 默认语言兜底；Locale 规范化 + 单次语言码回退；启动顺序改为 QueryEngine 先、i18n 紧随；补全全链路日志；异常按 `AssertUtil.throwError` + `ExceptionUtil` 包装；修复编辑禁用状态被忽略 | `I18nUtil.java`、`I18nServiceImpl.java`、`I18nService.java`、`I18nMessageController.java`、`QueryEngine.java`、`StartUpConfig.java`、`ViewController.java`、`api/i18n.js` |
 
 ## 3. 端到端处理流程
 
 ```text
-前端语言偏好（cookie: language）
-  → axios 请求头 Accept-Language: en_US / zh_CN
-  → I18nFilter（HTTP 入口） → I18nContextHolder（ThreadLocal）
-  → 业务代码 I18nUtil.get(key, args) / AssertUtil.i18n(key)
-      → DB(key, 请求 locale) → properties(key, 请求 locale)
-      → properties(key, 默认 locale)
-      → 兜底返回 key 本身
-  → 请求结束：I18nContextClean 清理 ThreadLocal
+启动阶段：
+  StartUpConfig 按 Ordered 升序执行 IStartup
+  → QueryEngine(HIGHEST_PRECEDENCE) 初始化，static instance 就绪
+  → I18nServiceImpl(HIGHEST_PRECEDENCE + 1) 注册自定义源并预热快照
+  → 其他 IStartup 任务
+
+请求阶段：
+  前端语言偏好（cookie: language）
+    → axios 请求头 Accept-Language: en_US / zh_CN
+    → I18nFilter（HTTP 入口） → I18nContextHolder（ThreadLocal）
+    → 业务代码 I18nUtil.get(key, args) / AssertUtil.i18n(key)
+        → DB(key, 请求 locale) → properties(key, 请求 locale)
+        → properties(key, 默认 locale) → 兜底返回 key 本身
+    → 请求结束：I18nContextClean 清理 ThreadLocal
 
 管理端维护流程：
   页面表单 → POST /private/admin/i18n/message/save|delete/{id}
@@ -114,9 +120,10 @@
 
 `system/default-system-impl/src/main/java/com/tbs/app/service/impl/view/I18nServiceImpl.java` 实现 `IMessageSource`，但在 `I18nUtil` 的协商链中只承担“数据库精确 locale 命中”这一层：
 
-1. `findMessage(code, locale)` 用 `I18nUtil.normalizeLocale(locale)` 得到唯一键，从按 code 缓存的 `locale → pattern` 映射中精确取值；不做默认语言猜测，也不做多格式匹配。
-2. `getMessage(...)` 未命中时返回调用方给定的 `defaultMessage`（默认即 `code`）；`I18nUtil` 用哨兵值识别未命中并继续下一层。`hasMessage(code, locale)` 同样只表示精确命中。
+1. `findMessage(code, locale)` 用 `I18nUtil.normalizeLocale(locale)` 得到唯一键，从按 code 的快照映射中精确取值；未命中时只回退一次到该 Locale 的语言码（兼容数据库中按 `zh` / `en` 配置的文案），不做默认语言兜底，也不再猜测 BCP47 / Java 格式。
+2. `getMessage(...)` 未命中时返回调用方给定的 `defaultMessage`（默认即 `code`）；`I18nUtil` 用哨兵值识别未命中并继续下一层。`hasMessage(code, locale)` 表示精确命中或语言码回退命中。
 3. 有参数时使用 `new MessageFormat(pattern, locale).format(args)`；格式非法则返回兜底文案。
+4. 内存快照只包含 `flag=1` 的记录；编辑时把 `flag` 改为 `-1` 会写库并在提交后重载快照，该 locale 随即失效。
 
 `I18nUtil` 的跨源协商顺序为：
 
@@ -150,18 +157,22 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 
 这样不存在原 cache-aside 的读-写竞态，整体替换也避免读到半加载状态。人工直接改库不会自动生效，必须走刷新接口或重启进程。
 
+编辑接口的 `flag` 支持在 `1` 与 `-1` 之间切换：设为 `-1` 后事务提交、快照重载，该记录即不再参与文案解析。刷新或预热遇到系统异常时保留完整堆栈日志，并通过 `AssertUtil.throwError(() -> ExceptionUtil.newException(e, ...))` 包装后抛出，不直接 `throw e`。
+
 新增/编辑还会校验必填项与 `message_key + message_locale` 唯一性，错误文案 key 为 `i18n.message.empty`、`i18n.message.key.exists`，错误级别为 `USER_INPUT_ERROR`。
 
 ### 6.4 日志
 
 | 级别 | 位置 | 日志内容 |
 |------|------|----------|
+| INFO | `QueryEngine.startUp()` | SQL 引擎初始化完成 / SQL 拦截器数 / 初始化失败异常栈 |
 | INFO | `I18nServiceImpl.startUp()` | 预热开始 / 自定义源注册 / 预热完成（消息键数、耗时）/ 失败告警 |
 | INFO | `I18nServiceImpl.refreshCache()` | 刷新开始 / 刷新完成（数据库记录、有效记录、跳过记录、消息键、Locale 条目、耗时）/ 失败异常栈 |
 | DEBUG | `I18nServiceImpl.refreshCache()` | 完整内存快照 |
 | INFO | `insertNew()` / `updateBy()` | 写入的 code、locale、value、flag |
 | INFO | `refreshCacheAfterCommit()` | 事务提交后刷新注册 / 事务已提交开始刷新 / 无事务立即刷新 |
 | DEBUG | `I18nUtil.lookupCustom()` / `lookupSpring()` | 每个 key 在 DB / properties 源的命中或未命中，含 key、locale、value |
+| DEBUG | `I18nServiceImpl.findMessage()` | DB 源语言级回退命中，含 key、请求 locale、语言码 |
 | DEBUG | `ViewController.removeWithRoleAndTranslate()` | 菜单 name / title 的原始 key、当前 locale、最终文案 |
 
 典型输出：
@@ -176,6 +187,7 @@ INFO  I18nServiceImpl - 国际化消息预热完成（IStartup，紧随 QueryEng
 INFO  I18nServiceImpl - 国际化消息新增: code=view.menu.common, locale=zh_CN, value=通用功能
 INFO  I18nServiceImpl - 国际化消息缓存刷新已注册到事务提交后执行
 INFO  I18nServiceImpl - 事务已提交，开始刷新国际化消息缓存
+DEBUG I18nServiceImpl - 国际化消息 DB 源语言级回退命中: key=view.menu.custom, locale=en_US, language=en
 DEBUG I18nUtil - 国际化消息 DB 源命中: key=view.menu.common, locale=zh_CN, value=通用功能
 DEBUG ViewController - 菜单i18n翻译: field=title, key=view.menu.common, locale=zh_CN, value=通用功能
 ```
@@ -229,14 +241,17 @@ AssertUtil.isTrue(condition).i18n("some.business.key", arg).throwIt();
 
 新增静态文案：在对应模块的 `messages-xxx.properties` 与 `messages-xxx_en_US.properties` 中同时添加同名 key。新增或覆盖动态文案：在“国际化消息管理”页面按 `messageKey + messageLocale` 添加记录并置为启用。
 
+把某条动态文案的 `flag` 改为 `-1` 即禁用该语言，事务提交后自动重载快照；英文记录禁用后不会串到数据库中的中文文案，而是按「properties 英文 → properties 默认语言 → key」兜底。直接改库不会自动刷新，需调用 `/private/admin/i18n/message/refresh` 或重启进程。
+
 ## 10. 风险处置与部署注意
 
 | 编号 | 风险 | 严重度 | 当前状态 | 详见 |
 |------|------|--------|----------|------|
-| 10.1 | key 级优先导致 locale 级 fallback 断裂 | 高 | 已修复：按 `(key, locale)` 跨源逐层协商 | 6.2 |
-| 10.2 | Locale 存储格式靠三种形式猜测匹配 | 中 | 已修复：写入/读取统一规范化，查询精确匹配 | 6.2.1 |
+| 10.1 | key 级优先导致 locale 级 fallback 断裂 | 高 | 已修复：按 `(key, locale)` 跨源逐层协商；DB 不参与默认语言兜底 | 6.2 |
+| 10.2 | Locale 存储格式靠三种形式猜测匹配 | 中 | 已修复：写入/读取规范化，查询精确匹配 + 单次语言码回退 | 6.2.1 |
 | 10.3 | cache-aside 读-写竞态 | 中 | 已消除：改为进程内快照 + 整体替换 + 手动刷新 | 6.3 |
 | 10.4 | URL 参数覆盖浏览器语言；`Accept-Language` 协商简化 | 低 | 已配置化开关；`q` 权重与 `q=0` 已按 JDK 语义处理 | 4.1 |
+| 10.5 | 目标语言 DB 未启用时串到已启用的中文文案 | 中 | 已修复：移除 DB 默认语言兜底；`flag=-1` 编辑生效并提交后重载 | 6.2、6.3 |
 
 部署注意：
 
@@ -244,3 +259,4 @@ AssertUtil.isTrue(condition).i18n("some.business.key", arg).throwIt();
 2. 当前仓库的 `messages-*.properties` 中未检索到 `i18n.message.empty`、`i18n.message.key.exists` 条目；若数据库也未维护这两个 key，校验异常文案会回退为 key 本身。
 3. 国际化消息现在使用进程内快照，不依赖 Redisson Spring Cache；多实例部署时需逐实例调用刷新接口，否则未刷新的实例仍读旧快照。
 4. 根 `pom.xml` 的 `<modules>` 未包含 `i18n/i18n-api`、`i18n/i18n-impl`，这两个目录当前仅保留 `target/` 编译产物，不参与构建；本文所述为当前生效的 `app` + `system/default-system-impl` + `shared` 实现。
+5. 启动预热依赖顺序：`QueryEngine` 必须保持 `Ordered.HIGHEST_PRECEDENCE`，`I18nServiceImpl` 保持 `HIGHEST_PRECEDENCE + 1`；调整 `StartUpConfig` 的排序逻辑时需保证 QueryEngine 先于 i18n 初始化，否则预热会因 `QueryEngine.getInstance()` 为 null 失败。
