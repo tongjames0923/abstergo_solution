@@ -13,7 +13,7 @@
 核心结论：
 
 - 默认语言为 `zh_CN`；无语言上下文、无匹配文案时分别回退到默认语言、消息 key。
-- 解析优先级：按 `(key, locale)` 逐层执行 **DB 精确 locale → properties 精确 locale → DB 默认 locale → properties 默认 locale → key**。
+- 解析优先级：按 `(key, locale)` 逐层执行 **DB 精确 locale → properties 精确 locale → properties 默认 locale → key**；数据库消息不参与默认语言兜底。
 - 数据库消息不走 Spring Cache / Redis，使用进程内不可变快照；写入接口提交后整体替换，支持手动全量刷新。
 
 ## 2. 本次实现范围
@@ -33,7 +33,7 @@
   → I18nFilter（HTTP 入口） → I18nContextHolder（ThreadLocal）
   → 业务代码 I18nUtil.get(key, args) / AssertUtil.i18n(key)
       → DB(key, 请求 locale) → properties(key, 请求 locale)
-      → DB(key, 默认 locale) → properties(key, 默认 locale)
+      → properties(key, 默认 locale)
       → 兜底返回 key 本身
   → 请求结束：I18nContextClean 清理 ThreadLocal
 
@@ -122,10 +122,10 @@
 
 ```text
 DB(key, 请求 locale) → properties(key, 请求 locale)
-  → DB(key, 默认 locale) → properties(key, 默认 locale) → 默认值/key
+  → properties(key, 默认 locale) → 默认值/key
 ```
 
-该顺序保证运营只补一条中文覆盖时，英文环境仍会先取 properties 中的英文条目，不会因数据库中存在同 key 就被整体屏蔽。
+该顺序保证目标语言的数据库文案未启用时，不会串到数据库中已启用的中文文案；英文环境优先取 properties 英文条目，properties 也没有时按默认语言的 properties 文案或 key 兜底。数据库记录 `flag=-1` 后不再进入内存快照，编辑接口可以把状态改为禁用。
 
 启动时装配：`app/src/main/java/com/tbs/app/config/BuisnessBeanConfig.java` 声明 `I18nService` Bean；`QueryEngine` 以 `Ordered.HIGHEST_PRECEDENCE` 最先启动，`I18nServiceImpl` 实现 `IStartup` 并以 `Ordered.HIGHEST_PRECEDENCE + 1` 紧随其后，在 `startUp()` 中调用 `I18nUtil.setCustomMessageSource(this)` 并预热内存快照，预热失败只告警不阻断启动。
 

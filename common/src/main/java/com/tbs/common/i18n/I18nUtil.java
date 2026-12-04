@@ -115,7 +115,7 @@ public final class I18nUtil {
 
     /**
      * 按 (key, locale) 粒度跨消息源协商，顺序为：自定义源精确语言、Spring 源精确语言、
-     * 自定义源默认语言、Spring 源默认语言、调用方默认值。
+     * Spring 源默认语言、调用方默认值。数据库消息不参与默认语言兜底，避免目标语言未启用时串到中文。
      *
      * @param code           消息代码
      * @param args           消息参数
@@ -137,10 +137,6 @@ public final class I18nUtil {
             return value;
         }
         if (!Objects.equals(normalizeLocale(target), normalizeLocale(defaultLocale))) {
-            value = lookupCustom(code, args, defaultLocale);
-            if (value != null) {
-                return value;
-            }
             value = lookupSpring(code, args, defaultLocale);
             if (value != null) {
                 return value;

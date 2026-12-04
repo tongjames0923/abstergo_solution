@@ -268,8 +268,7 @@ public class I18nServiceImpl
 
         if (newOne.getFlag() != null &&
             EnumUtil.isValidCode(CommonFlagEnum.class, newOne.getFlag()) &&
-            !Objects.equals(newOne.getFlag(), oldOne.getFlag()) &&
-            !Objects.equals(newOne.getFlag(), CommonFlagEnum.DELETED.getCode())) {
+            !Objects.equals(newOne.getFlag(), oldOne.getFlag())) {
             oldOne.setFlag(newOne.getFlag());
         }
         return oldOne;
