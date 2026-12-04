@@ -82,7 +82,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(value = List.class, genericArgs = {ActionMeta.class})
 	@Operation(summary = "查询动作", description = "列出已注册的触发器动作及其参数声明，供动作编排选择与渲染表单")
 	@ApiResponse(responseCode = "200", description = "成功查询动作", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_QUERY +"')")
 	public AjaxResult actions() {
 		return successResult(triggerActionQueryService.listActions());
 	}
@@ -100,7 +100,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(value = List.class, genericArgs = {SystemEventActionEntity.class})
 	@Operation(summary = "按事件查询动作", description = "查询指定事件下的全部动作绑定，供编排页回显")
 	@ApiResponse(responseCode = "200", description = "成功查询动作绑定", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_QUERY +"')")
 	public AjaxResult byEvent(
 			@Parameter(name = "reporterId", description = "事件上报器ID", required = true) @RequestParam String reporterId,
 			@Parameter(name = "eventCode", description = "事件编码", required = true) @RequestParam String eventCode) {
@@ -118,7 +118,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(value = List.class, genericArgs = {SystemEventActionEntity.class})
 	@Operation(summary = "保存事件动作", description = "整体替换指定事件下的动作绑定，按动作增量合并")
 	@ApiResponse(responseCode = "200", description = "成功保存事件动作", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_SAVE +"')")
 	public AjaxResult saveEvent(
 			@Parameter(name = "form", description = "动作保存表单", required = true) @RequestBody EventActionSaveForm form) {
 		AssertUtil.isTrue(form == null).i18n("event.action.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -139,7 +139,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(EventActionTestResultVO.class)
 	@Operation(summary = "测试执行动作", description = "按动作ID与参数值执行一次动作，返回成功状态与耗时")
 	@ApiResponse(responseCode = "200", description = "成功执行动作", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_QUERY +"')")
 	public AjaxResult test(
 			@Parameter(name = "form", description = "动作测试表单", required = true) @RequestBody EventActionTestForm form) {
 		AssertUtil.isTrue(form == null).i18n("event.action.test.form.required")
@@ -164,7 +164,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(SystemEventActionEntity.class)
 	@Operation(summary = "保存单条动作", description = "新建或更新单条动作绑定，保存前校验动作已注册")
 	@ApiResponse(responseCode = "200", description = "成功保存动作绑定", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_SAVE +"')")
 	public AjaxResult save(
 			@Parameter(name = "entity", description = "动作绑定实体", required = true) @RequestBody SystemEventActionEntity entity) {
 		if (entity != null) {
@@ -185,7 +185,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(void.class)
 	@Operation(summary = "删除动作绑定", description = "根据主键逻辑删除动作绑定")
 	@ApiResponse(responseCode = "200", description = "成功删除动作绑定", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_DELETE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_DELETE +"')")
 	public AjaxResult delete(@Parameter(name = "id", description = "绑定主键", required = true) @PathVariable Long id) {
 		return super.delete(id);
 	}
@@ -206,7 +206,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(value = PageVO.class, genericArgs = {SystemEventActionEntity.class})
 	@Operation(summary = "查询动作绑定列表", description = "分页查询动作绑定，支持上报器、事件、动作与启停过滤")
 	@ApiResponse(responseCode = "200", description = "成功查询动作绑定列表", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_QUERY + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_QUERY +"')")
 	public AjaxResult query(
 			@Parameter(name = "criteria", description = "查询条件") @RequestBody(required = false) EventActionCriteria criteria,
 			@Parameter(name = "pageNum", description = "页码") @RequestParam(required = false, defaultValue = "1") Long pageNum,
@@ -225,7 +225,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(void.class)
 	@Operation(summary = "启用动作绑定", description = "启用指定动作绑定")
 	@ApiResponse(responseCode = "200", description = "成功启用动作绑定", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_SAVE +"')")
 	public AjaxResult enable(@Parameter(name = "id", description = "绑定主键", required = true) @PathVariable Long id) {
 		eventActionService.setEnabled(id, true);
 		return successResult(null);
@@ -242,7 +242,7 @@ public class EventActionController extends AbstractCrudController<SystemEventAct
 	@AjaxResponseType(void.class)
 	@Operation(summary = "停用动作绑定", description = "停用指定动作绑定")
 	@ApiResponse(responseCode = "200", description = "成功停用动作绑定", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@PreAuthorize("@preAuthUtils.hasPermission(" + ApiPermissionConstants.EVENT_ACTION_SAVE + ")")
+	@PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.EVENT_ACTION_SAVE +"')")
 	public AjaxResult disable(@Parameter(name = "id", description = "绑定主键", required = true) @PathVariable Long id) {
 		eventActionService.setEnabled(id, false);
 		return successResult(null);

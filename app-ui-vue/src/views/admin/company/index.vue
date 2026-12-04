@@ -23,7 +23,7 @@ export default {
   background: linear-gradient(135deg, #f5f5f7 0%, #e8e8ed 50%, #f0f0f3 100%);
   padding: 12px;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
 
   // 添加微妙的几何纹理背景
   &::before {
@@ -53,7 +53,9 @@ export default {
     0 4px 16px rgba(0, 0, 0, 0.06),
     0 1px 4px rgba(0, 0, 0, 0.04),
     inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  min-height: calc(100vh - 106px);
+  /* 固定全高：选中公司前后容器高度恒定，内容在内部自适应 */
+  height: calc(100vh - 106px);
+  overflow: hidden;
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
   &:hover {
@@ -66,8 +68,9 @@ export default {
   // 覆盖子组件的背景色，使其融入玻璃容器
   ::v-deep .company-admin {
     background: transparent;
-    min-height: auto;
-    padding: 16px;
+    height: 100%;
+    min-height: 0;
+    padding: 12px;
 
     // 更新设计令牌以匹配整体风格
     --ca-primary: #0071e3;
@@ -83,20 +86,14 @@ export default {
     --ca-radius: 12px;
     --ca-radius-sm: 10px;
 
-    // 搜索区域
-    .ca-search {
-      background: rgba(255, 255, 255, 0.6);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.4);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    // 命令栏
+    .ca-command-bar {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
 
-      .ca-input {
-        background: rgba(255, 255, 255, 0.8);
-
-        &:focus {
-          box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.15);
-        }
-      }
+    .ca-command-search,
+    .ca-command-field {
+      background: rgba(255, 255, 255, 0.75);
     }
 
     // 面板

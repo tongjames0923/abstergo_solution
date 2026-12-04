@@ -393,6 +393,7 @@ export default {
   // Department Management
   department: {
     title: 'Department Management',
+    searchPlaceholder: 'Search departments...',
     name: 'Department Name',
     code: 'Department Code',
     manager: 'Manager',
@@ -404,12 +405,51 @@ export default {
     editDepartment: 'Edit Department',
     deleteDepartment: 'Delete Department',
     confirmDelete: 'Are you sure to delete this department?',
-    addChild: 'Add Child Department'
+    addChild: 'Add Child Department',
+    membership: {
+      selectDept: 'Select a department',
+      selectDeptHint: 'Pick a department from the tree to review members and manage assignments',
+      memberCount: '{count} members',
+      rulesTitle: 'Assignment rules',
+      ruleMulti: 'A user may belong to multiple departments; adding never overwrites other departments',
+      ruleScope: 'Add/remove only affects the current department, not the user\u0027s primary department',
+      ruleCurrent: 'The "current department" controls data scope and is independent of membership',
+      assignedTitle: 'Current members',
+      availableTitle: 'Available users',
+      searchAssigned: 'Search name / account',
+      searchAvailable: 'Search name / account',
+      searchByNick: 'By name',
+      searchByUser: 'By account',
+      active: 'Active',
+      disabled: 'Disabled',
+      alreadyMember: 'Already in dept',
+      selectAll: 'Select all shown',
+      cancelSelectAll: 'Clear selection',
+      batchRemove: 'Remove {count} selected',
+      confirmAdd: 'Add {count} selected',
+      removeConfirm: 'Remove {count} selected users from "{dept}"? This only affects this department.',
+      removeConfirmTitle: 'Confirm removal',
+      removeConfirmBtn: 'Remove',
+      addSuccess: 'Added {count} users successfully',
+      addPartial: 'Added: {success} succeeded, {fail} failed (possibly already assigned)',
+      addFailed: 'Failed to add {fail} users, please refresh and retry',
+      removeSuccess: 'Removed {count} users successfully',
+      removePartial: 'Removed: {success} succeeded, {fail} failed',
+      removeFailed: 'Failed to remove {fail} users, please refresh and retry',
+      noAssigned: 'No members yet. Select users from the right to add them',
+      noAssignedSearch: 'No matching members',
+      noCandidates: 'No available users',
+      noCandidatesSearch: 'No matching users. Try switching the search field',
+      loadFailed: 'Failed to load users',
+      retry: 'Retry'
+    }
   },
 
   // Company Management
   company: {
     title: 'Company Management',
+    count: '{count}',
+    searchPlaceholder: 'Search companies...',
     name: 'Company Name',
     code: 'Company Code',
     taxNumber: 'Tax Number',
@@ -550,7 +590,12 @@ export default {
     searchPlaceholder: 'Search table content...',
     resetFilter: 'Clear Conditions',
     noMatch: 'No matching data, please adjust search or filters',
-    filteredCount: '{count} / {total} rows matched'
+    filteredCount: '{count} / {total} rows matched',
+    import: 'Import Data',
+    importTip: 'Select a UTF-8 encoded CSV file. Required columns: userName, nickName; optional: password, remark, deptId, flag',
+    importSuccess: 'Import successful',
+    downloadTemplate: 'Download Sample Template',
+    downloadTemplateFailed: 'Failed to download sample template'
   },
 
   // Object Storage Management
@@ -668,7 +713,20 @@ export default {
     edit: 'Edit Form',
     delete: 'Delete Form',
     preview: 'Preview',
-    confirmDelete: 'Are you sure to delete this form?'
+    confirmDelete: 'Are you sure to delete this form?',
+    generateFromController: 'Generate from Controller',
+    generateFromControllerHint: 'Select a controller to generate a default config, then review and fine-tune it',
+    controller: 'Controller',
+    controllerPlaceholder: 'Select a CRUD controller',
+    scene: 'Scene',
+    sceneSearch: 'Search form',
+    sceneSave: 'Create form',
+    sceneEdit: 'Edit form',
+    generate: 'Generate config',
+    generatePreview: 'Generated config preview',
+    generateApply: 'Apply to editor',
+    generateConfirm: 'Apply generated config',
+    generateConfirmTip: 'Applying will replace the current draft in the editor. You can still fine-tune it afterwards.'
   },
 
   // Route Management

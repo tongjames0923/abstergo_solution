@@ -397,6 +397,7 @@ export default {
   // 部门管理
   department: {
     title: '部门管理',
+    searchPlaceholder: '搜索部门名称...',
     name: '部门名称',
     code: '部门编码',
     manager: '负责人',
@@ -408,12 +409,51 @@ export default {
     editDepartment: '编辑部门',
     deleteDepartment: '删除部门',
     confirmDelete: '确定要删除该部门吗？',
-    addChild: '添加子部门'
+    addChild: '添加子部门',
+    membership: {
+      selectDept: '选择一个部门',
+      selectDeptHint: '点击左侧部门树中的任意部门，即可查看成员并办理归属',
+      memberCount: '{count} 名成员',
+      rulesTitle: '归属规则',
+      ruleMulti: '同一用户可归属多个部门，添加不会覆盖其他部门',
+      ruleScope: '添加/移除只作用于当前部门，不影响用户主部门',
+      ruleCurrent: '用户「当前部门」决定数据视角，与成员归属相互独立',
+      assignedTitle: '当前部门成员',
+      availableTitle: '可添加用户',
+      searchAssigned: '搜索成员姓名/账号',
+      searchAvailable: '搜索姓名/账号',
+      searchByNick: '按昵称',
+      searchByUser: '按账号',
+      active: '活跃',
+      disabled: '禁用',
+      alreadyMember: '已在部门',
+      selectAll: '全选当前结果',
+      cancelSelectAll: '取消全选',
+      batchRemove: '移除所选 {count} 人',
+      confirmAdd: '添加所选 {count} 人',
+      removeConfirm: '确定将所选 {count} 人从「{dept}」移除吗？该操作只影响当前部门的归属。',
+      removeConfirmTitle: '移除确认',
+      removeConfirmBtn: '确认移除',
+      addSuccess: '已成功添加 {count} 人',
+      addPartial: '添加完成：成功 {success} 人，失败 {fail} 人（可能已被添加）',
+      addFailed: '添加失败 {fail} 人，请刷新后重试',
+      removeSuccess: '已成功移除 {count} 人',
+      removePartial: '移除完成：成功 {success} 人，失败 {fail} 人',
+      removeFailed: '移除失败 {fail} 人，请刷新后重试',
+      noAssigned: '该部门暂无成员，可从右侧选择用户添加',
+      noAssignedSearch: '没有匹配的成员',
+      noCandidates: '暂无可添加用户',
+      noCandidatesSearch: '未找到匹配的用户，可切换搜索字段重试',
+      loadFailed: '用户列表加载失败',
+      retry: '重新加载'
+    }
   },
 
   // 公司管理
   company: {
     title: '公司管理',
+    count: '{count} 家',
+    searchPlaceholder: '搜索公司名称...',
     name: '公司名称',
     code: '公司编码',
     taxNumber: '税号',
@@ -554,7 +594,12 @@ export default {
     searchPlaceholder: '搜索表格内容...',
     resetFilter: '清除条件',
     noMatch: '没有匹配的数据，请调整搜索或筛选条件',
-    filteredCount: '匹配 {count} / {total} 行'
+    filteredCount: '匹配 {count} / {total} 行',
+    import: '导入数据',
+    importTip: '请选择 UTF-8 编码的 CSV 文件，必填列：userName、nickName；可选列：password、remark、deptId、flag',
+    importSuccess: '导入成功',
+    downloadTemplate: '下载示例模板',
+    downloadTemplateFailed: '示例模板下载失败'
   },
 
   // 对象存储管理
@@ -672,7 +717,20 @@ export default {
     edit: '编辑表单',
     delete: '删除表单',
     preview: '预览',
-    confirmDelete: '确定要删除该表单吗？'
+    confirmDelete: '确定要删除该表单吗？',
+    generateFromController: '从 Controller 生成',
+    generateFromControllerHint: '选择控制器后自动生成默认配置，确认后可继续微调',
+    controller: '控制器',
+    controllerPlaceholder: '请选择 CRUD 控制器',
+    scene: '生成场景',
+    sceneSearch: '查询表单',
+    sceneSave: '新增表单',
+    sceneEdit: '编辑表单',
+    generate: '生成配置',
+    generatePreview: '生成结果预览',
+    generateApply: '应用到编辑器',
+    generateConfirm: '应用生成的配置',
+    generateConfirmTip: '应用后将覆盖当前编辑区的配置，仍可继续手动微调。'
   },
 
   // 路由管理

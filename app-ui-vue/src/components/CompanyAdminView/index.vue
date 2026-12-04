@@ -1,69 +1,52 @@
 <template>
   <div class="company-admin">
-    <!-- Page Header -->
-    <div class="ca-header">
-      <div class="ca-header-left">
-        <div class="ca-header-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /><path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" /></svg>
+    <!-- 统一命令栏：身份 + 搜索 + 筛选 + 主操作，单行完成 -->
+    <div class="ca-command-bar">
+      <div class="ca-command-id">
+        <div class="ca-command-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /><path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" /></svg>
         </div>
-        <div>
-          <h1 class="ca-title">公司管理</h1>
-          <p class="ca-subtitle">管理公司组织架构与部门信息</p>
-        </div>
+        <span class="ca-command-title">{{ $t('company.title') }}</span>
+        <span class="ca-command-count">{{ $t('company.count', { count: total }) }}</span>
       </div>
-      <button class="ca-btn ca-btn-primary" @click="handleAdd">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-        新增公司
-      </button>
-    </div>
 
-    <!-- Search -->
-    <div class="ca-search">
-      <div class="ca-search-inner">
-        <div class="ca-search-field">
-          <svg class="ca-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+      <div class="ca-command-fields">
+        <div class="ca-command-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
           <input
             v-model="searchForm.likeName"
             type="text"
-            class="ca-input"
-            placeholder="搜索公司名称..."
+            :placeholder="$t('company.searchPlaceholder')"
             @input="onSearchInput"
             @keyup.enter="handleSearch"
           >
         </div>
-        <div class="ca-search-field ca-search-field-sm">
-          <input
-            v-model="searchForm.equalsTaxNumber"
-            type="text"
-            class="ca-input"
-            placeholder="税号"
-            @input="onSearchInput"
-            @keyup.enter="handleSearch"
-          >
-        </div>
-        <div class="ca-search-field ca-search-field-select">
-          <el-select
-            v-model="searchForm.flagEquals"
-            placeholder="状态"
-            clearable
-            multiple
-            collapse-tags
-            @change="handleSearch"
-          >
-            <el-option v-for="item in statusOptions" :key="item.code" :label="item.label" :value="item.code" />
-          </el-select>
-        </div>
-        <div class="ca-search-actions">
-          <button class="ca-btn ca-btn-primary ca-btn-sm" @click="handleSearch">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            搜索
-          </button>
-          <button class="ca-btn ca-btn-ghost" @click="handleReset">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
-            重置
-          </button>
-        </div>
+        <input
+          v-model="searchForm.equalsTaxNumber"
+          type="text"
+          class="ca-command-field"
+          :placeholder="$t('company.taxNumber')"
+          @input="onSearchInput"
+          @keyup.enter="handleSearch"
+        >
+        <el-select
+          v-model="searchForm.flagEquals"
+          class="ca-command-status"
+          :placeholder="$t('company.status')"
+          clearable
+          multiple
+          collapse-tags
+          @change="handleSearch"
+        >
+          <el-option v-for="item in statusOptions" :key="item.code" :label="item.label" :value="item.code" />
+        </el-select>
+        <button class="ca-command-reset" @click="handleReset">{{ $t('common.reset') }}</button>
       </div>
+
+      <button class="ca-btn ca-btn-primary ca-btn-sm ca-command-add" @click="handleAdd">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        {{ $t('company.addCompany') }}
+      </button>
     </div>
 
     <!-- Master-Detail Layout -->
@@ -157,19 +140,21 @@
 
       <!-- Right: Department Panel -->
       <div class="ca-panel ca-panel-right">
-        <div v-if="selectedCompany" :key="selectedCompany.id" class="ca-dept-host">
-          <department-tree-view
-            :company-id="selectedCompany.id"
-            :company-name="selectedCompany.companyName"
-          />
-        </div>
-        <div v-else class="ca-placeholder">
-          <div class="ca-placeholder-icon">
-            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /><path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" /></svg>
+        <transition name="ca-panel-fade" mode="out-in">
+          <div v-if="selectedCompany" :key="selectedCompany.id" class="ca-dept-host">
+            <department-tree-view
+              :company-id="selectedCompany.id"
+              :company-name="selectedCompany.companyName"
+            />
           </div>
-          <p class="ca-placeholder-text">点击左侧公司查看部门</p>
-          <p class="ca-placeholder-hint">选择一家公司，即可在此管理其下的部门架构</p>
-        </div>
+          <div v-else key="ca-placeholder" class="ca-placeholder">
+            <div class="ca-placeholder-icon">
+              <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /><path d="M10 6h4" /><path d="M10 10h4" /><path d="M10 14h4" /><path d="M10 18h4" /></svg>
+            </div>
+            <p class="ca-placeholder-text">点击左侧公司查看部门</p>
+            <p class="ca-placeholder-hint">选择一家公司，即可在此管理其下的部门架构与人员归属</p>
+          </div>
+        </transition>
       </div>
     </div>
 
@@ -251,7 +236,7 @@
 </template>
 
 <script>
-import { adminQueryCompany, deleteCompany, listChildren, moveCompanyTo, saveCompany } from '@/api/company'
+import {adminQueryCompany, deleteCompany, listChildren, moveCompanyTo, saveCompany} from '@/api/company'
 import DepartmentTreeView from '@/components/DepartmentTreeView/index.vue'
 
 export default {
@@ -522,31 +507,49 @@ export default {
   --ca-radius-sm: 6px;
   --ca-transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
+  /* 主内容区全高基准：视口 - 顶栏(78) - 页面内边距(24) - 命令栏(58) - 容器边框(2) */
+  --ca-full-height: calc(100vh - 188px);
+
+  display: flex;
+  flex-direction: column;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   color: var(--ca-text);
   background: var(--ca-bg);
-  padding: 20px 24px;
-  min-height: calc(100vh - 84px);
+  padding: 12px;
+  height: 100%;
+  min-height: 0;
 }
 
-/* ==================== Header ==================== */
-.ca-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.ca-header-left {
+/* ==================== Command Bar ==================== */
+.ca-command-bar {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius);
+  background: var(--ca-surface);
+  transition: border-color var(--ca-transition);
+
+  &:focus-within {
+    border-color: var(--ca-primary-border);
+  }
 }
 
-.ca-header-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--ca-radius-sm);
+.ca-command-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--ca-border);
+}
+
+.ca-command-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   background: var(--ca-primary-bg);
   border: 1px solid var(--ca-primary-border);
   display: flex;
@@ -556,20 +559,24 @@ export default {
   flex-shrink: 0;
 }
 
-.ca-title {
-  font-size: 20px;
+.ca-command-title {
+  font-size: 14px;
   font-weight: 700;
   color: var(--ca-text);
-  margin: 0;
-  letter-spacing: -0.3px;
-  line-height: 1.2;
+  white-space: nowrap;
+  letter-spacing: -0.2px;
 }
 
-.ca-subtitle {
-  font-size: 12px;
-  color: var(--ca-text-muted);
-  margin: 2px 0 0;
-  font-weight: 400;
+.ca-command-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ca-primary);
+  background: var(--ca-primary-bg);
+  border: 1px solid var(--ca-primary-border);
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* ==================== Buttons ==================== */
@@ -614,75 +621,106 @@ export default {
   border-radius: 5px;
 }
 
-/* ==================== Search ==================== */
-.ca-search {
-  background: var(--ca-surface);
-  border-radius: var(--ca-radius);
-  border: 1px solid var(--ca-border);
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  transition: border-color var(--ca-transition);
-  &:focus-within { border-color: var(--ca-primary-border); }
-}
-
-.ca-search-inner {
+/* ==================== Command Bar Fields ==================== */
+.ca-command-fields {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.ca-search-field {
-  position: relative;
+  gap: 8px;
   flex: 1;
-  min-width: 180px;
-}
-.ca-search-field-sm { min-width: 140px; flex: 0.6; }
-.ca-search-field-select { min-width: 160px; flex: 0.8; }
-
-.ca-search-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ca-text-muted);
-  pointer-events: none;
+  min-width: 0;
 }
 
-.ca-input {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px;
+.ca-command-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 140px;
+  max-width: 340px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--ca-border);
   border-radius: var(--ca-radius-sm);
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--ca-text);
-  background: var(--ca-bg);
+  background: rgba(255, 255, 255, 0.7);
   transition: all var(--ca-transition);
+
+  svg {
+    color: var(--ca-text-muted);
+    flex-shrink: 0;
+  }
+
+  &:focus-within {
+    border-color: var(--ca-primary);
+    box-shadow: 0 0 0 3px var(--ca-primary-bg);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--ca-text);
+
+    &::placeholder { color: var(--ca-text-muted); }
+  }
+}
+
+.ca-command-field {
+  width: 110px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius-sm);
+  background: rgba(255, 255, 255, 0.7);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ca-text);
   outline: none;
+  transition: all var(--ca-transition);
+
   &:focus {
     border-color: var(--ca-primary);
-    background: var(--ca-surface);
-    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.1);
+    box-shadow: 0 0 0 3px var(--ca-primary-bg);
   }
+
   &::placeholder { color: var(--ca-text-muted); }
 }
 
-.ca-search-field:first-child .ca-input { padding-left: 38px; }
-
-.ca-search-actions {
-  display: flex;
-  gap: 8px;
+.ca-command-status {
+  width: 112px;
   flex-shrink: 0;
-  margin-left: auto;
+}
+
+.ca-command-reset {
+  height: 32px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--ca-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color var(--ca-transition);
+
+  &:hover { color: var(--ca-primary); }
+}
+
+.ca-command-add {
+  flex-shrink: 0;
 }
 
 /* ==================== Master-Detail Layout ==================== */
 .ca-layout {
   display: flex;
-  gap: 16px;
-  min-height: 480px;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
   position: relative;
 }
 
@@ -703,6 +741,22 @@ export default {
 .ca-panel-right {
   flex: 1;
   min-width: 0;
+}
+
+/* 占位态与工作台切换时平滑过渡，避免高度与内容突变 */
+.ca-panel-fade-enter-active,
+.ca-panel-fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.ca-panel-fade-enter {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.ca-panel-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 /* ==================== Float Trigger Button ==================== */
@@ -1053,8 +1107,10 @@ export default {
 }
 
 /* ==================== Right Panel: Department Host ==================== */
-.ca-dept-host {
+.ca-dept-host,
+.ca-placeholder {
   height: 100%;
+  min-height: 0;
 }
 
 .ca-placeholder {
@@ -1062,8 +1118,7 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 500px;
-  padding: 40px;
+  padding: 32px;
 }
 
 .ca-placeholder-icon {
@@ -1128,16 +1183,16 @@ export default {
   border-radius: var(--ca-radius);
 }
 
-/* Search Select */
-::v-deep .ca-search-field-select .el-input__inner {
-  height: 36px;
-  line-height: 36px;
+/* Command Bar Select */
+::v-deep .ca-command-status .el-input__inner {
+  height: 32px;
+  line-height: 32px;
   border-radius: var(--ca-radius-sm);
   border-color: var(--ca-border);
-  background: var(--ca-bg);
-  font-size: 13px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
 }
-::v-deep .ca-search-field-select .el-tag {
+::v-deep .ca-command-status .el-tag {
   background: var(--ca-primary-bg);
   border-color: var(--ca-primary-border);
   color: var(--ca-primary);
@@ -1244,13 +1299,13 @@ export default {
   }
 }
 @media (max-width: 768px) {
-  .company-admin { padding: 16px; }
-  .ca-header { flex-direction: column; align-items: flex-start; gap: 16px; }
-  .ca-title { font-size: 22px; }
-  .ca-search-inner { flex-direction: column; }
-  .ca-search-field, .ca-search-field-sm, .ca-search-field-select { min-width: 100%; }
-  .ca-search-actions { width: 100%; margin-left: 0; }
-  /* 上下堆叠后取消固定最小高度，避免小屏大面积留白 */
+  .company-admin { padding: 12px; }
+  .ca-command-bar { flex-wrap: wrap; gap: 8px; }
+  .ca-command-id { width: 100%; padding-right: 0; padding-bottom: 6px; border-right: none; border-bottom: 1px solid var(--ca-border); }
+  .ca-command-fields { flex-wrap: wrap; }
+  .ca-command-search { max-width: none; min-width: 100%; }
+  .ca-command-field, .ca-command-status { flex: 1; width: auto; min-width: 100px; }
+  .ca-command-add { margin-left: auto; }
   .ca-layout { min-height: auto; }
 }
 
