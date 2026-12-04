@@ -1,16 +1,18 @@
 package com.tbs.web.gate.intercept;
 
+import com.tbs.common.config.property.I18nProperty;
 import com.tbs.common.data.ValueWrapper;
 import com.tbs.common.i18n.I18nContextHolder;
+import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.StrUtil;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
 
 /**
@@ -21,7 +23,7 @@ import java.util.Locale;
  * 注意：此拦截器仅作为备份，主要的语言设置由 {@link com.tbs.web.gate.I18nFilter} 负责。
  * Filter在Spring Security之前执行，能确保登录流程也能正确获取Locale。
  * <p>
- * 语言解析优先级（从高到低）： 1. 请求参数 ?lang=zh_CN 或 ?locale=en_US 2. 请求头 Accept-Language 3. 请求头 X-Lang 或 X-Locale 4. 默认语言（zh_CN）
+ * 语言解析优先级：开启 url-param-override 时先读请求参数，随后依次为 Accept-Language、X-Lang/X-Locale、默认语言。
  *
  * @author abstergo
  * @see IApiInvokeInterceptor API调用拦截器接口
@@ -38,7 +40,9 @@ public class I18nInterceptor implements IApiInvokeInterceptor {
     private static final String X_LOCALE_HEADER = "X-Locale";
     private static final String ACCEPT_LANGUAGE_HEADER = "Accept-Language";
 
-    
+    @Resource
+    private I18nProperty i18nProperty;
+
     @Override
     public ApiInvokeContext beforeInvoke(ApiInvokeContext context) {
         // 如果Filter已经设置了Locale，则不需要再次设置
@@ -74,22 +78,19 @@ public class I18nInterceptor implements IApiInvokeInterceptor {
     }
 
     protected Locale resolveLocale( HttpServletRequest request) {
-        Locale locale = resolveFromParams(request);
+        if (i18nProperty.isUrlParamOverride()) {
+            Locale locale = resolveFromParams(request);
+            if (locale != null) {
+                return locale;
+            }
+        }
+
+        Locale locale = resolveFromAcceptLanguage(request);
         if (locale != null) {
             return locale;
         }
 
-        locale = resolveFromAcceptLanguage(request);
-        if (locale != null) {
-            return locale;
-        }
-
-        locale = resolveFromCustomHeaders(request);
-        if (locale != null) {
-            return locale;
-        }
-
-        return null;
+        return resolveFromCustomHeaders(request);
     }
 
     protected Locale resolveFromParams( HttpServletRequest request) {
@@ -107,18 +108,7 @@ public class I18nInterceptor implements IApiInvokeInterceptor {
     }
 
     protected Locale resolveFromAcceptLanguage( HttpServletRequest request) {
-        String acceptLanguage = request.getHeader(ACCEPT_LANGUAGE_HEADER);
-        if (StrUtil.isEmpty(acceptLanguage)) {
-            return null;
-        }
-
-        String[] languages = acceptLanguage.split(",");
-        if (languages.length > 0) {
-            String primary = languages[0].trim().split(";")[0].trim();
-            return parseLocale(primary);
-        }
-
-        return null;
+        return I18nUtil.parseAcceptLanguage(request.getHeader(ACCEPT_LANGUAGE_HEADER));
     }
 
     protected Locale resolveFromCustomHeaders( HttpServletRequest request) {
@@ -136,19 +126,7 @@ public class I18nInterceptor implements IApiInvokeInterceptor {
     }
 
     protected Locale parseLocale(String localeStr) {
-        if (StrUtil.isEmpty(localeStr)) {
-            return null;
-        }
-
-        String normalized = localeStr.replace('-', '_');
-        String[] parts = normalized.split("_");
-        if (parts.length >= 2) {
-            return new Locale(parts[0], parts[1]);
-        } else if (parts.length == 1 && !parts[0].isEmpty()) {
-            return new Locale(parts[0]);
-        }
-
-        return null;
+        return I18nUtil.parseLocale(localeStr);
     }
 
     protected HttpServletRequest getCurrentRequest() {

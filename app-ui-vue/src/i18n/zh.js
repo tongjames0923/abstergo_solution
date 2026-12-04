@@ -1649,6 +1649,28 @@ export default {
     hintTip: '不确定字段怎么填时，先切回图形编辑配置一次，再点「填入当前配置」，即可得到一个可修改的真实样例。'
   },
 
+  // 国际化消息管理
+  i18nMessage: {
+    title: '国际化消息管理',
+    subtitle: '维护系统多语言文案',
+    messageKey: '消息键',
+    messageKeyPlaceholder: '请输入消息键',
+    messageLocale: '语言区域',
+    messageLocalePlaceholder: '选择或输入语言区域',
+    messageValue: '消息内容',
+    messageValuePlaceholder: '请输入消息内容，支持占位符',
+    flag: '状态',
+    flagPlaceholder: '请选择状态',
+    createTime: '创建时间',
+    updateTime: '更新时间',
+    active: '启用',
+    inactive: '禁用',
+    refreshCache: '刷新消息缓存',
+    cacheRefreshSuccess: '消息缓存已刷新',
+    cacheRefreshFailed: '刷新消息缓存失败',
+    confirmDelete: '确定要删除消息 "{code}" 吗？'
+  },
+
   // 网络请求
   request: {
     networkError: '网络连接失败，请检查网络设置',

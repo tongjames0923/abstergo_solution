@@ -27,6 +27,7 @@ import com.tbs.app.service.impl.user.SimpleSystemUserServiceImpl;
 import com.tbs.app.service.impl.version.AppPackageServiceImpl;
 import com.tbs.app.service.impl.version.AppVersionCompatibilityPolicyServiceImpl;
 import com.tbs.app.service.impl.version.AppVersionServiceImpl;
+import com.tbs.app.service.impl.view.I18nServiceImpl;
 import com.tbs.app.service.impl.view.ViewServiceImpl;
 import com.tbs.app.service.push.INotifyReceiverResolver;
 import com.tbs.app.service.push.IPushNotifyService;
@@ -38,6 +39,7 @@ import com.tbs.app.service.user.IUserIdentityService;
 import com.tbs.app.service.version.IAppPackageService;
 import com.tbs.app.service.version.IAppVersionCompatibilityPolicyService;
 import com.tbs.app.service.version.IAppVersionService;
+import com.tbs.app.service.view.I18nService;
 import com.tbs.app.service.view.IViewService;
 import com.tbs.app.web.DefaultUserLoginInfoService;
 import com.tbs.common.error.IErrorThrowEvent;
@@ -66,7 +68,6 @@ public class BuisnessBeanConfig {
 
     @Resource
     private AppSettingProperty systemAppProperty;
-
 
     @Bean
     @ConditionalOnMissingBean(IErrorThrowEvent.class)
@@ -112,6 +113,11 @@ public class BuisnessBeanConfig {
     }
 
     @Bean
+    public I18nService i18nService() {
+        return new I18nServiceImpl();
+    }
+
+    @Bean
     public CompanyTreeStructService companyTreeStructService() {
         return new CompanyTreeStructService();
     }
@@ -120,7 +126,6 @@ public class BuisnessBeanConfig {
     public DepartmentTreeStructService departmentTreeStructService() {
         return new DepartmentTreeStructService();
     }
-
 
     @Bean
     @ConditionalOnMissingBean(ISystemDepartmentService.class)
@@ -146,8 +151,7 @@ public class BuisnessBeanConfig {
     /**
      * 用户身份聚合服务（本地装配）
      * <p>
-     * 单体部署下的默认实现；若系统模块开启远程导出，容器中会额外存在远程导出 Bean，
-     * 标记 {@code @Primary} 以保证按类型注入优先选中本地实例。
+     * 单体部署下的默认实现；若系统模块开启远程导出，容器中会额外存在远程导出 Bean， 标记 {@code @Primary} 以保证按类型注入优先选中本地实例。
      * </p>
      *
      * @return 身份聚合服务实例
@@ -254,10 +258,8 @@ public class BuisnessBeanConfig {
     /**
      * 业务连接认证器（签票时点身份绑定）
      * <p>
-     * 不用@ConditionalOnMissingBean而用@Primary：与协议层Noop兜底的装配顺序
-     * 无关，无论两个Bean是否同时注册，按类型注入均选中本实现。
-     * 依赖登录用户解析（tbs.system.enable），推送开启而系统模块未启用时应
-     * 自行注册业务IPushAuthenticator覆盖。
+     * 不用@ConditionalOnMissingBean而用@Primary：与协议层Noop兜底的装配顺序 无关，无论两个Bean是否同时注册，按类型注入均选中本实现。
+     * 依赖登录用户解析（tbs.system.enable），推送开启而系统模块未启用时应 自行注册业务IPushAuthenticator覆盖。
      * </p>
      *
      * @return 业务连接认证器

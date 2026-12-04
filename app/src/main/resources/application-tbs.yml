@@ -9,6 +9,8 @@ tbs:
     default-locale: zh_CN
     cache-seconds: 3600
     use-code-as-default-message: true
+    # 内部后台保留 URL 参数切换语言；C 端部署应关闭
+    url-param-override: true
   web:
     permit-all-paths:
       - /public/**
