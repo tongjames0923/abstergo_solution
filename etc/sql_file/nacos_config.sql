@@ -1073,6 +1073,7 @@ CREATE TABLE `view_route_version` (
   `create_time` datetime(6) DEFAULT NULL,
   `description` varchar(500) DEFAULT NULL,
   `flag` int DEFAULT NULL,
+  `min_backend_version` bigint DEFAULT NULL COMMENT '最低兼容后端版本码（NULL或0表示不限制）',
   `route_group` varchar(64) NOT NULL,
   `version_no` int NOT NULL,
   PRIMARY KEY (`id`),

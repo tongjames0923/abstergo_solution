@@ -45,6 +45,11 @@ public class ViewRouteVersionModel implements Serializable {
     private String description;
 
     /**
+     * 最低兼容后端版本码，null 或 0 表示不限制
+     */
+    private Long minBackendVersion;
+
+    /**
      * 创建人ID
      */
     private Long createBy;

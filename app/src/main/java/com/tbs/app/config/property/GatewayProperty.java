@@ -38,6 +38,14 @@ public class GatewayProperty {
     private String version = "";
 
     /**
+     * 网关版本数字号（整数，用于版本比较与前端展示）
+     * <p>
+     * 由 Maven 资源过滤注入 project.app.version-code，可用启动参数 APP_GATEWAY_VERSION_CODE 覆盖
+     * </p>
+     */
+    private long versionCode = 0L;
+
+    /**
      * 视图路由分组配置
      * <p>
      * 用于指定需要加载的视图路由分组，默认为default

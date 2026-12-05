@@ -17,7 +17,8 @@ import java.util.Date;
 @Entity
 @Table(name = "app_version_info",
     indexes = {@Index(columnList = "app_key,version_code"), @Index(columnList = "version_name"),
-        @Index(columnList = "version_type,platform"), @Index(columnList = "flag")})
+        @Index(columnList = "version_type,platform"), @Index(columnList = "flag"),
+        @Index(columnList = "app_key,platform,flag")})
 public class AppVersionEntity implements ICommonAuditableEntity<Long> {
     private static final long serialVersionUID = 1L;
     /**

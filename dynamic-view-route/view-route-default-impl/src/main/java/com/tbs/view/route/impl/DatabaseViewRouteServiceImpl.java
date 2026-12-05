@@ -5,7 +5,6 @@ import com.tbs.common.IStartup;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.i18n.I18nUtil;
-import com.tbs.common.util.base.CollUtil;
 import com.tbs.shared.mapper.ViewRouteConfigrationMapper;
 import com.tbs.shared.mapper.ViewRouteMetaMapper;
 import com.tbs.shared.mapper.ViewRouteRoleMapper;
@@ -21,6 +20,7 @@ import com.tbs.view.route.model.ViewRouteModel;
 import com.tbs.view.route.model.ViewRouteVersionModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +54,9 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     @Autowired
     private ViewRouteVersionMapper viewRouteVersionMapper;
 
+    @Autowired
+    private Environment environment;
+
     /**
      * 路由配置缓存，按分组存储（仅缓存每组当前版本的路由）
      */
@@ -73,23 +76,33 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     @Transactional(rollbackFor = Exception.class)
     public ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel> viewRouteModels,
         String description) {
+        return saveViewRoute(group, viewRouteModels, description, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel> viewRouteModels,
+        String description, Long minBackendVersion) {
         AssertUtil.isTrue(viewRouteModels == null || viewRouteModels.isEmpty())
             .message(I18nUtil.get(ViewRouteI18nConstant.CONFIG_CANNOT_BE_EMPTY))
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(minBackendVersion != null && minBackendVersion < 0)
+            .i18n(ViewRouteI18nConstant.MIN_BACKEND_VERSION_INVALID)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
 
         try {
             Long userId = AuditUserResolver.resolveCurrentUserId();
 
-            // 1. 产生新的版本记录
-            ViewRouteVersionEntity versionEntity = createVersionRecord(group, description, userId);
+            // 1. 产生新的版本记录（携带最低兼容后端版本码）
+            ViewRouteVersionEntity versionEntity = createVersionRecord(group, description, userId, minBackendVersion);
 
             // 2. 保存新的路由配置，全部挂靠新版本
             for (ViewRouteModel routeModel : viewRouteModels) {
                 saveRouteModel(routeModel, null, group, versionEntity.getId(), userId);
             }
 
-            // 3. 重建该分组缓存
-            routeCache.put(group, viewRouteModels);
+            // 3. 按兼容规则重建该分组缓存（新版本若要求更高后端版本则自动降级）
+            rebuildGroupCache(group);
 
             log.info("成功保存路由分组: {}，包含 {} 个路由，版本: v{}", group, viewRouteModels.size(),
                 versionEntity.getVersionNo());
@@ -116,9 +129,9 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
                 return;
             }
 
-            // 插入一条不含任何路由行的版本记录（清空分组），历史数据原样保留
+            // 插入一条不含任何路由行的版本记录（清空分组），不设兼容限制以便所有后端版本均可清空
             createVersionRecord(group, I18nUtil.get(ViewRouteI18nConstant.CLEAR_GROUP),
-                AuditUserResolver.resolveCurrentUserId());
+                AuditUserResolver.resolveCurrentUserId(), null);
 
             // 清除缓存，该分组从列表中消失
             routeCache.remove(group);
@@ -152,10 +165,10 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
 
             Long userId = AuditUserResolver.resolveCurrentUserId();
 
-            // 2. 产生新的版本记录（说明自动填"回滚自 vN"）
+            // 2. 产生新的版本记录（说明自动填"回滚自 vN"，兼容版本码继承目标版本）
             ViewRouteVersionEntity newVersion =
                 createVersionRecord(group, I18nUtil.get(ViewRouteI18nConstant.ROLLBACK_FROM, targetVersion.getVersionNo()),
-                    userId);
+                    userId, targetVersion.getMinBackendVersion());
 
             // 3. 复制目标版本的路由数据到新版本（含元数据与权限）
             List<ViewRouteConfigrationEntity> oldRoutes = viewRouteConfigrationMapper.findByVersionId(versionId);
@@ -177,9 +190,31 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion) {
+        ViewRouteVersionEntity version = viewRouteVersionMapper.selectByPrimaryKey(versionId);
+        AssertUtil.isTrue(version == null || !group.equals(version.getRouteGroup()))
+            .message(I18nUtil.get(ViewRouteI18nConstant.VERSION_NOT_FOUND_OR_NOT_IN_GROUP))
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(minBackendVersion != null && minBackendVersion < 0)
+            .i18n(ViewRouteI18nConstant.MIN_BACKEND_VERSION_INVALID)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+
+        version.setMinBackendVersion(minBackendVersion);
+        viewRouteVersionMapper.updateByPrimaryKey(version);
+        rebuildGroupCache(group);
+        return toVersionModel(version);
+    }
+
+    @Override
     public long getViewVersion() {
-        Long maxId = viewRouteVersionMapper.findMaxId();
-        return maxId == null ? 0L : maxId;
+        long maxCompatibleId = 0L;
+        for (ViewRouteVersionEntity version : viewRouteVersionMapper.findAllOrderByIdDesc()) {
+            if (isCompatible(version) && version.getId() != null && version.getId() > maxCompatibleId) {
+                maxCompatibleId = version.getId();
+            }
+        }
+        return maxCompatibleId;
     }
 
     @Override
@@ -206,10 +241,20 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
         // 清空缓存
         routeCache.clear();
 
-        // 1. 计算每个分组的当前版本（按ID倒序遍历，每组第一条即最新版本）
+        // 1. 计算每个分组的当前兼容版本（按ID倒序遍历，每组取第一条兼容当前后端版本码的）
         Map<String, Long> latestVersionByGroup = new LinkedHashMap<>();
+        Set<String> incompatibleGroups = new HashSet<>();
         for (ViewRouteVersionEntity version : viewRouteVersionMapper.findAllOrderByIdDesc()) {
-            latestVersionByGroup.putIfAbsent(version.getRouteGroup(), version.getId());
+            if (isCompatible(version)) {
+                latestVersionByGroup.putIfAbsent(version.getRouteGroup(), version.getId());
+            } else {
+                incompatibleGroups.add(version.getRouteGroup());
+            }
+        }
+        incompatibleGroups.removeAll(latestVersionByGroup.keySet());
+        for (String group : incompatibleGroups) {
+            log.warn(I18nUtil.get(ViewRouteI18nConstant.NO_COMPATIBLE_VERSION, group,
+                getBackendVersionCode()));
         }
 
         // 2. 按最新版本加载路由并构建树
@@ -243,31 +288,66 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     }
 
     /**
-     * 查询指定分组的最新版本ID
+     * 查询指定分组的最新兼容版本ID
      *
      * @param group 分组名称
-     * @return 最新版本ID，分组不存在时返回null
+     * @return 兼容当前后端版本码的最新版本ID，无兼容版本时返回null
      */
     private Long findLatestVersionId(String group) {
         List<ViewRouteVersionEntity> versions = viewRouteVersionMapper.findByGroupOrderByVersionNoDesc(group);
-        ViewRouteVersionEntity latest = CollUtil.getFirst(versions);
-        return latest == null ? null : latest.getId();
+        for (ViewRouteVersionEntity version : versions) {
+            if (isCompatible(version)) {
+                return version.getId();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 判断版本是否兼容当前后端版本码（null 或 0 表示不限制）
+     *
+     * @param version 版本记录
+     * @return 兼容返回true
+     */
+    private boolean isCompatible(ViewRouteVersionEntity version) {
+        Long min = version.getMinBackendVersion();
+        return min == null || min <= 0 || min <= getBackendVersionCode();
+    }
+
+    /**
+     * 读取当前后端版本码，与网关 /public/gateway/version 下发的值同源（app.gateway.version-code）
+     *
+     * @return 后端版本码；配置缺失或格式非法时返回0（仅不限制的版本兼容）
+     */
+    private long getBackendVersionCode() {
+        String value = environment.getProperty("app.gateway.version-code");
+        if (value == null || value.isEmpty() || value.contains("@")) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     /**
      * 创建一条新的版本记录
      *
-     * @param group       分组名称
-     * @param description 版本说明
-     * @param userId      操作人ID，可为null
+     * @param group             分组名称
+     * @param description       版本说明
+     * @param userId            操作人ID，可为null
+     * @param minBackendVersion 最低兼容后端版本码，可为null
      * @return 插入后的版本实体（含ID）
      */
-    private ViewRouteVersionEntity createVersionRecord(String group, String description, Long userId) {
+    private ViewRouteVersionEntity createVersionRecord(String group, String description, Long userId,
+        Long minBackendVersion) {
         ViewRouteVersionEntity versionEntity = new ViewRouteVersionEntity();
         versionEntity.setRouteGroup(group);
         versionEntity.setVersionNo(viewRouteVersionMapper.countByGroup(group) + 1);
         versionEntity.setDescription(description);
         versionEntity.setFlag(1);
+        versionEntity.setMinBackendVersion(minBackendVersion);
         versionEntity.setCreateBy(userId);
         versionEntity.setCreateTime(new Date());
         viewRouteVersionMapper.insert(versionEntity);
@@ -510,6 +590,7 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
         model.setRouteGroup(entity.getRouteGroup());
         model.setVersionNo(entity.getVersionNo());
         model.setDescription(entity.getDescription());
+        model.setMinBackendVersion(entity.getMinBackendVersion());
         model.setCreateBy(entity.getCreateBy());
         model.setCreateTime(entity.getCreateTime());
         return model;

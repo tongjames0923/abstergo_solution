@@ -7,11 +7,13 @@ import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.shared.enums.AppVersionFlagEnum;
 import com.tbs.shared.enums.CommonFlagEnum;
 import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
 import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.version.AppVersionPackageMapper;
 import com.tbs.shared.pojo.entity.version.AppPackageEntity;
+import com.tbs.shared.pojo.entity.version.AppVersionEntity;
 import com.tbs.sql.service.QueryEngine;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +68,7 @@ public class AppPackageServiceImpl
                 (StrUtil.isEmpty(entity.getBucketName()) || StrUtil.isEmpty(entity.getObjectName())))
             .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_DOWNLOAD_INFO_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        validateVersionExists(entity.getVersionId());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
         return entity;
@@ -73,7 +76,8 @@ public class AppPackageServiceImpl
 
     @Override
     protected AppPackageEntity compareAndUpdateValue(AppPackageEntity newOne, AppPackageEntity oldOne) {
-        if (newOne.getVersionId() != null) {
+        if (newOne.getVersionId() != null && !newOne.getVersionId().equals(oldOne.getVersionId())) {
+            validateVersionExists(newOne.getVersionId());
             oldOne.setVersionId(newOne.getVersionId());
         }
         if (StrUtil.isNotEmpty(newOne.getBucketName())) {
@@ -89,6 +93,20 @@ public class AppPackageServiceImpl
             oldOne.setDownloadUrl(newOne.getDownloadUrl());
         }
         return oldOne;
+    }
+
+    /**
+     * 校验安装包关联的应用版本存在且未归档
+     *
+     * @param versionId 应用版本ID
+     */
+    private void validateVersionExists(Long versionId) {
+        var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
+        qb.where().equal(AppVersionEntity::getId, versionId)
+            .notEqual(AppVersionEntity::getFlag, AppVersionFlagEnum.ARCHIVED.getCode()).pour();
+        AssertUtil.isTrue(qb.fetchOne() == null)
+            .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_VERSION_NOT_EXISTS)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
     @Override

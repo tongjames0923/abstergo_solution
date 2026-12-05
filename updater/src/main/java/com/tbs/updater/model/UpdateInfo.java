@@ -31,6 +31,21 @@ public class UpdateInfo {
     private String action;
 
     /**
+     * 当前版本是否已废弃（已下线或已回滚）
+     */
+    private boolean currentVersionDeprecated;
+
+    /**
+     * 当前版本状态编码，已废弃时为 OFFLINE(-1) 或 ROLLED_BACK(-2)
+     */
+    private Integer currentVersionFlag;
+
+    /**
+     * 当前版本名称，已废弃时用于提示
+     */
+    private String currentVersionName;
+
+    /**
      * 最新版本号（服务端以字符串形式下发）
      */
     private String latestVersionCode;
@@ -44,6 +59,16 @@ public class UpdateInfo {
      * 更新日志
      */
     private String releaseNote;
+
+    /**
+     * 最新版本类型，主数据为正式版，历史数据可能为null
+     */
+    private Integer versionType;
+
+    /**
+     * 非正式分支最新版本，老服务端不返回时为null
+     */
+    private PrereleaseUpdate prereleaseUpdate;
 
     /**
      * 下载地址列表（旧格式兼容，优先从files聚合）
@@ -73,9 +98,23 @@ public class UpdateInfo {
         UpdateInfo info = new UpdateInfo();
         info.needUpdate = dataNode.path("needUpdate").asBoolean(false);
         info.action = readText(dataNode, "action");
+        info.currentVersionDeprecated = dataNode.path("currentVersionDeprecated").asBoolean(false);
+        JsonNode currentFlagNode = dataNode.get("currentVersionFlag");
+        if (currentFlagNode != null && currentFlagNode.isNumber()) {
+            info.currentVersionFlag = currentFlagNode.asInt();
+        }
+        info.currentVersionName = readText(dataNode, "currentVersionName");
         info.latestVersionCode = readText(dataNode, "latestVersionCode");
         info.latestVersionName = readText(dataNode, "latestVersionName");
         info.releaseNote = readText(dataNode, "releaseNote");
+        JsonNode versionTypeNode = dataNode.get("versionType");
+        if (versionTypeNode != null && versionTypeNode.isNumber()) {
+            info.versionType = versionTypeNode.asInt();
+        }
+        JsonNode prereleaseNode = dataNode.get("prereleaseUpdate");
+        if (prereleaseNode != null && prereleaseNode.isObject()) {
+            info.prereleaseUpdate = PrereleaseUpdate.parseFromJson(prereleaseNode);
+        }
         /*
          * 优先解析 files 数组（新格式）：
          * [{"name":"app.jar","downloadUrls":["http://..."]}, ...]
@@ -149,6 +188,18 @@ public class UpdateInfo {
         return action;
     }
 
+    public boolean isCurrentVersionDeprecated() {
+        return currentVersionDeprecated;
+    }
+
+    public Integer getCurrentVersionFlag() {
+        return currentVersionFlag;
+    }
+
+    public String getCurrentVersionName() {
+        return currentVersionName;
+    }
+
     public String getLatestVersionCode() {
         return latestVersionCode;
     }
@@ -159,6 +210,14 @@ public class UpdateInfo {
 
     public String getReleaseNote() {
         return releaseNote;
+    }
+
+    public Integer getVersionType() {
+        return versionType;
+    }
+
+    public PrereleaseUpdate getPrereleaseUpdate() {
+        return prereleaseUpdate;
     }
 
     public List<String> getDownloadUrls() {
@@ -183,8 +242,12 @@ public class UpdateInfo {
     public String toString() {
         return "UpdateInfo{needUpdate=" + needUpdate
                 + ", action=" + action
+                + ", currentVersionDeprecated=" + currentVersionDeprecated
+                + ", currentVersionFlag=" + currentVersionFlag
                 + ", latestVersionCode=" + latestVersionCode
                 + ", latestVersionName=" + latestVersionName
+                + ", versionType=" + versionType
+                + ", prereleaseUpdate=" + (prereleaseUpdate != null)
                 + ", files=" + files.size() + "个"
                 + ", downloadUrls=" + downloadUrls.size() + "个}";
     }
