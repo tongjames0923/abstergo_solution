@@ -397,6 +397,7 @@ export default {
   // 部门管理
   department: {
     title: '部门管理',
+    searchPlaceholder: '搜索部门名称...',
     name: '部门名称',
     code: '部门编码',
     manager: '负责人',
@@ -408,12 +409,51 @@ export default {
     editDepartment: '编辑部门',
     deleteDepartment: '删除部门',
     confirmDelete: '确定要删除该部门吗？',
-    addChild: '添加子部门'
+    addChild: '添加子部门',
+    membership: {
+      selectDept: '选择一个部门',
+      selectDeptHint: '点击左侧部门树中的任意部门，即可查看成员并办理归属',
+      memberCount: '{count} 名成员',
+      rulesTitle: '归属规则',
+      ruleMulti: '同一用户可归属多个部门，添加不会覆盖其他部门',
+      ruleScope: '添加/移除只作用于当前部门，不影响用户主部门',
+      ruleCurrent: '用户「当前部门」决定数据视角，与成员归属相互独立',
+      assignedTitle: '当前部门成员',
+      availableTitle: '可添加用户',
+      searchAssigned: '搜索成员姓名/账号',
+      searchAvailable: '搜索姓名/账号',
+      searchByNick: '按昵称',
+      searchByUser: '按账号',
+      active: '活跃',
+      disabled: '禁用',
+      alreadyMember: '已在部门',
+      selectAll: '全选当前结果',
+      cancelSelectAll: '取消全选',
+      batchRemove: '移除所选 {count} 人',
+      confirmAdd: '添加所选 {count} 人',
+      removeConfirm: '确定将所选 {count} 人从「{dept}」移除吗？该操作只影响当前部门的归属。',
+      removeConfirmTitle: '移除确认',
+      removeConfirmBtn: '确认移除',
+      addSuccess: '已成功添加 {count} 人',
+      addPartial: '添加完成：成功 {success} 人，失败 {fail} 人（可能已被添加）',
+      addFailed: '添加失败 {fail} 人，请刷新后重试',
+      removeSuccess: '已成功移除 {count} 人',
+      removePartial: '移除完成：成功 {success} 人，失败 {fail} 人',
+      removeFailed: '移除失败 {fail} 人，请刷新后重试',
+      noAssigned: '该部门暂无成员，可从右侧选择用户添加',
+      noAssignedSearch: '没有匹配的成员',
+      noCandidates: '暂无可添加用户',
+      noCandidatesSearch: '未找到匹配的用户，可切换搜索字段重试',
+      loadFailed: '用户列表加载失败',
+      retry: '重新加载'
+    }
   },
 
   // 公司管理
   company: {
     title: '公司管理',
+    count: '{count} 家',
+    searchPlaceholder: '搜索公司名称...',
     name: '公司名称',
     code: '公司编码',
     taxNumber: '税号',
@@ -554,7 +594,12 @@ export default {
     searchPlaceholder: '搜索表格内容...',
     resetFilter: '清除条件',
     noMatch: '没有匹配的数据，请调整搜索或筛选条件',
-    filteredCount: '匹配 {count} / {total} 行'
+    filteredCount: '匹配 {count} / {total} 行',
+    import: '导入数据',
+    importTip: '请选择 UTF-8 编码的 CSV 文件，必填列：userName、nickName；可选列：password、remark、deptId、flag',
+    importSuccess: '导入成功',
+    downloadTemplate: '下载示例模板',
+    downloadTemplateFailed: '示例模板下载失败'
   },
 
   // 对象存储管理
@@ -1626,6 +1671,28 @@ export default {
     hintRowsSubscription: '订阅编排根节点是数组，每项含 triggerId（触发器ID）、ruleCode（条件规则编码，可为空）、sortOrder（序号，从 0 开始）、enabled（1 启用 / 0 停用）。',
     hintParamJson: 'paramJson 推荐直接写 ParamValue 数组，每项含 type、name、sort、value；也可写等价的 JSON 字符串，导入时自动转成字符串。value 支持占位符引用本次事件参数。',
     hintTip: '不确定字段怎么填时，先切回图形编辑配置一次，再点「填入当前配置」，即可得到一个可修改的真实样例。'
+  },
+
+  // 国际化消息管理
+  i18nMessage: {
+    title: '国际化消息管理',
+    subtitle: '维护系统多语言文案',
+    messageKey: '消息键',
+    messageKeyPlaceholder: '请输入消息键',
+    messageLocale: '语言区域',
+    messageLocalePlaceholder: '选择或输入语言区域',
+    messageValue: '消息内容',
+    messageValuePlaceholder: '请输入消息内容，支持占位符',
+    flag: '状态',
+    flagPlaceholder: '请选择状态',
+    createTime: '创建时间',
+    updateTime: '更新时间',
+    active: '启用',
+    inactive: '禁用',
+    refreshCache: '刷新消息缓存',
+    cacheRefreshSuccess: '消息缓存已刷新',
+    cacheRefreshFailed: '刷新消息缓存失败',
+    confirmDelete: '确定要删除消息 "{code}" 吗？'
   },
 
   // 网络请求

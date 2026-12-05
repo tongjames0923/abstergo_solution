@@ -1,5 +1,7 @@
 package com.tbs.app.controller.publics;
 
+import org.springframework.web.bind.annotation.*;
+
 import com.tbs.app.form.LoginForm;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
@@ -9,6 +11,7 @@ import com.tbs.web.security.token.IRefreshTokenService;
 import com.tbs.web.security.token.ITokenModel;
 import com.tbs.web.security.user.access.IUsernamePasswordAccessTokenProvider;
 import com.tbs.web.uitl.AjaxUtil;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -18,7 +21,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.*;
 
 /**
  * 公开用户控制器
@@ -42,76 +44,76 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 public class PublicUserController extends BaseController {
 
-    @Resource
-    IUsernamePasswordAccessTokenProvider loginProvider;
+	@Resource
+	IUsernamePasswordAccessTokenProvider loginProvider;
 
-    @Resource
-    HttpServletRequest request;
+	@Resource
+	HttpServletRequest request;
 
-    /**
-     * 用户登录接口（已废弃）
-     * <p>
-     * 用户使用用户名和密码登录系统，成功后返回访问令牌。
-     * </p>
-     * <p>
-     * 废弃说明：本接口已标记为 {@code @Deprecated}，未来用户登录相关的操作将统一迁移至
-     * 「统一登录接口」{@link PublicLoginGrantController} 集中处理，本接口后续会被移除，请勿在新业务中使用。
-     * </p>
-     * @param loginForm 登录表单，包含用户名和密码
-     * @return 登录成功后的令牌信息
-     * @see PublicLoginGrantController#login(String, java.util.Map)
-     */
+	/**
+	 * 用户登录接口（已废弃）
+	 * <p>
+	 * 用户使用用户名和密码登录系统，成功后返回访问令牌。
+	 * </p>
+	 * <p>
+	 * 废弃说明：本接口已标记为 {@code @Deprecated}，未来用户登录相关的操作将统一迁移至
+	 * 「统一登录接口」{@link PublicLoginGrantController} 集中处理，本接口后续会被移除，请勿在新业务中使用。
+	 * </p>
+	 *
+	 * @param loginForm
+	 *            登录表单，包含用户名和密码
+	 * @return 登录成功后的令牌信息
+	 * @see PublicLoginGrantController#login(String, java.util.Map)
+	 */
 
-    @Deprecated
-    @PostMapping("/login")
-    @Operation(summary = "用户登录", description = "用户使用用户名和密码登录系统")
-    @ApiResponse(responseCode = "200", description = "成功登录",
-        content = @Content(mediaType = "application/json", schema = @Schema(implementation = ITokenModel.class)))
-    public ITokenModel login(@Parameter(description = "登录表单") @RequestBody LoginForm loginForm) {
-        ITokenModel tokenModel = loginProvider.requestToken(loginForm);
-        return tokenModel;
-    }
+	@Deprecated
+	@PostMapping("/login")
+	@Operation(summary = "用户登录", description = "用户使用用户名和密码登录系统")
+	@ApiResponse(responseCode = "200", description = "成功登录", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ITokenModel.class)))
+	public ITokenModel login(@Parameter(description = "登录表单") @RequestBody LoginForm loginForm) {
+		ITokenModel tokenModel = loginProvider.requestToken(loginForm);
+		return tokenModel;
+	}
 
-    /**
-     * 刷新令牌接口（已废弃）
-     * <p>
-     * 使用刷新令牌获取新的访问令牌，实现无感登录。
-     * </p>
-     * <p>
-     * 废弃说明：本接口已标记为 {@code @Deprecated}，未来令牌刷新相关的操作将统一迁移至
-     * 「统一登录接口」{@link PublicLoginGrantController} 集中处理，本接口后续会被移除，请勿在新业务中使用。
-     * </p>
-     *
-     * @return 刷新成功后的令牌信息
-     * @see PublicLoginGrantController
-     */
-    @GetMapping("refresh")
-    @AjaxResponseType(ITokenModel.class)
-    @Operation(summary = "刷新令牌", description = "使用刷新令牌获取新的访问令牌")
-    @ApiResponse(responseCode = "200", description = "成功刷新令牌",
-        content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @Deprecated
-    public AjaxResult refresh() {
-        var refreshTokenService = SpringUtil.getBeanOptional(IRefreshTokenService.class);
-        if (refreshTokenService.isEmpty()) {
-            return AjaxUtil.getInstance().custom(AjaxResult.REFRESH_FAIL_CODE, "不支持无感刷新", null);
-        }
-        var service = refreshTokenService.get();
-        ITokenModel newModel = service.useRefreshToken();
-        return successResult(newModel);
-    }
+	/**
+	 * 刷新令牌接口（已废弃）
+	 * <p>
+	 * 使用刷新令牌获取新的访问令牌，实现无感登录。
+	 * </p>
+	 * <p>
+	 * 废弃说明：本接口已标记为 {@code @Deprecated}，未来令牌刷新相关的操作将统一迁移至
+	 * 「统一登录接口」{@link PublicLoginGrantController} 集中处理，本接口后续会被移除，请勿在新业务中使用。
+	 * </p>
+	 *
+	 * @return 刷新成功后的令牌信息
+	 * @see PublicLoginGrantController
+	 */
+	@GetMapping("refresh")
+	@AjaxResponseType(ITokenModel.class)
+	@Operation(summary = "刷新令牌", description = "使用刷新令牌获取新的访问令牌")
+	@ApiResponse(responseCode = "200", description = "成功刷新令牌", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+	@Deprecated
+	public AjaxResult refresh() {
+		var refreshTokenService = SpringUtil.getBeanOptional(IRefreshTokenService.class);
+		if (refreshTokenService.isEmpty()) {
+			return AjaxUtil.getInstance().custom(AjaxResult.REFRESH_FAIL_CODE, "不支持无感刷新", null);
+		}
+		var service = refreshTokenService.get();
+		ITokenModel newModel = service.useRefreshToken();
+		return successResult(newModel);
+	}
 
-    /**
-     * 获取业务名称
-     * <p>
-     * 实现BaseController接口的方法，返回当前控制器的业务名称
-     * </p>
-     *
-     * @return 业务名称
-     */
-    @Override
-    public String getBusinessName() {
-        return "公开用户控制器";
-    }
+	/**
+	 * 获取业务名称
+	 * <p>
+	 * 实现BaseController接口的方法，返回当前控制器的业务名称
+	 * </p>
+	 *
+	 * @return 业务名称
+	 */
+	@Override
+	public String getBusinessName() {
+		return "公开用户控制器";
+	}
 
 }

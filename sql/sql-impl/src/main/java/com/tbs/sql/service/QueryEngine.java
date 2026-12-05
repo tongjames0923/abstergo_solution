@@ -25,6 +25,7 @@ import com.tbs.sql.model.where.WhereCompose;
 import com.tbs.sql.properties.SqlProperty;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -37,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @since 2.0.0
  */
 @Slf4j
-public class QueryEngine implements IStartup, IQueryEngine {
+public class QueryEngine implements IStartup, IQueryEngine, Ordered {
 
     @Getter
     private static volatile QueryEngine instance;
@@ -151,6 +152,16 @@ public class QueryEngine implements IStartup, IQueryEngine {
 
     // ==================== 生命周期 ====================
 
+    /**
+     * 启动顺序：最高优先级，保证依赖数据库的启动任务执行前 QueryEngine 已就绪。
+     *
+     * @return 启动顺序值
+     */
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE;
+    }
+
     @Override
     public void startUp() throws RuntimeException {
         try {
@@ -159,6 +170,7 @@ public class QueryEngine implements IStartup, IQueryEngine {
             this.interceptors = new ArrayList<>(interceptorBeans);
             this.interceptors.sort(Comparator.comparingInt(SqlComposeInterceptor::getOrder));
             instance = this;
+            log.info("SQL QueryEngine 初始化完成，SQL拦截器数={}", this.interceptors.size());
         } catch (Exception e) {
             log.error("获取SQL拦截器失败", e);
             this.interceptors = new ArrayList<>(1);

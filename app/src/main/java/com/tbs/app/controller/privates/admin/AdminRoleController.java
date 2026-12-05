@@ -1,5 +1,6 @@
 package com.tbs.app.controller.privates.admin;
 
+import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.service.role.ISystemRoleGroupService;
 import com.tbs.app.service.role.ISystemRoleService;
 import com.tbs.app.service.user.ISystemUserService;
@@ -20,10 +21,10 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Resource;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -76,7 +77,7 @@ public class AdminRoleController extends BaseController {
     @Operation(summary = "查询权限列表", description = "根据条件查询权限列表，支持分页")
     @ApiResponse(responseCode = "200", description = "成功查询权限列表",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.ROLES')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.ROLES_QUERY + "')")
     public AjaxResult query(
         @Parameter(name = "criteria", description = "查询条件") @RequestBody CommonSystemRoleQueryCriteria criteria,
         @Parameter(name = "page", description = "页码") @RequestParam(required = false) Long page,
@@ -98,7 +99,7 @@ public class AdminRoleController extends BaseController {
     @Operation(summary = "激活用户账户", description = "激活指定用户的账户")
     @ApiResponse(responseCode = "200", description = "成功激活用户账户",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.ACTIVE.ACCOUNT')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.ACCOUNT_ACTIVE + "')")
     public AjaxResult activiteAccount(
         @Parameter(name = "userId", description = "用户ID", required = true) @PathVariable Long userId) {
         SystemUserEntity user = userService.queryById(userId);
@@ -119,7 +120,7 @@ public class AdminRoleController extends BaseController {
     @Operation(summary = "禁用用户账户", description = "禁用指定用户的账户")
     @ApiResponse(responseCode = "200", description = "成功禁用用户账户",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.ACTIVE.ACCOUNT')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.ACCOUNT_ACTIVE + "')")
     public AjaxResult disableAccount(
         @Parameter(name = "userId", description = "用户ID", required = true) @PathVariable Long userId) {
         SystemUserEntity user = userService.queryById(userId);
@@ -129,6 +130,11 @@ public class AdminRoleController extends BaseController {
         return AjaxUtil.getInstance().success("禁用成功", null);
     }
 
+    /**
+     * 获取操作日志业务名称
+     *
+     * @return 业务名称
+     */
     @Override
     public String getBusinessName() {
         return "管理员权限管理";

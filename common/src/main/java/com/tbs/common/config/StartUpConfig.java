@@ -4,6 +4,7 @@ import cn.hutool.extra.spring.SpringUtil;
 import com.tbs.common.IStartup;
 import com.tbs.common.config.property.StartUpProperty;
 import com.tbs.common.util.base.CollUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -12,7 +13,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
-import jakarta.annotation.Resource;
 import java.util.Collection;
 
 @Configuration
@@ -43,7 +43,7 @@ public class StartUpConfig {
             if (a2 instanceof Ordered) {
                 a22 = ((Ordered)a2).getOrder();
             }
-            return a11 - a22;
+            return Integer.compare(a11, a22);
 
         }).forEach(startup -> {
             if (!optionalExecute && startup.isOptional()) {

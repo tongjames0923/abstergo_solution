@@ -1,5 +1,6 @@
 package com.tbs.app.controller.privates.admin;
 
+import com.tbs.app.constant.ApiPermissionConstants;
 import com.tbs.app.form.DisableTokenForm;
 import com.tbs.app.service.event.EventReportSupport;
 import com.tbs.app.service.event.reporter.BusinessEventReporter;
@@ -63,6 +64,11 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Resource
     private EventReportSupport eventReportSupport;
 
+    /**
+     * 获取服务实例
+     *
+     * @return 当前控制器对应的业务服务
+     */
     @Override
     public IServiceTemplate<SystemUserEntity, Long> getService() {
         return service;
@@ -83,7 +89,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户数据", description = "根据用户ID获取用户数据详细信息")
     @ApiResponse(responseCode = "200", description = "成功获取用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.USER_QUERY +"')")
     public AjaxResult get(@Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
         var user = getService().queryById(id);
         AssertUtil.isTrue(user == null).i18n("user.not.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -103,7 +109,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "保存用户数据", description = "创建或更新用户数据信息")
     @ApiResponse(responseCode = "200", description = "成功保存用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.SAVE.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.USER_SAVE +"')")
     public AjaxResult save(
         @Parameter(name = "entity", description = "用户信息", required = true) @RequestBody SystemUserEntity entity) {
         boolean created = entity != null && entity.getId() == null;
@@ -125,7 +131,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "删除用户数据", description = "根据用户ID删除用户数据")
     @ApiResponse(responseCode = "200", description = "成功删除用户数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.SAVE.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.USER_SAVE +"')")
     public AjaxResult delete(@Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
         SystemUserEntity user = service.queryById(id);
         AjaxResult result = super.delete(id);
@@ -163,7 +169,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "查询用户数据", description = "根据条件查询用户数据列表，支持分页")
     @ApiResponse(responseCode = "200", description = "成功查询用户数据列表",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.USER')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.USER_QUERY +"')")
     public AjaxResult query(
         @Parameter(name = "criteria", description = "查询条件") @RequestBody CommonSystemUserQueryCriteria criteria,
         @Parameter(name = "pageNum", description = "页码") @RequestParam(required = false) Long pageNum,
@@ -181,7 +187,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户登录会话列表", description = "根据用户ID获取用户登录会话列表")
     @ApiResponse(responseCode = "200", description = "成功获取用户登录会话列表",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginSessionVO.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.LOGIN_QUERY +"')")
     public List<LoginSessionVO> getUserSessions(
         @Parameter(name = "id", description = "用户ID", required = true) @PathVariable Long id) {
         var user = getService().queryById(id);
@@ -199,7 +205,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
     @Operation(summary = "获取用户登录会话的Token数据", description = "根据会话ID获取用户登录会话的Token数据")
     @ApiResponse(responseCode = "200", description = "成功获取用户登录会话的Token数据",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = ITokenModel.class)))
-    @PreAuthorize("@preAuthUtils.hasPermission('API.QUERY.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.LOGIN_QUERY +"')")
     public List<ITokenModel> listTokensBySessionId(@Parameter(name = "sessionId", description = "用户登录会话ID",
         required = true) @PathVariable String sessionId) {
         return center.getTokensBySessionId(sessionId).stream().collect(Collectors.toList());
@@ -213,7 +219,7 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
      */
     @PostMapping("token/disable/")
     @AjaxResponseType(void.class)
-    @PreAuthorize("@preAuthUtils.hasPermission('API.OPERATE.LOGIN')")
+    @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.LOGIN_OPERATE +"')")
     public AjaxResult tokenDisable(@RequestBody @Valid DisableTokenForm form) {
         var user = getService().queryById(form.getUserId());
         AssertUtil.isTrue(user == null).message("用户不存在").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -228,6 +234,11 @@ public class AdminUserController extends AbstractCrudController<SystemUserEntity
         return successResult(null);
     }
 
+    /**
+     * 获取操作日志业务名称
+     *
+     * @return 业务名称
+     */
     @Override
     public String getBusinessName() {
         return "管理员管理用户数据";
