@@ -156,6 +156,7 @@ export default {
   about: {
     title: 'About System',
     version: 'Version',
+    versionCode: 'Version Code',
     artifact: 'Artifact',
     buildTime: 'Build Time',
     instancePort: 'Instance Port',
@@ -837,6 +838,9 @@ export default {
     minBackendVersion: 'Min Backend Version Code',
     minBackendVersionPlaceholder: '0 means no restriction',
     minBackendVersionLabel: 'Min backend version',
+    editCompat: 'Edit',
+    compatUpdated: 'Compatibility version code updated',
+    compatUpdateFailed: 'Failed to update compatibility version code',
     saveAsSuccess: 'Saved as v{version}',
     versionHistory: 'Version History',
     currentVersion: 'Current',

@@ -524,4 +524,30 @@ public class ViewController extends BaseController {
 			@Parameter(name = "versionId", description = "目标版本ID", required = true) @PathVariable Long versionId) {
 		return successResult(viewRouteService.rollbackToVersion(group, versionId));
 	}
+
+	/**
+	 * 手动修改历史版本的最低兼容后端版本码
+	 * <p>
+	 * 不产生新版本，仅更新指定版本记录的兼容版本码并重建该分组缓存
+	 * </p>
+	 *
+	 * @param group
+	 *            路由分组名称
+	 * @param versionId
+	 *            版本记录ID
+	 * @param minBackendVersion
+	 *            最低兼容后端版本码，可为空
+	 * @return 更新后的版本记录
+	 */
+	@PostMapping("/routes/{group}/versions/{versionId}/min-backend-version")
+	@AjaxResponseType(ViewRouteVersionModel.class)
+	@Operation(summary = "修改版本兼容版本码", description = "手动修改历史版本的最低兼容后端版本码，不产生新版本")
+	@ApiResponse(responseCode = "200", description = "成功修改", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+	@PreAuthorize("@preAuthUtils.accountActived")
+	public AjaxResult updateMinBackendVersion(
+			@Parameter(name = "group", description = "路由分组名称", required = true) @PathVariable String group,
+			@Parameter(name = "versionId", description = "版本记录ID", required = true) @PathVariable Long versionId,
+			@Parameter(name = "minBackendVersion", description = "最低兼容后端版本码") @RequestParam(required = false) Long minBackendVersion) {
+		return successResult(viewRouteService.updateMinBackendVersion(group, versionId, minBackendVersion));
+	}
 }

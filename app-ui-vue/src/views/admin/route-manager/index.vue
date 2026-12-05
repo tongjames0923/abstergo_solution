@@ -584,7 +584,33 @@
               </div>
               <p v-if="v.description" class="version-desc">{{ v.description }}</p>
               <p v-else class="version-desc dim">{{ $t('routeManager.noDescription') }}</p>
-              <p class="version-desc dim">{{ $t('routeManager.minBackendVersionLabel') }}: {{ v.minBackendVersion || 0 }}</p>
+              <div class="version-card__compat">
+                <span class="version-desc dim">{{ $t('routeManager.minBackendVersionLabel') }}:</span>
+                <el-input-number
+                  v-if="editingVersionId === v.id"
+                  v-model="editingMinBackendVersion"
+                  size="mini"
+                  :min="0"
+                  :step="1"
+                  controls-position="right"
+                />
+                <span v-else class="version-desc">{{ v.minBackendVersion || 0 }}</span>
+                <el-button
+                  v-if="editingVersionId === v.id"
+                  size="mini"
+                  type="text"
+                  @click="handleSaveMinBackend(v)"
+                >
+                  {{ $t('common.confirm') }}
+                </el-button>
+                <el-button
+                  size="mini"
+                  type="text"
+                  @click="handleEditMinBackend(v)"
+                >
+                  {{ editingVersionId === v.id ? $t('common.cancel') : $t('routeManager.editCompat') }}
+                </el-button>
+              </div>
             </div>
           </el-timeline-item>
         </el-timeline>
@@ -605,9 +631,11 @@ import {
   getRouteVersions,
   refreshRouteCache,
   rollbackRouteVersion,
-  saveRouteConfigs
+  saveRouteConfigs,
+  updateVersionMinBackend
 } from '@/api/view'
 import {activateRole, queryRoles, saveRole} from '@/api/role'
+import {getGatewayVersion} from '@/api/system'
 
 export default {
   name: 'RouteManager',
@@ -658,12 +686,15 @@ export default {
       // 保存说明对话框
       saveDialogVisible: false,
       saveDescription: '',
+      currentBackendVersionCode: 0,
       saveMinBackendVersion: 0,
       // 版本历史抽屉
       versionDrawerVisible: false,
       loadingVersions: false,
       versionList: [],
-      rollingBackId: null
+      rollingBackId: null,
+      editingVersionId: null,
+      editingMinBackendVersion: 0
     }
   },
   computed: {
@@ -734,6 +765,7 @@ export default {
     this.loadRouteGroups()
     this.loadViewComponents()
     this.loadMenuRoles()
+    this.loadCurrentBackendVersion()
   },
   mounted() {
     setTimeout(() => { this.ready = true }, 60)
@@ -823,6 +855,16 @@ export default {
     syncActiveGroupCount() {
       if (this.activeGroup) {
         this.$set(this.groupRouteCounts, this.activeGroup, this.routeCount)
+      }
+    },
+
+    // 读取网关返回的后端版本码，作为最小兼容版本码的默认值
+    async loadCurrentBackendVersion() {
+      try {
+        const res = await getGatewayVersion()
+        this.currentBackendVersionCode = Number(res?.data?.versionCode || 0)
+      } catch (error) {
+        console.error('获取后端版本码失败:', error)
       }
     },
 
@@ -1182,7 +1224,7 @@ export default {
       this.reassignSortOrder(this.currentRoutes)
       this.assignRowKeys(this.currentRoutes)
       this.saveDescription = ''
-      this.saveMinBackendVersion = 0
+      this.saveMinBackendVersion = this.currentBackendVersionCode
       this.saveDialogVisible = true
     },
 
@@ -1228,6 +1270,33 @@ export default {
         this.$message.error(this.$t('routeManager.fetchVersionsFailed'))
       } finally {
         this.loadingVersions = false
+      }
+    },
+
+    handleEditMinBackend(version) {
+      if (this.editingVersionId === version.id) {
+        this.editingVersionId = null
+        return
+      }
+      this.editingVersionId = version.id
+      this.editingMinBackendVersion = version.minBackendVersion || this.currentBackendVersionCode
+    },
+
+    async handleSaveMinBackend(version) {
+      try {
+        const response = await updateVersionMinBackend(this.activeGroup, version.id, this.editingMinBackendVersion)
+        const updated = response && response.data ? response.data : null
+        if (updated) {
+          version.minBackendVersion = updated.minBackendVersion
+        } else {
+          version.minBackendVersion = this.editingMinBackendVersion
+        }
+        this.editingVersionId = null
+        this.$message.success(this.$t('routeManager.compatUpdated'))
+        await this.loadRouteConfigs(this.activeGroup)
+      } catch (error) {
+        console.error('修改兼容版本码失败:', error)
+        this.$message.error(this.$t('routeManager.compatUpdateFailed'))
       }
     },
 
@@ -2451,6 +2520,18 @@ $font-mono: 'SF Mono', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
 
   &:hover {
     color: $amber;
+  }
+}
+
+.version-card__compat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+
+  .version-desc {
+    margin: 0;
   }
 }
 

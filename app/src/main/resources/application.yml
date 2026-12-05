@@ -56,6 +56,8 @@ app:
     # @project.version@ 由Maven资源过滤注入pom版本号（spring-boot-starter-parent默认对application*.yml开启过滤，IDE编译同样生效）
     # 可用启动参数覆盖，如：-DAPP_GATEWAY_VERSION=1.2.3-hotfix
     version: ${APP_GATEWAY_VERSION:@project.app.version@}
+    # 网关版本数字号（整数，由POM注入，可用启动参数覆盖）
+    version-code: ${APP_GATEWAY_VERSION_CODE:@project.app.version-code@}
     # 视图路由分组配置（PublicGatewayVersionController使用）
     route-groups:
       - default

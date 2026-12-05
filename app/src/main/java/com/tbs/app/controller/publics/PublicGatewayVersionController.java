@@ -1,8 +1,12 @@
 package com.tbs.app.controller.publics;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
+import com.tbs.app.config.property.GatewayProperty;
+import com.tbs.view.route.api.IViewRouteService;
+import com.tbs.web.result.AjaxResult;
+import com.tbs.web.uitl.AjaxUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.info.BuildProperties;
@@ -10,14 +14,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.tbs.app.config.property.GatewayProperty;
-import com.tbs.view.route.api.IViewRouteService;
-import com.tbs.web.result.AjaxResult;
-import com.tbs.web.uitl.AjaxUtil;
-
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.annotation.Resource;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 网关版本控制器
@@ -92,11 +90,12 @@ public class PublicGatewayVersionController {
 		Map<String, String> info = new LinkedHashMap<>();
 		BuildProperties buildProperties = buildPropertiesProvider.getIfAvailable();
 		info.put("version", resolveVersion(buildProperties));
+		info.put("versionCode", String.valueOf(gatewayProperty.getVersionCode()));
 		info.put("artifact", buildProperties != null ? buildProperties.getArtifact() : "app");
 		// 构建时间仅 Maven 打包后存在（来自 build-info）；IDE 运行时无该信息，返回 unknown
 		info.put("buildTime", buildProperties != null ? String.valueOf(buildProperties.getTime()) : UNKNOWN);
 		info.put("instancePort", serverPort);
-		// 视图路由配置版本（版本表MAX(id)），前端据此与本地版本比对判断菜单是否需要更新
+		// 当前实际生效的视图路由版本号（兼容筛选后的最大版本ID），前端据此与本地版本比对判断菜单是否需要更新
 		IViewRouteService viewRouteService = viewRouteServiceProvider.getIfAvailable();
 		info.put("viewVersion", viewRouteService != null ? String.valueOf(viewRouteService.getViewVersion()) : "0");
 		return AjaxUtil.getInstance().success(info);

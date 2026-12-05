@@ -126,6 +126,10 @@
           <span class="about-value">{{ versionInfo.version || '-' }}</span>
         </div>
         <div class="about-row">
+          <span class="about-label">{{ $t('about.versionCode') }}</span>
+          <span class="about-value">{{ versionInfo.versionCode || '-' }}</span>
+        </div>
+        <div class="about-row">
           <span class="about-label">{{ $t('about.artifact') }}</span>
           <span class="about-value">{{ versionInfo.artifact || '-' }}</span>
         </div>

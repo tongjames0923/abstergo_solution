@@ -88,6 +88,16 @@ public interface IViewRouteService {
     ViewRouteVersionModel rollbackToVersion(String group, Long versionId);
 
     /**
+     * 手动修改指定版本记录的最低兼容后端版本码（不产生新版本，历史路由数据不变）
+     *
+     * @param group             分组名称
+     * @param versionId         版本记录ID
+     * @param minBackendVersion 最低兼容后端版本码，null 或 0 表示不限制
+     * @return 更新后的版本记录
+     */
+    ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion);
+
+    /**
      * 获取当前实际生效的视图版本号
      * <p>
      * 取所有分组中"兼容当前后端版本码的最新版本"的最大ID；

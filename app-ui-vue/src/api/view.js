@@ -98,6 +98,21 @@ export function saveRouteConfigs(group, routeConfigs, description, minBackendVer
 }
 
 /**
+ * 手动修改历史版本的最低兼容后端版本码（不产生新版本）
+ * @param {string} group 路由分组名称
+ * @param {number} versionId 版本记录ID
+ * @param {number} minBackendVersion 最低兼容后端版本码，0 表示不限制
+ * @returns {Promise}
+ */
+export function updateVersionMinBackend(group, versionId, minBackendVersion) {
+  return request({
+    url: `/private/view/routes/${group}/versions/${versionId}/min-backend-version`,
+    method: 'post',
+    params: { minBackendVersion }
+  })
+}
+
+/**
  * 删除路由配置
  * @param {string} group 路由分组名称
  * @returns {Promise}

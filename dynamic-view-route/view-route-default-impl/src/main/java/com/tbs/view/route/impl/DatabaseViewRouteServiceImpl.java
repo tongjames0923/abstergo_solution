@@ -190,6 +190,23 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion) {
+        ViewRouteVersionEntity version = viewRouteVersionMapper.selectByPrimaryKey(versionId);
+        AssertUtil.isTrue(version == null || !group.equals(version.getRouteGroup()))
+            .message(I18nUtil.get(ViewRouteI18nConstant.VERSION_NOT_FOUND_OR_NOT_IN_GROUP))
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(minBackendVersion != null && minBackendVersion < 0)
+            .i18n(ViewRouteI18nConstant.MIN_BACKEND_VERSION_INVALID)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+
+        version.setMinBackendVersion(minBackendVersion);
+        viewRouteVersionMapper.updateByPrimaryKey(version);
+        rebuildGroupCache(group);
+        return toVersionModel(version);
+    }
+
+    @Override
     public long getViewVersion() {
         long maxCompatibleId = 0L;
         for (ViewRouteVersionEntity version : viewRouteVersionMapper.findAllOrderByIdDesc()) {

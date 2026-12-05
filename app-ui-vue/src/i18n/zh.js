@@ -160,6 +160,7 @@ export default {
   about: {
     title: '关于系统',
     version: '系统版本',
+    versionCode: '版本数字号',
     artifact: '构件名称',
     buildTime: '构建时间',
     instancePort: '实例端口',
@@ -841,6 +842,9 @@ export default {
     minBackendVersion: '最低兼容后端版本码',
     minBackendVersionPlaceholder: '0 表示不限制',
     minBackendVersionLabel: '最低兼容后端版本',
+    editCompat: '编辑',
+    compatUpdated: '兼容版本码已更新',
+    compatUpdateFailed: '更新兼容版本码失败',
     saveAsSuccess: '已保存为 v{version}',
     versionHistory: '版本记录',
     currentVersion: '当前版本',

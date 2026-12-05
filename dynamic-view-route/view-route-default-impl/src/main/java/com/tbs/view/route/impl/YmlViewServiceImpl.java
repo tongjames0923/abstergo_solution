@@ -65,6 +65,12 @@ public class YmlViewServiceImpl implements IViewRouteService, IStartup {
     }
 
     @Override
+    public ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion) {
+        AssertUtil.isTrue(true).message(I18nUtil.get(ViewRouteI18nConstant.FUNCTION_NOT_IMPLEMENTED)).throwIt();
+        return null;
+    }
+
+    @Override
     public long getViewVersion() {
         return 0;
     }
