@@ -14,13 +14,13 @@ import com.tbs.shared.pojo.entity.ViewRouteMetaEntity;
 import com.tbs.shared.pojo.entity.ViewRouteRoleEntity;
 import com.tbs.shared.pojo.entity.ViewRouteVersionEntity;
 import com.tbs.view.route.api.IViewRouteService;
-import com.tbs.view.route.config.property.ViewRouteProperty;
 import com.tbs.view.route.constant.ViewRouteI18nConstant;
 import com.tbs.view.route.model.ViewRouteMetaModel;
 import com.tbs.view.route.model.ViewRouteModel;
 import com.tbs.view.route.model.ViewRouteVersionModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +55,7 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
     private ViewRouteVersionMapper viewRouteVersionMapper;
 
     @Autowired
-    private ViewRouteProperty viewRouteProperty;
+    private Environment environment;
 
     /**
      * 路由配置缓存，按分组存储（仅缓存每组当前版本的路由）
@@ -254,7 +254,7 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
         incompatibleGroups.removeAll(latestVersionByGroup.keySet());
         for (String group : incompatibleGroups) {
             log.warn(I18nUtil.get(ViewRouteI18nConstant.NO_COMPATIBLE_VERSION, group,
-                viewRouteProperty.getBackendVersionCode()));
+                getBackendVersionCode()));
         }
 
         // 2. 按最新版本加载路由并构建树
@@ -311,7 +311,24 @@ public class DatabaseViewRouteServiceImpl implements IViewRouteService, IStartup
      */
     private boolean isCompatible(ViewRouteVersionEntity version) {
         Long min = version.getMinBackendVersion();
-        return min == null || min <= 0 || min <= viewRouteProperty.getBackendVersionCode();
+        return min == null || min <= 0 || min <= getBackendVersionCode();
+    }
+
+    /**
+     * 读取当前后端版本码，与网关 /public/gateway/version 下发的值同源（app.gateway.version-code）
+     *
+     * @return 后端版本码；配置缺失或格式非法时返回0（仅不限制的版本兼容）
+     */
+    private long getBackendVersionCode() {
+        String value = environment.getProperty("app.gateway.version-code");
+        if (value == null || value.isEmpty() || value.contains("@")) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     /**
