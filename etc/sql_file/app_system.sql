@@ -96,7 +96,8 @@ CREATE TABLE `app_version_info`  (
   INDEX `IDXj53bupwoxufnjtu17kpjk5gu2`(`app_key` ASC, `version_code` ASC) USING BTREE,
   INDEX `IDX9cd1jj6lob0wcwer68ly9akd0`(`version_name` ASC) USING BTREE,
   INDEX `IDXi9b41sl0tw5yhwj1jkvv9mqgx`(`version_type` ASC, `platform` ASC) USING BTREE,
-  INDEX `IDXl36rwti7637k1aby3jks715yo`(`flag` ASC) USING BTREE
+  INDEX `IDXl36rwti7637k1aby3jks715yo`(`flag` ASC) USING BTREE,
+  INDEX `idx_app_key_platform_flag`(`app_key` ASC, `platform` ASC, `flag` ASC) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '应用版本信息表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------

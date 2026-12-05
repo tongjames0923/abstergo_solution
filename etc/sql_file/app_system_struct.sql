@@ -84,7 +84,8 @@ CREATE TABLE `app_version_info` (
   KEY `IDXj53bupwoxufnjtu17kpjk5gu2` (`app_key`,`version_code`),
   KEY `IDX9cd1jj6lob0wcwer68ly9akd0` (`version_name`),
   KEY `IDXi9b41sl0tw5yhwj1jkvv9mqgx` (`version_type`,`platform`),
-  KEY `IDXl36rwti7637k1aby3jks715yo` (`flag`)
+  KEY `IDXl36rwti7637k1aby3jks715yo` (`flag`),
+  KEY `idx_app_key_platform_flag` (`app_key`,`platform`,`flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='应用版本信息表';
 
 -- ----------------------------

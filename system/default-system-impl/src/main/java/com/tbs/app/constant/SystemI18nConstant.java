@@ -237,6 +237,14 @@ public final class SystemI18nConstant {
     public static final String VERSION_ROLLBACK_NO_PREVIOUS = "version.rollback.no.previous";
     /** 应用版本状态非已下线提示：应用版本状态非已下线 */
     public static final String VERSION_STATUS_NOT_OFFLINE = "version.status.not.offline";
+    /** 升级检查入参为空提示 */
+    public static final String VERSION_CHECK_PARAM_REQUIRED = "version.check.param.required";
+    /** 版本号写入并发冲突提示 */
+    public static final String VERSION_CODE_LOCK_BUSY = "version.code.lock.busy";
+    /** 安装包关联版本不存在提示 */
+    public static final String PACKAGE_VERSION_NOT_EXISTS = "package.version.not.exists";
+    /** 兼容策略重复提示 */
+    public static final String POLICY_DUPLICATE = "policy.duplicate";
 
 
     /* ===================== 企业微信登录（wecom） ===================== */

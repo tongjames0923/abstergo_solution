@@ -1,6 +1,7 @@
 package com.tbs.app.controller.privates.version;
 
 import com.tbs.app.constant.ApiPermissionConstants;
+import com.tbs.app.form.AppVersionSaveForm;
 import com.tbs.app.service.version.IAppPackageService;
 import com.tbs.app.service.version.IAppVersionService;
 import com.tbs.app.vo.AppPackageVO;
@@ -74,10 +75,9 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     /**
      * 保存版本（新建或编辑）
      *
-     * @param entity 版本实体
+     * @param form 版本保存表单
      * @return 保存后的版本实体
      */
-    @Override
     @PostMapping("save")
     @AjaxResponseType(AppVersionEntity.class)
     @Operation(summary = "保存版本", description = "新建或编辑应用版本，新建时初始为草稿状态")
@@ -85,8 +85,8 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_SAVE +"')")
     public AjaxResult save(
-        @Parameter(name = "entity", description = "版本实体", required = true) @RequestBody AppVersionEntity entity) {
-        return super.save(entity);
+        @Parameter(name = "form", description = "版本保存表单", required = true) @RequestBody AppVersionSaveForm form) {
+        return successResult(appVersionService.save(toEntity(form)).stream().findFirst().orElse(null));
     }
 
     /**
@@ -105,9 +105,9 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.VERSION.SAVE')")
     public AjaxResult clone(
         @Parameter(name = "sourceId", description = "来源版本ID", required = true) @PathVariable Long sourceId,
-        @Parameter(name = "entity", description = "新版本字段覆盖值", required = true) @RequestBody AppVersionEntity entity,
+        @Parameter(name = "form", description = "新版本字段覆盖值", required = true) @RequestBody AppVersionSaveForm form,
         @Parameter(name = "copyPackages", description = "是否复制安装包") @RequestParam(defaultValue = "true") boolean copyPackages) {
-        return successResult(appVersionService.cloneVersion(sourceId, entity, copyPackages));
+        return successResult(appVersionService.cloneVersion(sourceId, toEntity(form), copyPackages));
     }
 
     /**
@@ -304,6 +304,25 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_QUERY +"')")
     public AjaxResult listAppKeys() {
         return successResult(appVersionService.listAppKeys());
+    }
+
+    /**
+     * 将版本保存表单转换为实体
+     *
+     * @param form 版本保存表单
+     * @return 版本实体
+     */
+    private AppVersionEntity toEntity(AppVersionSaveForm form) {
+        AppVersionEntity entity = new AppVersionEntity();
+        entity.setId(form.getId());
+        entity.setAppKey(form.getAppKey());
+        entity.setVersionCode(form.getVersionCode());
+        entity.setVersionName(form.getVersionName());
+        entity.setVersionType(form.getVersionType());
+        entity.setPlatform(form.getPlatform());
+        entity.setReleaseNote(form.getReleaseNote());
+        entity.setBuildInfo(form.getBuildInfo());
+        return entity;
     }
 
     /**

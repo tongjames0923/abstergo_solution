@@ -3,10 +3,12 @@ package com.tbs.app.service.impl.version;
 import com.tbs.app.config.AppSettingProperty;
 import com.tbs.app.service.DefaultAuditService;
 import com.tbs.app.service.version.IAppPackageService;
+import com.tbs.app.service.version.IAppVersionService;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.shared.enums.AppVersionFlagEnum;
 import com.tbs.shared.enums.CommonFlagEnum;
 import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
 import com.tbs.shared.interfaces.service.IAuditService;
@@ -36,6 +38,8 @@ public class AppPackageServiceImpl
     private AppVersionPackageMapper appVersionPackageMapper;
     @Resource
     private AppSettingProperty property;
+    @Resource
+    private IAppVersionService appVersionService;
 
     @Override
     protected Class<? extends IDelegateInvoker> pageVoBuildType() {
@@ -66,6 +70,7 @@ public class AppPackageServiceImpl
                 (StrUtil.isEmpty(entity.getBucketName()) || StrUtil.isEmpty(entity.getObjectName())))
             .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_DOWNLOAD_INFO_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        validateVersionExists(entity.getVersionId());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
         return entity;
@@ -73,7 +78,8 @@ public class AppPackageServiceImpl
 
     @Override
     protected AppPackageEntity compareAndUpdateValue(AppPackageEntity newOne, AppPackageEntity oldOne) {
-        if (newOne.getVersionId() != null) {
+        if (newOne.getVersionId() != null && !newOne.getVersionId().equals(oldOne.getVersionId())) {
+            validateVersionExists(newOne.getVersionId());
             oldOne.setVersionId(newOne.getVersionId());
         }
         if (StrUtil.isNotEmpty(newOne.getBucketName())) {
@@ -89,6 +95,18 @@ public class AppPackageServiceImpl
             oldOne.setDownloadUrl(newOne.getDownloadUrl());
         }
         return oldOne;
+    }
+
+    /**
+     * 校验安装包关联的应用版本存在且未归档
+     *
+     * @param versionId 应用版本ID
+     */
+    private void validateVersionExists(Long versionId) {
+        var entity = appVersionService.queryById(versionId);
+        AssertUtil.isTrue(entity == null || AppVersionFlagEnum.ARCHIVED.getCode().equals(entity.getFlag()))
+            .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_VERSION_NOT_EXISTS)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
     @Override

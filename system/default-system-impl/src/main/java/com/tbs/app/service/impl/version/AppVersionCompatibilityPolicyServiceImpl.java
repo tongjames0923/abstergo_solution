@@ -27,12 +27,8 @@ import com.tbs.shared.pojo.entity.version.AppVersionEntity;
 import com.tbs.sql.service.QueryEngine;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Caching;
 
 import java.util.*;
-
-import static com.tbs.app.service.impl.CacheNamesConstants.APP_VERSION_COMPATIBILITY;
 
 /**
  * 应用版本兼容策略服务实现
@@ -89,6 +85,7 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
             .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_INVALID).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         validateAppRegistered(entity.getSourceAppKey(), "policy.source.app.not.exists");
         validateAppRegistered(entity.getTargetAppKey(), "policy.target.app.not.exists");
+        validateNotDuplicate(entity, null);
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().insert(entity);
         return entity;
@@ -122,12 +119,10 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
                 .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_INVALID).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
             oldOne.setAction(newOne.getAction());
         }
+        validateNotDuplicate(oldOne, oldOne.getId());
         return oldOne;
     }
 
-    @Caching(evict = {
-        @CacheEvict(cacheNames = APP_VERSION_COMPATIBILITY, allEntries = true)
-    })
     @Override
     public void enablePolicy(Long id) {
         AppVersionCompatibilityPolicyEntity entity = getInstance().queryById(id);
@@ -137,9 +132,6 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
         getMapper().updateByPrimaryKey(entity);
     }
 
-    @Caching(evict = {
-        @CacheEvict(cacheNames = APP_VERSION_COMPATIBILITY, allEntries = true)
-    })
     @Override
     public void disablePolicy(Long id) {
         AppVersionCompatibilityPolicyEntity entity = getInstance().queryById(id);
@@ -151,6 +143,10 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
 
     @Override
     public AppVersionUpdateCheckVO evaluateCompatibility(String appKey, String platform, Long currentVersionCode) {
+        AssertUtil.isTrue(StrUtil.isEmpty(appKey) || StrUtil.isEmpty(platform) || currentVersionCode == null)
+            .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_CHECK_PARAM_REQUIRED)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+
         IAppVersionService versionService = SpringUtil.getBean(IAppVersionService.class);
         AppVersionEntity latest = versionService.queryLatestReleased(appKey, platform);
 
@@ -170,8 +166,8 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
                     continue;
                 }
                 if (policy.getSourceVersionCode() != null) {
-                    AppVersionEntity sourceLatest =
-                        versionService.queryLatestReleased(policy.getSourceAppKey(), policy.getSourcePlatform());
+                    AppVersionEntity sourceLatest = queryLatestSourceReleased(versionService,
+                        policy.getSourceAppKey(), policy.getSourcePlatform());
                     if (sourceLatest == null || sourceLatest.getVersionCode() < policy.getSourceVersionCode()) {
                         continue;
                     }
@@ -198,7 +194,9 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
             vo.setLatestVersionName(latest.getVersionName());
             vo.setVersionType(latest.getVersionType());
             vo.setReleaseNote(latest.getReleaseNote());
-            vo.setDownloadUrls(resolveDownloadUrl(latest.getId()));
+            if (needUpdate) {
+                vo.setDownloadUrls(resolveDownloadUrl(latest.getId()));
+            }
         }
         AppVersionEntity prerelease = queryLatestPrereleased(appKey, platform);
         if (prerelease != null) {
@@ -212,6 +210,29 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
             vo.setPrereleaseUpdate(pre);
         }
         return vo;
+    }
+
+    /**
+     * 查询源应用最新已发布正式版本，源平台为空时表示不限平台，取所有平台中版本号最大的一条
+     *
+     * @param versionService 版本服务
+     * @param sourceAppKey   源应用标识
+     * @param sourcePlatform 源平台标识，为空表示不限平台
+     * @return 源应用最新已发布正式版本，不存在时返回null
+     */
+    private AppVersionEntity queryLatestSourceReleased(IAppVersionService versionService,
+        String sourceAppKey, String sourcePlatform) {
+        if (StrUtil.isNotEmpty(sourcePlatform)) {
+            return versionService.queryLatestReleased(sourceAppKey, sourcePlatform);
+        }
+        var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
+        qb.where().equal(AppVersionEntity::getAppKey, sourceAppKey)
+            .equal(AppVersionEntity::getFlag, AppVersionFlagEnum.RELEASE.getCode())
+            .andInclude(sub -> sub
+                .equal(AppVersionEntity::getVersionType, AppVersionTypeEnum.RELEASE.getCode())
+                .or().isNull(AppVersionEntity::getVersionType)).pour();
+        qb.getOrderSupport().ifPresent(order -> order.orderByDesc(AppVersionEntity::getVersionCode));
+        return qb.fetchOne();
     }
 
     /**
@@ -291,8 +312,45 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
      * @param i18nKey 校验失败时的国际化消息 key
      */
     private void validateAppRegistered(String appKey, String i18nKey) {
-        IAppVersionService versionService = SpringUtil.getBean(IAppVersionService.class);
-        AssertUtil.isTrue(!versionService.listAppKeys().contains(appKey)).i18n(i18nKey)
+        var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
+        qb.where().equal(AppVersionEntity::getAppKey, appKey)
+            .notEqual(AppVersionEntity::getFlag, AppVersionFlagEnum.ARCHIVED.getCode()).pour();
+        AssertUtil.isTrue(qb.fetchOne() == null).i18n(i18nKey)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+    }
+
+    /**
+     * 校验兼容策略业务键未重复，业务键为源应用/源版本/源平台 + 目标应用/目标平台
+     *
+     * @param entity    待保存策略
+     * @param excludeId 编辑场景排除自身的策略ID
+     */
+    private void validateNotDuplicate(AppVersionCompatibilityPolicyEntity entity, Long excludeId) {
+        var qb = QueryEngine.getEntityQueryWrapper(new AppVersionCompatibilityPolicyEntity()).query();
+        var where = qb.where()
+            .equal(AppVersionCompatibilityPolicyEntity::getSourceAppKey, entity.getSourceAppKey())
+            .equal(AppVersionCompatibilityPolicyEntity::getTargetAppKey, entity.getTargetAppKey());
+        if (entity.getSourceVersionCode() == null) {
+            where.isNull(AppVersionCompatibilityPolicyEntity::getSourceVersionCode);
+        } else {
+            where.equal(AppVersionCompatibilityPolicyEntity::getSourceVersionCode, entity.getSourceVersionCode());
+        }
+        if (StrUtil.isEmpty(entity.getSourcePlatform())) {
+            where.isNull(AppVersionCompatibilityPolicyEntity::getSourcePlatform);
+        } else {
+            where.equal(AppVersionCompatibilityPolicyEntity::getSourcePlatform, entity.getSourcePlatform());
+        }
+        if (StrUtil.isEmpty(entity.getTargetPlatform())) {
+            where.isNull(AppVersionCompatibilityPolicyEntity::getTargetPlatform);
+        } else {
+            where.equal(AppVersionCompatibilityPolicyEntity::getTargetPlatform, entity.getTargetPlatform());
+        }
+        if (excludeId != null) {
+            where.notEqual(AppVersionCompatibilityPolicyEntity::getId, excludeId);
+        }
+        where.pour();
+        AssertUtil.isTrue(qb.fetchOne() != null)
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_DUPLICATE)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
