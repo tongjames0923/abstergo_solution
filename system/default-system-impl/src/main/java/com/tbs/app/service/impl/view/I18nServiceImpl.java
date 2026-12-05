@@ -1,5 +1,6 @@
 package com.tbs.app.service.impl.view;
 
+import com.tbs.app.service.DefaultAuditService;
 import com.tbs.app.service.view.I18nService;
 import com.tbs.async.delegate.AsyncDelegateInvoker;
 import com.tbs.common.IStartup;
@@ -13,6 +14,7 @@ import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
 import com.tbs.shared.enums.CommonFlagEnum;
 import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.SystemI18nMapper;
 import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
 import jakarta.annotation.Resource;
@@ -28,9 +30,8 @@ import java.util.*;
 /**
  * 系统国际化消息服务
  * <p>
- * 通过 {@link IStartup} 在容器就绪后以 {@link Ordered#HIGHEST_PRECEDENCE} 最先执行预热，
- * 把 t_system_i18n_message 全量加载为内存快照；读请求只走快照，通过本服务接口写入后事务提交即重载，
- * 另提供手动全量刷新入口。只回答请求 Locale 的精确命中，跨源回退由 {@link I18nUtil} 统一负责。
+ * 通过 {@link IStartup} 在容器就绪后以 {@link Ordered#HIGHEST_PRECEDENCE} 最先执行预热， 把 t_system_i18n_message
+ * 全量加载为内存快照；读请求只走快照，通过本服务接口写入后事务提交即重载， 另提供手动全量刷新入口。只回答请求 Locale 的精确命中，跨源回退由 {@link I18nUtil} 统一负责。
  * </p>
  *
  * @author abstergo
@@ -41,9 +42,10 @@ public class I18nServiceImpl
     extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemI18nMessageEntity, Long, SystemI18nMapper>
     implements I18nService, IStartup, Ordered {
 
+    private static final SystemI18nMessageEntity EMPTY_ENTITY = new SystemI18nMessageEntity();
+    private static IAuditService<SystemI18nMessageEntity, Long, ?> auditService = new DefaultAuditService<>();
     @Resource
     private SystemI18nMapper systemI18nMapper;
-
     /**
      * 消息内存快照：messageKey → (规范化 locale → 消息模式)，整体替换保证读取一致性
      */
@@ -153,8 +155,10 @@ public class I18nServiceImpl
             loaded.forEach((code, messages) -> snapshot.put(code, Collections.unmodifiableMap(messages)));
             int localeEntryCount = snapshot.values().stream().mapToInt(Map::size).sum();
             messageCache = Collections.unmodifiableMap(snapshot);
-            log.info("国际化消息缓存刷新完成: 数据库记录={}, 有效记录={}, 跳过记录={}, 消息键={}, Locale条目={}, 耗时={}ms",
-                rawCount, validCount, skippedCount, snapshot.size(), localeEntryCount, System.currentTimeMillis() - start);
+            log.info(
+                "国际化消息缓存刷新完成: 数据库记录={}, 有效记录={}, 跳过记录={}, 消息键={}, Locale条目={}, 耗时={}ms",
+                rawCount, validCount, skippedCount, snapshot.size(), localeEntryCount,
+                System.currentTimeMillis() - start);
             log.debug("国际化消息缓存快照: {}", snapshot);
         } catch (Exception e) {
             long cost = System.currentTimeMillis() - start;
@@ -233,8 +237,8 @@ public class I18nServiceImpl
     @Override
     protected List<SystemI18nMessageEntity> updateBy(SystemI18nMessageEntity entity) {
         getMapper().updateByPrimaryKey(entity);
-        log.info("国际化消息更新: id={}, code={}, locale={}, value={}, flag={}", entity.getId(),
-            entity.getMessageKey(), entity.getMessageLocale(), entity.getMessageValue(), entity.getFlag());
+        log.info("国际化消息更新: id={}, code={}, locale={}, value={}, flag={}", entity.getId(), entity.getMessageKey(),
+            entity.getMessageLocale(), entity.getMessageValue(), entity.getFlag());
         refreshCacheAfterCommit();
         return List.of(entity);
     }
@@ -252,9 +256,8 @@ public class I18nServiceImpl
             .equal(SystemI18nMessageEntity::getMessageKey, newOne.getMessageKey())
             .equal(SystemI18nMessageEntity::getMessageLocale, newOne.getMessageLocale()).pour().fetchOne();
         AssertUtil.isTrue(existEntity != null && !Objects.equals(existEntity.getId(), oldOne.getId()))
-            .i18n("i18n.message.key.exists")
-            .params(newOne.getMessageKey(), newOne.getMessageLocale()).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
-            .throwIt();
+            .i18n("i18n.message.key.exists").params(newOne.getMessageKey(), newOne.getMessageLocale())
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
 
         if (StrUtil.isNotEmpty(newOne.getMessageValue())) {
             oldOne.setMessageValue(newOne.getMessageValue());
@@ -298,7 +301,10 @@ public class I18nServiceImpl
         });
     }
 
-    private static final SystemI18nMessageEntity EMPTY_ENTITY = new SystemI18nMessageEntity();
+    @Override
+    protected Optional<IAuditService<SystemI18nMessageEntity, Long, ?>> getAuditServiceSupport() {
+        return Optional.of(auditService);
+    }
 
     @Override
     protected SystemI18nMessageEntity newEntity() {
