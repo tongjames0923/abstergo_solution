@@ -3,7 +3,6 @@ package com.tbs.app.service.impl.version;
 import com.tbs.app.config.AppSettingProperty;
 import com.tbs.app.service.DefaultAuditService;
 import com.tbs.app.service.version.IAppPackageService;
-import com.tbs.app.service.version.IAppVersionService;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
@@ -14,6 +13,7 @@ import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTe
 import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.version.AppVersionPackageMapper;
 import com.tbs.shared.pojo.entity.version.AppPackageEntity;
+import com.tbs.shared.pojo.entity.version.AppVersionEntity;
 import com.tbs.sql.service.QueryEngine;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +38,6 @@ public class AppPackageServiceImpl
     private AppVersionPackageMapper appVersionPackageMapper;
     @Resource
     private AppSettingProperty property;
-    @Resource
-    private IAppVersionService appVersionService;
 
     @Override
     protected Class<? extends IDelegateInvoker> pageVoBuildType() {
@@ -103,8 +101,10 @@ public class AppPackageServiceImpl
      * @param versionId 应用版本ID
      */
     private void validateVersionExists(Long versionId) {
-        var entity = appVersionService.queryById(versionId);
-        AssertUtil.isTrue(entity == null || AppVersionFlagEnum.ARCHIVED.getCode().equals(entity.getFlag()))
+        var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
+        qb.where().equal(AppVersionEntity::getId, versionId)
+            .notEqual(AppVersionEntity::getFlag, AppVersionFlagEnum.ARCHIVED.getCode()).pour();
+        AssertUtil.isTrue(qb.fetchOne() == null)
             .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_VERSION_NOT_EXISTS)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
