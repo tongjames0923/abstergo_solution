@@ -1,6 +1,7 @@
 package com.tbs.app.controller.privates.version;
 
 import com.tbs.app.constant.ApiPermissionConstants;
+import com.tbs.app.form.AppVersionSaveForm;
 import com.tbs.app.service.version.IAppPackageService;
 import com.tbs.app.service.version.IAppVersionService;
 import com.tbs.app.vo.AppPackageVO;
@@ -74,10 +75,9 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     /**
      * 保存版本（新建或编辑）
      *
-     * @param entity 版本实体
+     * @param form 版本保存表单
      * @return 保存后的版本实体
      */
-    @Override
     @PostMapping("save")
     @AjaxResponseType(AppVersionEntity.class)
     @Operation(summary = "保存版本", description = "新建或编辑应用版本，新建时初始为草稿状态")
@@ -85,8 +85,29 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_SAVE +"')")
     public AjaxResult save(
-        @Parameter(name = "entity", description = "版本实体", required = true) @RequestBody AppVersionEntity entity) {
-        return super.save(entity);
+        @Parameter(name = "form", description = "版本保存表单", required = true) @RequestBody AppVersionSaveForm form) {
+        return successResult(appVersionService.save(toEntity(form)).stream().findFirst().orElse(null));
+    }
+
+    /**
+     * 基于已有版本复制新建
+     *
+     * @param sourceId     来源版本ID
+     * @param entity       新版本字段覆盖值
+     * @param copyPackages 是否复制安装包
+     * @return 新建的版本实体
+     */
+    @PostMapping("clone/{sourceId}")
+    @AjaxResponseType(AppVersionEntity.class)
+    @Operation(summary = "复制新建版本", description = "基于已有版本复制新建草稿版本，可选复制安装包并生成独立对象文件")
+    @ApiResponse(responseCode = "200", description = "成功复制新建版本",
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.VERSION.SAVE')")
+    public AjaxResult clone(
+        @Parameter(name = "sourceId", description = "来源版本ID", required = true) @PathVariable Long sourceId,
+        @Parameter(name = "form", description = "新版本字段覆盖值", required = true) @RequestBody AppVersionSaveForm form,
+        @Parameter(name = "copyPackages", description = "是否复制安装包") @RequestParam(defaultValue = "true") boolean copyPackages) {
+        return successResult(appVersionService.cloneVersion(sourceId, toEntity(form), copyPackages));
     }
 
     /**
@@ -179,19 +200,38 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     }
 
     /**
-     * 回滚版本
+     * 回滚版本（仅标记，不恢复旧版本）
      *
      * @param id 版本ID
      * @return 流转后的版本实体
+     * @deprecated 使用 {@code rollbackRestore/{id}}，新接口会恢复最近旧版本为已发布
      */
+    @Deprecated
     @PostMapping("rollback/{id}")
     @AjaxResponseType(AppVersionEntity.class)
-    @Operation(summary = "回滚版本", description = "将已发布状态的版本回滚")
+    @Operation(summary = "回滚版本", description = "将已发布状态的版本回滚，仅标记不恢复旧版本")
     @ApiResponse(responseCode = "200", description = "成功回滚版本",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_SAVE +"')")
     public AjaxResult rollback(@Parameter(name = "id", description = "版本ID", required = true) @PathVariable Long id) {
         return successResult(appVersionService.rollback(id));
+    }
+
+    /**
+     * 回滚版本并恢复最近一个旧版本为已发布
+     *
+     * @param id 版本ID
+     * @return 流转后的当前版本实体
+     */
+    @PostMapping("rollback-restore/{id}")
+    @AjaxResponseType(AppVersionEntity.class)
+    @Operation(summary = "回滚并恢复旧版本", description = "将当前版本回滚，并把最近一个旧版本恢复为已发布")
+    @ApiResponse(responseCode = "200", description = "成功回滚并恢复旧版本",
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+    @PreAuthorize("@preAuthUtils.hasPermission('API.DEV.VERSION.SAVE')")
+    public AjaxResult rollbackRestore(
+        @Parameter(name = "id", description = "版本ID", required = true) @PathVariable Long id) {
+        return successResult(appVersionService.rollbackAndRestore(id));
     }
 
     /**
@@ -241,7 +281,7 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
      */
     @GetMapping("latest")
     @AjaxResponseType(AppVersionEntity.class)
-    @Operation(summary = "查询最新已发布版本", description = "查询指定应用与平台下的最新已发布版本")
+    @Operation(summary = "查询最新已发布正式版本", description = "查询指定应用与平台下的最新已发布正式版本，历史 NULL 类型视为正式版")
     @ApiResponse(responseCode = "200", description = "成功查询最新已发布版本",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_QUERY +"')")
@@ -264,6 +304,25 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
     @PreAuthorize("@preAuthUtils.hasPermission('" + ApiPermissionConstants.VERSION_QUERY +"')")
     public AjaxResult listAppKeys() {
         return successResult(appVersionService.listAppKeys());
+    }
+
+    /**
+     * 将版本保存表单转换为实体
+     *
+     * @param form 版本保存表单
+     * @return 版本实体
+     */
+    private AppVersionEntity toEntity(AppVersionSaveForm form) {
+        AppVersionEntity entity = new AppVersionEntity();
+        entity.setId(form.getId());
+        entity.setAppKey(form.getAppKey());
+        entity.setVersionCode(form.getVersionCode());
+        entity.setVersionName(form.getVersionName());
+        entity.setVersionType(form.getVersionType());
+        entity.setPlatform(form.getPlatform());
+        entity.setReleaseNote(form.getReleaseNote());
+        entity.setBuildInfo(form.getBuildInfo());
+        return entity;
     }
 
     /**

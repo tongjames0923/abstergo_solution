@@ -117,7 +117,7 @@
 
         <div class="login-footer anim-stagger" style="--stagger-delay: 0.54s">
           <p>© 2025 {{ systemTitle }}. {{ $t('login.copyright') || '保留所有权利.' }}</p>
-          <p v-if="gatewayVersion" class="footer-version">{{ $t('login.version') }} {{ gatewayVersion }}</p>
+          <p v-if="gatewayVersion" class="footer-version">{{ $t('login.version') }} {{ gatewayVersion }}<span v-if="gatewayVersionCode"> ({{ gatewayVersionCode }})</span></p>
         </div>
       </el-form>
     </div>
@@ -125,13 +125,13 @@
 </template>
 
 <script>
-import { getRememberMe } from '@/utils/auth'
+import {getRememberMe} from '@/utils/auth'
 import settings from '@/settings'
-import { updateRouter } from '@/router'
+import {updateRouter} from '@/router'
 import LangSelect from '@/components/LangSelect'
-import { getGatewayVersion } from '@/api/system'
-import { getPrimaryProvider, getSecondaryProviders, getProviderById } from '@/login/registry'
-import { dispatchLoginCallback, readCallbackQuery } from '@/login/callback'
+import {getGatewayVersion} from '@/api/system'
+import {getPrimaryProvider, getProviderById, getSecondaryProviders} from '@/login/registry'
+import {dispatchLoginCallback, readCallbackQuery} from '@/login/callback'
 // 引入登录能力模块入口，确保内置 Provider 注册副作用执行
 import '@/login'
 
@@ -161,7 +161,8 @@ export default {
       panelProvider: null,
       redirect: undefined,
       // 后端网关版本号（接口无需认证，登录前即可展示）
-      gatewayVersion: ''
+      gatewayVersion: '',
+      gatewayVersionCode: ''
     }
   },
   computed: {
@@ -274,8 +275,13 @@ export default {
     async loadGatewayVersion() {
       try {
         const res = await getGatewayVersion()
-        if (res && res.data && res.data.version && res.data.version !== 'unknown') {
-          this.gatewayVersion = res.data.version
+        if (res && res.data) {
+          if (res.data.version && res.data.version !== 'unknown') {
+            this.gatewayVersion = res.data.version
+          }
+          if (res.data.versionCode && res.data.versionCode !== '0') {
+            this.gatewayVersionCode = res.data.versionCode
+          }
         }
       } catch (e) {
         // 忽略：后端不可用时不展示版本信息

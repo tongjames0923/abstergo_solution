@@ -27,6 +27,16 @@ export function saveVersion(data) {
   return request({ url: '/private/admin/app-version/save', method: 'post', data })
 }
 
+/** 基于已有版本复制新建，服务端复制安装包文件到新 key */
+export function cloneVersion(sourceId, data, copyPackages = true) {
+  return request({
+    url: `/private/admin/app-version/clone/${sourceId}`,
+    method: 'post',
+    params: { copyPackages },
+    data
+  })
+}
+
 /** 删除版本 */
 export function deleteVersion(id) {
   return request({ url: `/private/admin/app-version/delete/${id}`, method: 'post' })
@@ -47,9 +57,14 @@ export function offlineVersion(id) {
   return request({ url: `/private/admin/app-version/offline/${id}`, method: 'post' })
 }
 
-/** 回滚版本 */
+/** 回滚版本（仅标记，不恢复旧版本） */
 export function rollbackVersion(id) {
   return request({ url: `/private/admin/app-version/rollback/${id}`, method: 'post' })
+}
+
+/** 回滚版本并恢复最近一个旧版本为已发布 */
+export function rollbackRestoreVersion(id) {
+  return request({ url: `/private/admin/app-version/rollback-restore/${id}`, method: 'post' })
 }
 
 /** 归档版本 */

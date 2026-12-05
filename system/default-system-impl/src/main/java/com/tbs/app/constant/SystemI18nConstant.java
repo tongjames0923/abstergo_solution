@@ -217,6 +217,8 @@ public final class SystemI18nConstant {
     public static final String VERSION_TYPE_REQUIRED = "version.type.required";
     /** 应用版本类型非法提示：应用版本类型非法 */
     public static final String VERSION_TYPE_INVALID = "version.type.invalid";
+    /** 复制新建时安装包文件复制失败提示 */
+    public static final String VERSION_CLONE_OSS_COPY_FAILED = "version.clone.oss.copy.failed";
     /** 应用版本平台为空校验提示：应用版本平台不能为空 */
     public static final String VERSION_PLATFORM_REQUIRED = "version.platform.required";
     /** 仅草稿状态可编辑提示：仅草稿状态的应用版本可编辑 */
@@ -229,8 +231,20 @@ public final class SystemI18nConstant {
     public static final String VERSION_STATUS_NOT_PENDING = "version.status.not.pending";
     /** 应用版本状态非已发布提示：应用版本状态非已发布 */
     public static final String VERSION_STATUS_NOT_RELEASE = "version.status.not.release";
+    /** 仅最新已发布版本可回滚提示 */
+    public static final String VERSION_ROLLBACK_NOT_LATEST = "version.rollback.not.latest";
+    /** 无可恢复旧版本提示 */
+    public static final String VERSION_ROLLBACK_NO_PREVIOUS = "version.rollback.no.previous";
     /** 应用版本状态非已下线提示：应用版本状态非已下线 */
     public static final String VERSION_STATUS_NOT_OFFLINE = "version.status.not.offline";
+    /** 升级检查入参为空提示 */
+    public static final String VERSION_CHECK_PARAM_REQUIRED = "version.check.param.required";
+    /** 版本号写入并发冲突提示 */
+    public static final String VERSION_CODE_LOCK_BUSY = "version.code.lock.busy";
+    /** 安装包关联版本不存在提示 */
+    public static final String PACKAGE_VERSION_NOT_EXISTS = "package.version.not.exists";
+    /** 兼容策略重复提示 */
+    public static final String POLICY_DUPLICATE = "policy.duplicate";
 
 
     /* ===================== 企业微信登录（wecom） ===================== */

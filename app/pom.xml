@@ -21,7 +21,9 @@
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <project.app.version>1.7</project.app.version>
+        <project.app.version>1.7.2</project.app.version>
+        <!-- 整数后端版本码：major*10000+minor*100+patch，1.7.0 -> 10700，用于视图路由兼容性判定 -->
+        <project.app.version-code>10702</project.app.version-code>
     </properties>
 
     <dependencies>

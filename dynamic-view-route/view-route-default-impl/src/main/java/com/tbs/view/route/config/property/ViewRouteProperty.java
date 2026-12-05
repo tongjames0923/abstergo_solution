@@ -24,5 +24,4 @@ public class ViewRouteProperty {
      */
     private Class<? extends IViewRouteService> viewRouteServiceClass = DatabaseViewRouteServiceImpl.class;
 
-
 }

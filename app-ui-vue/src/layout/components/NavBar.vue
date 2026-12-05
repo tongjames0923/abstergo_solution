@@ -126,6 +126,10 @@
           <span class="about-value">{{ versionInfo.version || '-' }}</span>
         </div>
         <div class="about-row">
+          <span class="about-label">{{ $t('about.versionCode') }}</span>
+          <span class="about-value">{{ versionInfo.versionCode || '-' }}</span>
+        </div>
+        <div class="about-row">
           <span class="about-label">{{ $t('about.artifact') }}</span>
           <span class="about-value">{{ versionInfo.artifact || '-' }}</span>
         </div>
@@ -147,20 +151,28 @@
             <el-tag
               v-if="hasViewVersionInfo"
               size="mini"
-              :type="viewUpToDate ? 'success' : 'warning'"
+              :type="viewUpToDate ? 'success' : (viewDowngraded ? 'danger' : 'warning')"
               effect="plain"
             >
-              {{ viewUpToDate ? $t('about.latest') : $t('about.hasUpdate') }}
+              {{ viewUpToDate ? $t('about.latest') : (viewDowngraded ? $t('about.viewDowngraded') : $t('about.hasUpdate')) }}
             </el-tag>
           </div>
           <div class="about-row">
             <span class="about-label">{{ $t('about.serverVersion') }}</span>
-            <span class="about-value">{{ serverViewVersion || '-' }}</span>
+            <span class="about-value">{{ serverViewVersionLabel || '-' }}</span>
           </div>
           <div class="about-row">
             <span class="about-label">{{ $t('about.localVersion') }}</span>
-            <span class="about-value">{{ localViewVersion || '-' }}</span>
+            <span class="about-value">{{ localViewVersionLabel || '-' }}</span>
           </div>
+          <el-alert
+            v-if="viewDowngraded && hasViewVersionInfo"
+            :title="$t('about.downgradeTip')"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="view-downgrade-tip"
+          />
           <el-button
             v-if="!viewUpToDate && hasViewVersionInfo"
             class="update-view-btn"
@@ -170,7 +182,7 @@
             :loading="updatingView"
             @click="handleUpdateView"
           >
-            <i v-if="!updatingView" class="el-icon-refresh" /> {{ $t('about.updateView') }}
+            <i v-if="!updatingView" class="el-icon-refresh" /> {{ $t(viewDowngraded ? 'about.switchToCompatible' : 'about.updateView') }}
           </el-button>
         </div>
       </div>
@@ -238,9 +250,23 @@ export default {
     hasViewVersionInfo() {
       return !!this.serverViewVersion && this.serverViewVersion !== '0' && !!this.localViewVersion
     },
-    // 版本号不相等即视为有更新
+    // 版本号不相等即视为有更新（比对始终用内部ID，版本名仅用于展示）
     viewUpToDate() {
       return this.serverViewVersion === this.localViewVersion
+    },
+    // 降级状态由后端按版本序号位置判定并下发，不在前端比较ID大小
+    viewDowngraded() {
+      return this.versionInfo.viewVersionDowngraded === true || this.versionInfo.viewVersionDowngraded === 'true'
+    },
+    // 服务端版本名（vN），后端未下发时回退显示ID
+    serverViewVersionLabel() {
+      return this.versionInfo.viewVersionNo || this.serverViewVersion
+    },
+    // 本地版本名；与服务端一致时复用服务端名称，不一致时优先本地缓存的名称
+    localViewVersionLabel() {
+      return this.viewUpToDate
+        ? this.serverViewVersionLabel
+        : (routeCacheService.getLocalVersionNo() || this.localViewVersion)
     },
     sidebar() {
       return sidebar
@@ -970,6 +996,11 @@ export default {
     .about-row {
       padding: 3px 0;
       font-size: 12px;
+    }
+
+    .view-downgrade-tip {
+      margin-top: 8px;
+      padding: 6px 8px;
     }
 
     .update-view-btn {

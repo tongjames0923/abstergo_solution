@@ -43,6 +43,21 @@ public interface IViewRouteService {
     ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel> viewRouteModel, String description);
 
     /**
+     * 保存路由信息（带最低兼容后端版本码）
+     * <p>
+     * 保存会产生一条新的版本记录，历史版本不可变；minBackendVersion 为 null 或 0 表示不限制
+     * </p>
+     *
+     * @param group             分组名称
+     * @param viewRouteModel    路由信息列表
+     * @param description       版本说明，可为空
+     * @param minBackendVersion 最低兼容后端版本码
+     * @return 新产生的版本记录
+     */
+    ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel> viewRouteModel, String description,
+        Long minBackendVersion);
+
+    /**
      * 删除路由信息
      * <p>
      * 删除分组即清空该分组的全部路由，同样以产生一条空版本记录的方式实现
@@ -73,12 +88,23 @@ public interface IViewRouteService {
     ViewRouteVersionModel rollbackToVersion(String group, Long versionId);
 
     /**
-     * 获取全局视图版本号
+     * 手动修改指定版本记录的最低兼容后端版本码（不产生新版本，历史路由数据不变）
+     *
+     * @param group             分组名称
+     * @param versionId         版本记录ID
+     * @param minBackendVersion 最低兼容后端版本码，null 或 0 表示不限制
+     * @return 更新后的版本记录
+     */
+    ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion);
+
+    /**
+     * 获取当前实际生效的视图版本号
      * <p>
-     * 即版本表的最大ID，单调递增、永不回退，用于前端版本比对
+     * 取所有分组中"兼容当前后端版本码的最新版本"的最大ID；
+     * 当后端版本升级解锁了更新的兼容视图时该值会变化，前端据此触发路由缓存刷新。
      * </p>
      *
-     * @return 全局视图版本号，无记录时返回0
+     * @return 生效视图版本号，无兼容版本时返回0
      */
     long getViewVersion();
 

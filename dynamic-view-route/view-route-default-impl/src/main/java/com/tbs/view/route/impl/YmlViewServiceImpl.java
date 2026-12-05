@@ -43,6 +43,12 @@ public class YmlViewServiceImpl implements IViewRouteService, IStartup {
     }
 
     @Override
+    public ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel> viewRouteModel,
+        String description, Long minBackendVersion) {
+        return saveViewRoute(group, viewRouteModel, description);
+    }
+
+    @Override
     public void deleteViewRoute(String group) {
         AssertUtil.isTrue(true).message(I18nUtil.get(ViewRouteI18nConstant.FUNCTION_NOT_IMPLEMENTED)).throwIt();
     }
@@ -54,6 +60,12 @@ public class YmlViewServiceImpl implements IViewRouteService, IStartup {
 
     @Override
     public ViewRouteVersionModel rollbackToVersion(String group, Long versionId) {
+        AssertUtil.isTrue(true).message(I18nUtil.get(ViewRouteI18nConstant.FUNCTION_NOT_IMPLEMENTED)).throwIt();
+        return null;
+    }
+
+    @Override
+    public ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion) {
         AssertUtil.isTrue(true).message(I18nUtil.get(ViewRouteI18nConstant.FUNCTION_NOT_IMPLEMENTED)).throwIt();
         return null;
     }

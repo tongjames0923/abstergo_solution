@@ -82,14 +82,33 @@ export function getRoutes() {
  * @param {string} group 路由分组名称
  * @param {Array} routeConfigs 路由配置列表
  * @param {string} description 版本说明，可为空
+ * @param {number} minBackendVersion 最低兼容后端版本码，可为空
  * @returns {Promise}
  */
-export function saveRouteConfigs(group, routeConfigs, description) {
+export function saveRouteConfigs(group, routeConfigs, description, minBackendVersion) {
+  const params = {}
+  if (description) params.description = description
+  if (minBackendVersion) params.minBackendVersion = minBackendVersion
   return request({
     url: `/private/view/routes/${group}`,
     method: 'post',
-    params: description ? { description } : {},
+    params,
     data: routeConfigs
+  })
+}
+
+/**
+ * 手动修改历史版本的最低兼容后端版本码（不产生新版本）
+ * @param {string} group 路由分组名称
+ * @param {number} versionId 版本记录ID
+ * @param {number} minBackendVersion 最低兼容后端版本码，0 表示不限制
+ * @returns {Promise}
+ */
+export function updateVersionMinBackend(group, versionId, minBackendVersion) {
+  return request({
+    url: `/private/view/routes/${group}/versions/${versionId}/min-backend-version`,
+    method: 'post',
+    params: { minBackendVersion }
   })
 }
 

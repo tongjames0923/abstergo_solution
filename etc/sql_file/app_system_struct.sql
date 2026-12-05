@@ -79,12 +79,13 @@ CREATE TABLE `app_version_info` (
   `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
   `version_code` bigint DEFAULT NULL COMMENT '内部版本号（递增整数，用于版本比较）',
   `version_name` varchar(64) DEFAULT NULL COMMENT '外部版本名称（用户可见的版本号，如 1.2.0）',
-  `version_type` int DEFAULT NULL COMMENT '版本类型：1-alpha，2-beta，3-rc，4-release',
+  `version_type` int DEFAULT NULL COMMENT '版本类型：1-release，2-beta，3-alpha，4-rc',
   PRIMARY KEY (`id`),
   KEY `IDXj53bupwoxufnjtu17kpjk5gu2` (`app_key`,`version_code`),
   KEY `IDX9cd1jj6lob0wcwer68ly9akd0` (`version_name`),
   KEY `IDXi9b41sl0tw5yhwj1jkvv9mqgx` (`version_type`,`platform`),
-  KEY `IDXl36rwti7637k1aby3jks715yo` (`flag`)
+  KEY `IDXl36rwti7637k1aby3jks715yo` (`flag`),
+  KEY `idx_app_key_platform_flag` (`app_key`,`platform`,`flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='应用版本信息表';
 
 -- ----------------------------
@@ -709,6 +710,7 @@ CREATE TABLE `view_route_version` (
   `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
   `description` varchar(500) DEFAULT NULL COMMENT '版本说明（描述本次变更内容）',
   `flag` int DEFAULT NULL COMMENT '状态标志（0:禁用，1:启用）',
+  `min_backend_version` bigint DEFAULT NULL COMMENT '最低兼容后端版本码（NULL或0表示不限制）',
   `route_group` varchar(64) NOT NULL COMMENT '路由分组（如 common、admin、develop）',
   `version_no` int NOT NULL COMMENT '组内版本序号（递增，如 v1、v2...）',
   PRIMARY KEY (`id`),
