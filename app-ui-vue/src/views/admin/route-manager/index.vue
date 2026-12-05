@@ -558,16 +558,16 @@
         </div>
         <el-timeline v-if="versionList.length">
           <el-timeline-item
-            v-for="(v, idx) in versionList"
+            v-for="v in versionList"
             :key="v.id"
-            :type="idx === 0 ? 'primary' : ''"
+            :type="v.id === effectiveVersionId ? 'primary' : ''"
             :timestamp="formatTime(v.createTime)"
             placement="top"
           >
-            <div class="version-card" :class="{ 'version-card--current': idx === 0 }">
+            <div class="version-card" :class="{ 'version-card--current': v.id === effectiveVersionId }">
               <div class="version-card__head">
                 <span class="version-no">v{{ v.versionNo }}</span>
-                <el-tag v-if="idx === 0" size="mini" type="success" effect="dark">
+                <el-tag v-if="v.id === effectiveVersionId" size="mini" type="success" effect="dark">
                   {{ $t('routeManager.currentVersion') }}
                 </el-tag>
                 <el-button
@@ -754,6 +754,15 @@ export default {
       return this.activeGroup
         ? `${this.$t('routeManager.versionHistory')} · ${this.activeGroup}`
         : this.$t('routeManager.versionHistory')
+    },
+    // 当前后端版本码下实际生效的版本ID：版本列表已按 versionNo 倒序，取首个兼容版本（与后端 findLatestVersionId 同逻辑）
+    effectiveVersionId() {
+      const code = Number(this.currentBackendVersionCode) || 0
+      const effective = this.versionList.find(v => {
+        const min = v.minBackendVersion
+        return min == null || Number(min) <= 0 || Number(min) <= code
+      })
+      return effective ? effective.id : null
     }
   },
   watch: {
@@ -1257,6 +1266,8 @@ export default {
     async handleOpenVersions() {
       if (!this.activeGroup) return
       this.versionDrawerVisible = true
+      // 运行中可能改过后端版本码，打开抽屉时重新读取，确保“当前版本”按最新兼容规则判定
+      await this.loadCurrentBackendVersion()
       await this.loadVersionHistory()
     },
 

@@ -166,6 +166,9 @@ export default {
     localVersion: 'Local Version',
     latest: 'Up to date',
     hasUpdate: 'Update available',
+    viewDowngraded: 'Downgraded',
+    downgradeTip: 'The current backend no longer supports the cached view; a compatible version is in use',
+    switchToCompatible: 'Use Compatible',
     updateView: 'Update View',
     updateViewSuccess: 'View updated',
     updateViewFailed: 'Failed to update view'

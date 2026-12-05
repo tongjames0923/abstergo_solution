@@ -6,6 +6,7 @@
 const ROUTE_CACHE_KEY = 'dynamic_routes_cache'
 const ROUTE_CACHE_TIMESTAMP_KEY = 'dynamic_routes_timestamp'
 const ROUTE_VERSION_KEY = 'dynamic_routes_version'
+const ROUTE_VERSION_NO_KEY = 'dynamic_routes_version_no'
 const DEFAULT_CACHE_DURATION = 15 * 60 * 1000 // 默认缓存15分钟
 
 class RouteCacheService {
@@ -119,6 +120,33 @@ class RouteCacheService {
       }
     } catch (error) {
       console.error('记录本地视图版本失败:', error)
+    }
+  }
+
+  /**
+   * 获取本地记录的视图版本名（vN），仅用于展示
+   * @returns {string|null} 本地版本名或null
+   */
+  getLocalVersionNo() {
+    try {
+      return localStorage.getItem(ROUTE_VERSION_NO_KEY)
+    } catch (error) {
+      console.error('获取本地视图版本名失败:', error)
+      return null
+    }
+  }
+
+  /**
+   * 记录本地视图版本名（实际从后端拉取路由后调用）
+   * @param {string} versionNo - 版本名，如 v28
+   */
+  setLocalVersionNo(versionNo) {
+    try {
+      if (versionNo !== null && versionNo !== undefined && String(versionNo)) {
+        localStorage.setItem(ROUTE_VERSION_NO_KEY, String(versionNo))
+      }
+    } catch (error) {
+      console.error('记录本地视图版本名失败:', error)
     }
   }
 

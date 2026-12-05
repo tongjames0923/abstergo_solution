@@ -152,6 +152,7 @@ function scheduleBackgroundRouteRefresh() {
         .then(versionRes => {
           if (versionRes && versionRes.data && versionRes.data.viewVersion) {
             routeCacheService.setLocalVersion(versionRes.data.viewVersion)
+            routeCacheService.setLocalVersionNo(versionRes.data.viewVersionNo)
           }
         })
         .catch(e => console.warn('获取视图版本号失败:', e))
@@ -207,6 +208,7 @@ async function generateRoutesFromServer() {
               const versionRes = await getGatewayVersion()
               if (versionRes && versionRes.data && versionRes.data.viewVersion) {
                 routeCacheService.setLocalVersion(versionRes.data.viewVersion)
+                routeCacheService.setLocalVersionNo(versionRes.data.viewVersionNo)
               }
             } catch (e) {
               console.warn('获取视图版本号失败:', e)

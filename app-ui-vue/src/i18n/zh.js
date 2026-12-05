@@ -170,6 +170,9 @@ export default {
     localVersion: '本地版本',
     latest: '已是最新',
     hasUpdate: '有更新',
+    viewDowngraded: '版本已降级',
+    downgradeTip: '当前后端版本不支持缓存的视图版本，已回退到兼容版本',
+    switchToCompatible: '切换兼容版本',
     updateView: '更新视图',
     updateViewSuccess: '视图已更新',
     updateViewFailed: '更新视图失败'
