@@ -82,13 +82,17 @@ export function getRoutes() {
  * @param {string} group 路由分组名称
  * @param {Array} routeConfigs 路由配置列表
  * @param {string} description 版本说明，可为空
+ * @param {number} minBackendVersion 最低兼容后端版本码，可为空
  * @returns {Promise}
  */
-export function saveRouteConfigs(group, routeConfigs, description) {
+export function saveRouteConfigs(group, routeConfigs, description, minBackendVersion) {
+  const params = {}
+  if (description) params.description = description
+  if (minBackendVersion) params.minBackendVersion = minBackendVersion
   return request({
     url: `/private/view/routes/${group}`,
     method: 'post',
-    params: description ? { description } : {},
+    params,
     data: routeConfigs
   })
 }

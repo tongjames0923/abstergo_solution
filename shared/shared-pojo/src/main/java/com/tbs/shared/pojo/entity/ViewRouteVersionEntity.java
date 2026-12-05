@@ -60,6 +60,12 @@ public class ViewRouteVersionEntity implements IBaseEntity<Long> {
     private String description;
 
     /**
+     * 最低兼容后端版本码，null 或 0 表示不限制
+     */
+    @Column(name = "min_backend_version")
+    private Long minBackendVersion;
+
+    /**
      * 状态标志（0:禁用，1:启用）
      */
     @Column(name = "flag")

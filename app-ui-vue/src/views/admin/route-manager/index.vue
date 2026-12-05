@@ -487,6 +487,15 @@
             :placeholder="$t('routeManager.versionNotePlaceholder')"
           />
         </el-form-item>
+        <el-form-item :label="$t('routeManager.minBackendVersion')">
+          <el-input-number
+            v-model="saveMinBackendVersion"
+            :min="0"
+            :step="1"
+            controls-position="right"
+            :placeholder="$t('routeManager.minBackendVersionPlaceholder')"
+          />
+        </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
         <el-button @click="saveDialogVisible = false">{{ $t('common.cancel') }}</el-button>
@@ -575,6 +584,7 @@
               </div>
               <p v-if="v.description" class="version-desc">{{ v.description }}</p>
               <p v-else class="version-desc dim">{{ $t('routeManager.noDescription') }}</p>
+              <p class="version-desc dim">{{ $t('routeManager.minBackendVersionLabel') }}: {{ v.minBackendVersion || 0 }}</p>
             </div>
           </el-timeline-item>
         </el-timeline>
@@ -648,6 +658,7 @@ export default {
       // 保存说明对话框
       saveDialogVisible: false,
       saveDescription: '',
+      saveMinBackendVersion: 0,
       // 版本历史抽屉
       versionDrawerVisible: false,
       loadingVersions: false,
@@ -1171,13 +1182,14 @@ export default {
       this.reassignSortOrder(this.currentRoutes)
       this.assignRowKeys(this.currentRoutes)
       this.saveDescription = ''
+      this.saveMinBackendVersion = 0
       this.saveDialogVisible = true
     },
 
     async handleSaveConfirm() {
       this.saving = true
       try {
-        const response = await saveRouteConfigs(this.activeGroup, this.currentRoutes, this.saveDescription)
+        const response = await saveRouteConfigs(this.activeGroup, this.currentRoutes, this.saveDescription, this.saveMinBackendVersion)
         this.dirty = false
         this.saveDialogVisible = false
         this.syncActiveGroupCount()

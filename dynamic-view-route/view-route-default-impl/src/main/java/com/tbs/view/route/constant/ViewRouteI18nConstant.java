@@ -69,4 +69,14 @@ public final class ViewRouteI18nConstant {
      * 回滚路由配置失败提示：回滚路由配置失败
      */
     public static final String ROLLBACK_FAILED = "view.route.rollback.failed";
+
+    /**
+     * 最低兼容后端版本码非法提示：最低兼容后端版本码不能为负数
+     */
+    public static final String MIN_BACKEND_VERSION_INVALID = "view.route.min.backend.version.invalid";
+
+    /**
+     * 无兼容版本告警：分组 {0} 无兼容当前后端版本 {1} 的视图，已降级为空视图
+     */
+    public static final String NO_COMPATIBLE_VERSION = "view.route.no.compatible.version";
 }

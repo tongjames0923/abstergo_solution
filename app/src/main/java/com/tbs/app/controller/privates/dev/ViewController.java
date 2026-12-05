@@ -387,6 +387,8 @@ public class ViewController extends BaseController {
 	 *            路由分组名称
 	 * @param description
 	 *            版本说明，可为空
+	 * @param minBackendVersion
+	 *            最低兼容后端版本码，可为空
 	 * @param viewRouteModels
 	 *            路由配置列表
 	 * @return 保存结果（含新产生的版本记录）
@@ -399,8 +401,9 @@ public class ViewController extends BaseController {
 	public AjaxResult saveViewRoutes(
 			@Parameter(name = "group", description = "路由分组名称", required = true) @PathVariable String group,
 			@Parameter(name = "description", description = "版本说明") @RequestParam(required = false) String description,
+			@Parameter(name = "minBackendVersion", description = "最低兼容后端版本码") @RequestParam(required = false) Long minBackendVersion,
 			@Parameter(description = "路由配置列表") @RequestBody List<ViewRouteModel> viewRouteModels) {
-		return successResult(viewRouteService.saveViewRoute(group, viewRouteModels, description));
+		return successResult(viewRouteService.saveViewRoute(group, viewRouteModels, description, minBackendVersion));
 	}
 
 	/**

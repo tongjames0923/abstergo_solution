@@ -24,5 +24,8 @@ public class ViewRouteProperty {
      */
     private Class<? extends IViewRouteService> viewRouteServiceClass = DatabaseViewRouteServiceImpl.class;
 
-
+    /**
+     * 整数后端版本码，用于视图路由兼容性判定；0 表示不做兼容限制
+     */
+    private long backendVersionCode = 0L;
 }

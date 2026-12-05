@@ -61,6 +61,12 @@ app:
       - default
     enable-test-controller: pub
 
+# 视图路由兼容性：整数后端版本码（由POM注入，可用启动参数覆盖）
+tbs:
+  view:
+    route:
+      backend-version-code: ${APP_GATEWAY_VERSION_CODE:@project.app.version-code@}
+
 dubbo:
   application:
     name: dubbo-app-system-service

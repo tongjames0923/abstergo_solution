@@ -35,14 +35,6 @@ public interface ViewRouteVersionMapper extends IFrameworkMapper<ViewRouteVersio
     int countByGroup(@Param("routeGroup") String routeGroup);
 
     /**
-     * 查询全局最大版本ID（即全局视图版本号）
-     *
-     * @return 最大版本ID，无记录时返回null
-     */
-    @Select("SELECT MAX(id) FROM view_route_version")
-    Long findMaxId();
-
-    /**
      * 查询所有版本记录（按ID倒序）
      * <p>
      * 用于启动时计算每个分组的当前版本（每组第一条即最新版本）

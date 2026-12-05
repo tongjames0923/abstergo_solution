@@ -3363,6 +3363,7 @@ CREATE TABLE `view_route_version`  (
   `create_time` datetime(6) NULL DEFAULT NULL COMMENT '创建时间',
   `description` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '版本说明（描述本次变更内容）',
   `flag` int NULL DEFAULT NULL COMMENT '状态标志（0:禁用，1:启用）',
+  `min_backend_version` bigint NULL DEFAULT NULL COMMENT '最低兼容后端版本码（NULL或0表示不限制）',
   `route_group` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '路由分组（如 common、admin、develop）',
   `version_no` int NOT NULL COMMENT '组内版本序号（递增，如 v1、v2...）',
   PRIMARY KEY (`id`) USING BTREE,
