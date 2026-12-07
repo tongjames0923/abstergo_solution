@@ -103,10 +103,11 @@
           </template>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('oss.operation')" width="236" fixed="right" align="center">
+      <el-table-column :label="$t('oss.operation')" width="300" fixed="right" align="center">
         <template slot-scope="scope">
           <el-button icon="el-icon-link" size="mini" type="text" @click="copyPublicUrl(scope.row)">{{ $t('oss.copyLink') }}</el-button>
           <el-button icon="el-icon-refresh-right" size="mini" type="text" @click="openRenewDrawer(scope.row)">{{ $t('oss.renewCode') }}</el-button>
+          <el-button icon="el-icon-refresh" size="mini" type="text" @click="openReplaceDrawer(scope.row)">{{ $t('oss.replaceCode') }}</el-button>
           <el-button icon="el-icon-delete" size="mini" type="text" class="danger-text" @click="removeCode(scope.row)">{{ $t('oss.delete') }}</el-button>
         </template>
       </el-table-column>
@@ -249,17 +250,47 @@
         <el-button :loading="renewSaving" icon="el-icon-refresh-right" size="small" type="primary" @click="submitRenew">{{ $t('oss.renewCode') }}</el-button>
       </div>
     </el-drawer>
+
+    <!-- 置换文件抽屉 -->
+    <el-drawer :title="$t('oss.replaceTitle')" :visible.sync="replaceVisible" size="440px">
+      <div class="drawer-body">
+        <div class="renew-summary">
+          <div class="summary-row">
+            <span class="result-label">{{ $t('oss.codeResult') }}</span>
+            <span class="code-text">{{ replaceForm.code }}</span>
+          </div>
+          <div class="summary-row">
+            <span class="result-label">{{ $t('oss.replaceCurrentObject') }}</span>
+            <span class="plain-text summary-key">{{ replaceForm.oldObjectKey }}</span>
+          </div>
+        </div>
+        <el-form label-width="96px" size="small">
+          <el-form-item :label="$t('oss.replaceNewObject')">
+            <el-input v-model="replaceForm.objectKey" :placeholder="$t('oss.objectKeyPlaceholder')" clearable />
+          </el-form-item>
+          <el-form-item :label="$t('oss.replaceBucket')">
+            <el-input v-model="replaceForm.bucket" :placeholder="$t('oss.replaceBucketPlaceholder')" clearable />
+          </el-form-item>
+        </el-form>
+        <div class="empty-tip">{{ $t('oss.replaceTip') }}</div>
+      </div>
+      <div class="drawer-footer">
+        <el-button size="small" @click="replaceVisible = false">{{ $t('oss.close') }}</el-button>
+        <el-button :loading="replaceSaving" icon="el-icon-refresh" size="small" type="primary" @click="submitReplace">{{ $t('oss.replaceCode') }}</el-button>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script>
 import {
-  saveDownloadCode,
-  updateDownloadCode,
+  buildPublicDownloadUrl,
   deleteDownloadCode,
-  queryDownloadCodePage,
   getDownloadCodeStatistics,
-  buildPublicDownloadUrl
+  queryDownloadCodePage,
+  replaceDownloadCodeFile,
+  saveDownloadCode,
+  updateDownloadCode
 } from '@/api/oss'
 
 /**
@@ -291,7 +322,12 @@ export default {
       // 续期抽屉
       renewVisible: false,
       renewSaving: false,
-      renewForm: { code: '', objectKey: '', expireAt: 0, permanent: false, remark: '', mode: 'day', seconds: 86400 }
+      renewForm: { code: '', objectKey: '', expireAt: 0, permanent: false, remark: '', mode: 'day', seconds: 86400 },
+
+      // 置换文件抽屉
+      replaceVisible: false,
+      replaceSaving: false,
+      replaceForm: { code: '', oldObjectKey: '', objectKey: '', bucket: '' }
     }
   },
   computed: {
@@ -424,6 +460,50 @@ export default {
         .catch(() => {
           this.renewSaving = false
         })
+    },
+
+    // ===== 置换文件 =====
+    openReplaceDrawer(row) {
+      this.replaceForm = {
+        code: row.code,
+        oldObjectKey: row.objectKey,
+        objectKey: row.objectKey,
+        bucket: ''
+      }
+      this.replaceVisible = true
+    },
+
+    submitReplace() {
+      const form = this.replaceForm
+      if (!form.objectKey) {
+        this.$message.warning(this.$t('oss.objectKeyPlaceholder'))
+        return
+      }
+      this.$confirm(
+        this.$t('oss.confirmReplaceCode', { code: form.code, objectKey: form.objectKey }),
+        this.$t('common.tip'),
+        {
+          confirmButtonText: this.$t('common.confirm'),
+          cancelButtonText: this.$t('common.cancel'),
+          type: 'warning'
+        }
+      ).then(() => {
+        const payload = { code: form.code, objectKey: form.objectKey }
+        if (form.bucket) {
+          payload.bucket = form.bucket
+        }
+        this.replaceSaving = true
+        replaceDownloadCodeFile(payload)
+          .then(() => {
+            this.replaceSaving = false
+            this.replaceVisible = false
+            this.$message.success(this.$t('oss.replaceSuccess'))
+            this.loadAll()
+          })
+          .catch(() => {
+            this.replaceSaving = false
+          })
+      }).catch(() => {})
     },
 
     removeCode(row) {

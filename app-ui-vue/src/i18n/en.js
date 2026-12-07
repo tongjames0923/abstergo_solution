@@ -703,7 +703,16 @@ export default {
     minuteUnit: 'min',
     currentExpireAt: 'Current Expiry',
     newExpireAt: 'Renew To',
-    deleteCodeSuccess: 'Download code deleted'
+    deleteCodeSuccess: 'Download code deleted',
+    replaceCode: 'Replace File',
+    replaceTitle: 'Replace Download Code File',
+    replaceCurrentObject: 'Current File',
+    replaceNewObject: 'New File',
+    replaceBucket: 'Bucket',
+    replaceBucketPlaceholder: 'Optional, defaults to the bucket',
+    replaceTip: 'The download code stays unchanged. The public link will serve the new file after replacement; the old file is kept.',
+    confirmReplaceCode: 'Replace the file of download code "{code}" with "{objectKey}"?',
+    replaceSuccess: 'Download code file replaced'
   },
 
   // Form Management

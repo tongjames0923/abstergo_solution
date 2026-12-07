@@ -218,6 +218,19 @@ export function updateDownloadCode(data) {
 }
 
 /**
+ * 置换下载码关联的文件（下载码保持不变）
+ * @param {Object} data - { code, objectKey, bucket? }
+ * @returns {Promise} 置换结果（旧桶、旧对象键与置换后的下载码信息）
+ */
+export function replaceDownloadCodeFile(data) {
+  return request({
+    url: '/private/oss/download-code/replaceFile',
+    method: 'post',
+    data
+  })
+}
+
+/**
  * 删除下载码
  * @param {string} code - 下载唯一码
  * @returns {Promise} 操作结果

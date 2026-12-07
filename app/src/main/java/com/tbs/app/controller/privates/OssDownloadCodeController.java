@@ -4,8 +4,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import com.tbs.app.form.OssDownloadCodeForm;
+import com.tbs.app.form.OssDownloadCodeReplaceForm;
 import com.tbs.app.form.OssDownloadCodeSearchForm;
 import com.tbs.app.service.oss.downloadcode.IOssDownloadCodeService;
+import com.tbs.app.vo.OssDownloadCodeReplaceVO;
 import com.tbs.app.vo.OssDownloadCodeStatisticsVO;
 import com.tbs.common.data.PageVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
@@ -100,6 +102,27 @@ public class OssDownloadCodeController extends BaseController {
 			@Parameter(name = "form", description = "下载码更新表单", required = true) @RequestBody OssDownloadCodeForm form) {
 		ossDownloadCodeService.updateCode(form.getCode(), form.getExpireSeconds(), form.getRemark());
 		return successResult();
+	}
+
+	/**
+	 * 置换下载唯一码关联的文件
+	 * <p>
+	 * 保持下载码、有效期与备注不变，仅将其指向的桶与对象键替换为表单指定的新文件；
+	 * 旧对象保留不删除，同文件重复提交按幂等成功处理
+	 * </p>
+	 *
+	 * @param form
+	 *            置换表单（code与objectKey必填，bucket可选）
+	 * @return 置换结果（旧桶、旧对象键与置换后的下载码信息）
+	 */
+	@PostMapping("replaceFile")
+	@AjaxResponseType(OssDownloadCodeReplaceVO.class)
+	@Operation(summary = "置换下载唯一码文件", description = "保持下载码不变，将其关联文件替换为指定的存储对象，旧对象保留")
+	@ApiResponse(responseCode = "200", description = "成功置换下载唯一码文件", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+	@PreAuthorize("@preAuthUtils.accountActived")
+	public AjaxResult replaceFile(
+			@Parameter(name = "form", description = "下载码文件置换表单", required = true) @RequestBody OssDownloadCodeReplaceForm form) {
+		return successResult(ossDownloadCodeService.replaceCodeFile(form.getCode(), form.getObjectKey(), form.getBucket()));
 	}
 
 	/**

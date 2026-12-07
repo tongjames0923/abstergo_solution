@@ -3,22 +3,27 @@ package com.tbs.app.service.impl.oss.downloadcode;
 import com.tbs.app.constant.FileProcessI18nConstant;
 import com.tbs.app.form.OssDownloadCodeSearchForm;
 import com.tbs.app.service.oss.downloadcode.IOssDownloadCodeService;
+import com.tbs.app.vo.OssDownloadCodeReplaceVO;
 import com.tbs.app.vo.OssDownloadCodeStatisticsVO;
 import com.tbs.common.data.PageVO;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.lock.ILock;
+import com.tbs.lock.util.LockUtil;
 import com.tbs.oss.core.OssClient;
 import com.tbs.oss.downloadcode.IDownloadCodeStorage;
 import com.tbs.oss.downloadcode.OssDownloadCodeInfo;
 import com.tbs.oss.downloadcode.OssDownloadCodeQuery;
 import com.tbs.oss.downloadcode.OssDownloadCodeStatus;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
-import jakarta.annotation.Resource;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -38,6 +43,11 @@ public class OssDownloadCodeServiceImpl implements IOssDownloadCodeService {
      * 下载码冲突时的最大重试次数
      */
     private static final int MAX_GENERATE_ATTEMPTS = 5;
+
+    /**
+     * 按下载码置换文件时的锁键前缀
+     */
+    private static final String REPLACE_LOCK_KEY_PREFIX = "oss-download-code:replace:";
 
     /**
      * 生成16字符Base64码所需的随机字节数（12字节编码后恰好16字符）
@@ -149,6 +159,58 @@ public class OssDownloadCodeServiceImpl implements IOssDownloadCodeService {
         }
         AssertUtil.isTrue(!downloadCodeStorage.update(info)).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .i18n(FileProcessI18nConstant.OSS_DOWNLOAD_CODE_NOT_FOUND, code).throwIt();
+    }
+
+    /**
+     * 置换下载码关联的文件
+     * <p>
+     * 按下载码加锁后读取当前记录并校验未过期，解析目标桶、校验对象存在；
+     * 仅更新bucket与objectKey，保留有效期、备注与创建时间；同桶同对象键重复提交直接返回当前信息
+     * </p>
+     *
+     * @param code      下载唯一码（必填）
+     * @param objectKey 置换后的存储对象键（必填）
+     * @param bucket    置换后的存储桶名（可选，空则使用默认桶）
+     * @return 置换结果（置换前的桶与对象键、置换后的下载码信息）
+     */
+    @Override
+    public OssDownloadCodeReplaceVO replaceCodeFile(String code, String objectKey, String bucket) {
+        assertCodeNotEmpty(code);
+        assertObjectKeyNotEmpty(objectKey);
+        String resolvedBucket = resolveBucket(bucket);
+        ILock lock = LockUtil.getInstance().getLockerByStr(REPLACE_LOCK_KEY_PREFIX + code);
+        AssertUtil.isTrue(!lock.tryLock(Duration.ofSeconds(10)))
+            .i18n(FileProcessI18nConstant.OSS_DOWNLOAD_CODE_REPLACE_LOCK_BUSY)
+            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
+        try {
+            OssDownloadCodeInfo current = downloadCodeStorage.get(code);
+            assertCodeFound(current, code);
+            AssertUtil.isTrue(current.isExpired(System.currentTimeMillis()))
+                .i18n(FileProcessI18nConstant.OSS_DOWNLOAD_CODE_REPLACE_EXPIRED)
+                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            AssertUtil.isTrue(!ossClient.doesObjectExist(resolvedBucket, objectKey))
+                .i18n(FileProcessI18nConstant.OSS_DOWNLOAD_OBJECT_NOT_EXIST).params(objectKey)
+                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            OssDownloadCodeReplaceVO result = new OssDownloadCodeReplaceVO();
+            result.setOldBucket(current.getBucket());
+            result.setOldObjectKey(current.getObjectKey());
+            if (Objects.equals(resolvedBucket, current.getBucket())
+                && Objects.equals(objectKey, current.getObjectKey())) {
+                result.setCurrent(current);
+                return result;
+            }
+            current.setBucket(resolvedBucket);
+            current.setObjectKey(objectKey);
+            AssertUtil.isTrue(!downloadCodeStorage.update(current))
+                .i18n(FileProcessI18nConstant.OSS_DOWNLOAD_CODE_NOT_FOUND).params(code)
+                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            result.setCurrent(current);
+            return result;
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unLock();
+            }
+        }
     }
 
     /**

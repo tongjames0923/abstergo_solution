@@ -707,7 +707,16 @@ export default {
     minuteUnit: '分钟',
     currentExpireAt: '当前过期时间',
     newExpireAt: '续期至',
-    deleteCodeSuccess: '下载码已删除'
+    deleteCodeSuccess: '下载码已删除',
+    replaceCode: '置换文件',
+    replaceTitle: '置换下载码文件',
+    replaceCurrentObject: '当前文件',
+    replaceNewObject: '新文件',
+    replaceBucket: '存储桶',
+    replaceBucketPlaceholder: '选填，缺省使用默认桶',
+    replaceTip: '下载码保持不变，置换后公开链接将下载新文件；旧文件保留不删除。',
+    confirmReplaceCode: '确定将下载码「{code}」指向的文件替换为「{objectKey}」吗？',
+    replaceSuccess: '下载码文件已置换'
   },
 
   // 表单管理

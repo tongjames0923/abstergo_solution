@@ -74,6 +74,16 @@ public final class FileProcessI18nConstant {
      */
     public static final String OSS_DOWNLOAD_CODE_STATUS_INVALID = "oss.download.code.status.invalid";
 
+    /**
+     * 下载码置换并发冲突提示：下载码正在被其他操作占用，请稍后重试
+     */
+    public static final String OSS_DOWNLOAD_CODE_REPLACE_LOCK_BUSY = "oss.download.code.replace.lock.busy";
+
+    /**
+     * 已过期下载码置换提示：下载码已过期，无法置换文件，请先续期
+     */
+    public static final String OSS_DOWNLOAD_CODE_REPLACE_EXPIRED = "oss.download.code.replace.expired";
+
     /* ===================== 数据处理 ===================== */
 
     /**
