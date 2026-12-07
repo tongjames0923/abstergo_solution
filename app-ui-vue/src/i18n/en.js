@@ -720,7 +720,13 @@ export default {
     nextPage: 'Next Page',
     enterFolder: 'Enter',
     pickThis: 'Select',
-    noPickerObject: 'No replaceable files under this prefix'
+    noPickerObject: 'No replaceable files under this prefix',
+    replaceOldTag: 'Source',
+    replaceNewTag: 'Target',
+    changeObject: 'Change File',
+    replaceKeepTip: 'The old file is kept. The download code and its public link stay unchanged.',
+    objectPickerRoot: 'Root',
+    objectPickerHint: 'Open a folder to browse, or click a file to set it as the replacement.'
   },
 
   // Form Management

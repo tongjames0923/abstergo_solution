@@ -724,7 +724,13 @@ export default {
     nextPage: '下一页',
     enterFolder: '进入',
     pickThis: '选择',
-    noPickerObject: '该前缀下没有可置换的文件'
+    noPickerObject: '该前缀下没有可置换的文件',
+    replaceOldTag: '原文件',
+    replaceNewTag: '目标文件',
+    changeObject: '更换文件',
+    replaceKeepTip: '旧文件保留不删除，下载码与公开链接保持不变。',
+    objectPickerRoot: '根目录',
+    objectPickerHint: '点击目录进入，点击文件直接选为置换目标。'
   },
 
   // 表单管理
