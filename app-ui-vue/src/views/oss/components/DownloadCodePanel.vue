@@ -266,7 +266,10 @@
         </div>
         <el-form label-width="96px" size="small">
           <el-form-item :label="$t('oss.replaceNewObject')">
-            <el-input v-model="replaceForm.objectKey" :placeholder="$t('oss.objectKeyPlaceholder')" clearable />
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span class="plain-text summary-key">{{ replaceForm.objectKey || $t('oss.selectObjectPlaceholder') }}</span>
+              <el-button icon="el-icon-folder-opened" size="mini" @click="openObjectPicker">{{ $t('oss.selectObject') }}</el-button>
+            </div>
           </el-form-item>
           <el-form-item :label="$t('oss.replaceBucket')">
             <el-input v-model="replaceForm.bucket" :placeholder="$t('oss.replaceBucketPlaceholder')" clearable />
@@ -279,6 +282,30 @@
         <el-button :loading="replaceSaving" icon="el-icon-refresh" size="small" type="primary" @click="submitReplace">{{ $t('oss.replaceCode') }}</el-button>
       </div>
     </el-drawer>
+
+    <!-- 置换目标文件选择 -->
+    <el-dialog :title="$t('oss.objectPickerTitle')" :visible.sync="objectPickerVisible" width="640px" append-to-body>
+      <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+        <el-input v-model="objectPickerPrefix" :placeholder="$t('oss.objectPickerPrefix')" clearable size="small" @keyup.enter.native="loadPickedObjects()" />
+        <el-button icon="el-icon-search" size="small" @click="loadPickedObjects()">{{ $t('oss.query') }}</el-button>
+        <el-button :disabled="!objectPickerTruncated" size="small" @click="loadPickedObjects(objectPickerNextMarker)">{{ $t('oss.nextPage') }}</el-button>
+      </div>
+      <el-table v-loading="objectPickerLoading" :data="objectPickerRows" height="320" border @row-click="pickObjectRow">
+        <el-table-column :label="$t('oss.objectKey')" min-width="360" show-overflow-tooltip>
+          <template slot-scope="scope">
+            <span>{{ scope.row.displayName }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="$t('oss.operation')" width="100" align="center">
+          <template slot-scope="scope">
+            <el-button size="mini" type="text">{{ scope.row.isFolder ? $t('oss.enterFolder') : $t('oss.pickThis') }}</el-button>
+          </template>
+        </el-table-column>
+        <template slot="empty">
+          <div class="empty-tip">{{ $t('oss.noPickerObject') }}</div>
+        </template>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -287,6 +314,7 @@ import {
   buildPublicDownloadUrl,
   deleteDownloadCode,
   getDownloadCodeStatistics,
+  listObjects,
   queryDownloadCodePage,
   replaceDownloadCodeFile,
   saveDownloadCode,
@@ -327,7 +355,16 @@ export default {
       // 置换文件抽屉
       replaceVisible: false,
       replaceSaving: false,
-      replaceForm: { code: '', oldObjectKey: '', objectKey: '', bucket: '' }
+      replaceForm: { code: '', oldObjectKey: '', objectKey: '', bucket: '' },
+
+      // 置换目标文件选择
+      objectPickerVisible: false,
+      objectPickerLoading: false,
+      objectPickerPrefix: '',
+      objectPickerObjects: [],
+      objectPickerPrefixes: [],
+      objectPickerTruncated: false,
+      objectPickerNextMarker: ''
     }
   },
   computed: {
@@ -343,6 +380,20 @@ export default {
     // 当前新建结果的公开下载地址
     publicUrl() {
       return this.createResult ? buildPublicDownloadUrl(this.createResult.code) : ''
+    },
+    // 文件选择弹窗中的目录与文件
+    objectPickerRows() {
+      const folders = (this.objectPickerPrefixes || []).map(p => ({
+        isFolder: true,
+        objectKey: p,
+        displayName: p.replace(/\/$/, '')
+      }))
+      const files = (this.objectPickerObjects || []).map(o => ({
+        isFolder: false,
+        objectKey: o.objectKey,
+        displayName: o.objectKey
+      }))
+      return [...folders, ...files]
     }
   },
   created() {
@@ -471,6 +522,47 @@ export default {
         bucket: ''
       }
       this.replaceVisible = true
+    },
+
+    openObjectPicker() {
+      const key = this.replaceForm.oldObjectKey || ''
+      const index = key.lastIndexOf('/')
+      this.objectPickerPrefix = index >= 0 ? key.substring(0, index + 1) : ''
+      this.objectPickerVisible = true
+      this.loadPickedObjects()
+    },
+
+    loadPickedObjects(marker) {
+      this.objectPickerLoading = true
+      const params = { prefix: this.objectPickerPrefix || undefined, marker: marker || undefined }
+      if (this.replaceForm.bucket) {
+        params.bucket = this.replaceForm.bucket
+      }
+      listObjects(params)
+        .then(res => {
+          const data = res.data || {}
+          this.objectPickerObjects = data.objects || []
+          this.objectPickerPrefixes = data.commonPrefixes || []
+          this.objectPickerTruncated = !!data.truncated
+          this.objectPickerNextMarker = data.nextMarker || ''
+          this.objectPickerLoading = false
+        })
+        .catch(() => {
+          this.objectPickerObjects = []
+          this.objectPickerPrefixes = []
+          this.objectPickerTruncated = false
+          this.objectPickerLoading = false
+        })
+    },
+
+    pickObjectRow(row) {
+      if (row.isFolder) {
+        this.objectPickerPrefix = row.objectKey
+        this.loadPickedObjects()
+        return
+      }
+      this.replaceForm.objectKey = row.objectKey
+      this.objectPickerVisible = false
     },
 
     submitReplace() {

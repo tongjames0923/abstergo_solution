@@ -716,7 +716,15 @@ export default {
     replaceBucketPlaceholder: '选填，缺省使用默认桶',
     replaceTip: '下载码保持不变，置换后公开链接将下载新文件；旧文件保留不删除。',
     confirmReplaceCode: '确定将下载码「{code}」指向的文件替换为「{objectKey}」吗？',
-    replaceSuccess: '下载码文件已置换'
+    replaceSuccess: '下载码文件已置换',
+    selectObject: '选择文件',
+    selectObjectPlaceholder: '请从对象列表中选择文件',
+    objectPickerTitle: '选择置换目标文件',
+    objectPickerPrefix: '前缀筛选',
+    nextPage: '下一页',
+    enterFolder: '进入',
+    pickThis: '选择',
+    noPickerObject: '该前缀下没有可置换的文件'
   },
 
   // 表单管理

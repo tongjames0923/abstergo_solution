@@ -712,7 +712,15 @@ export default {
     replaceBucketPlaceholder: 'Optional, defaults to the bucket',
     replaceTip: 'The download code stays unchanged. The public link will serve the new file after replacement; the old file is kept.',
     confirmReplaceCode: 'Replace the file of download code "{code}" with "{objectKey}"?',
-    replaceSuccess: 'Download code file replaced'
+    replaceSuccess: 'Download code file replaced',
+    selectObject: 'Select File',
+    selectObjectPlaceholder: 'Select a file from the object list',
+    objectPickerTitle: 'Select Replacement File',
+    objectPickerPrefix: 'Prefix filter',
+    nextPage: 'Next Page',
+    enterFolder: 'Enter',
+    pickThis: 'Select',
+    noPickerObject: 'No replaceable files under this prefix'
   },
 
   // Form Management
