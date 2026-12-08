@@ -240,6 +240,7 @@ export default {
     // 用户管理界面
     confirmDisable: '确认要禁用该用户吗？',
     confirmEnable: '确认要激活该用户吗？',
+    confirmUnlock: '确认要解锁该用户吗？',
     resetPasswordTitle: '重置密码',
     loginInfoTitle: '用户登录信息',
     usernameLabel: '用户名',
