@@ -9,6 +9,7 @@ import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
 import jakarta.annotation.Resource;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
@@ -113,8 +114,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     /**
      * 键纯文本、值 JDK 序列化的复合编解码器
      * <p>
-     * 三段参数不可省：Redisson 3.x 的 {@code CompositeCodec(Codec, Codec)} 两参构造只填 mapKey/mapValue，
-     * {@code valueCodec} 留空，导致 List（台账）取 {@code getValueEncoder()} 时 NPE；故显式传三参使 value 段与非 Map 结构共用同一序列化器。
+     * 三段参数不可省：Redisson 3.x 的 {@code CompositeCodec(Codec, Codec)} 两参构造只填 mapKey/mapValue， {@code valueCodec} 留空，导致
+     * List（台账）取 {@code getValueEncoder()} 时 NPE；故显式传三参使 value 段与非 Map 结构共用同一序列化器。
      * </p>
      */
     private static final Codec CODEC = new CompositeCodec(StringCodec.INSTANCE, VALUE_CODEC, VALUE_CODEC);
@@ -133,6 +134,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     /**
      * 记录器身份ID，多记录器共存时用于寻址，默认为 0
      */
+    @Getter
     private Long recorderId = 0L;
 
     /**
@@ -143,15 +145,6 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     @Override
     public Long getRecorderId() {
         return recorderId;
-    }
-
-    /**
-     * 设置记录器ID（供装配期注入，多记录器共存时区分身份）
-     *
-     * @param recorderId 记录器ID
-     */
-    public void setRecorderId(Long recorderId) {
-        this.recorderId = recorderId;
     }
 
     /**
@@ -204,8 +197,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     /**
      * 推进主记录状态
      * <p>
-     * 读改写非原子，但同一 messageId 的处理由单飞抢占器串行保护（见 {@code IMqMessageMonopolizer}）， 状态推进不会并发交错。
-     * PROCESSED 为正常消费完成的终态：记录迁入完成层（3 天过期）并从主记录层移除，主记录层只保留未完成与失败记录。
+     * 读改写非原子，但同一 messageId 的处理由单飞抢占器串行保护（见 {@code IMqMessageMonopolizer}）， 状态推进不会并发交错。 PROCESSED 为正常消费完成的终态：记录迁入完成层（3
+     * 天过期）并从主记录层移除，主记录层只保留未完成与失败记录。
      * </p>
      *
      * @param context   当前上下文
@@ -236,8 +229,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     /**
      * 归档已处理记录：先写入完成层并设 TTL，再从主记录层删除
      * <p>
-     * 顺序不可颠倒：先立后删，两命令间崩溃时记录同时存在于两层（无害）；反序一旦崩溃则记录丢失。
-     * 每次写入重置桶 TTL，同小时内写入的记录最多多存活 1 小时。
+     * 顺序不可颠倒：先立后删，两命令间崩溃时记录同时存在于两层（无害）；反序一旦崩溃则记录丢失。 每次写入重置桶 TTL，同小时内写入的记录最多多存活 1 小时。
      * </p>
      *
      * @param context   当前上下文

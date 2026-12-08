@@ -16,10 +16,8 @@ import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.impl.InMemoryConsumerRegistry;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
-import com.tbs.redis.mq.RedisMqRecorder;
 import com.tbs.shared.mapper.SystemOperateMapper;
 import org.apache.dubbo.config.annotation.DubboService;
 import org.springframework.amqp.core.Message;
@@ -65,16 +63,6 @@ public class LoggingServiceConfig {
     // 说明：以下协作者刻意不加 @Component，集中由本 config 装配，避免与框架侧扫描注册重复；
     // 记录器与单飞抢占器选用 Redis 实现（主记录/台账跨实例共享、单飞跨实例互斥），重启不丢消息；
     // 消费者注册表仍为进程内实现（注册的是宿主消费者对象，无法跨实例序列化）。
-
-    /**
-     * 日志 v2 消息记录器（Redis 实现，可靠性真源）
-     *
-     * @return 记录器，主记录与台账落 Redis，作用域按 {@code LoggingRecordRabbitMqContext} 的上下文ID隔离
-     */
-    @Bean
-    public IMqRecorder<Message, LoggingRecordForm> loggingRecordRecorder() {
-        return new RedisMqRecorder<>();
-    }
 
     /**
      * 日志 v2 消息单飞抢占器（Redis 实现，保证同一消息在集群内不被并行重处理）

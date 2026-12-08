@@ -6,7 +6,6 @@ import com.tbs.mq.v2.core.IMqMessageReceiver;
 import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
-import com.tbs.redis.mq.RedisMqRecorder;
 import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,16 +23,6 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class BroadcastV2ConsumerConfig {
-
-    /**
-     * 广播消息记录器（Redis 实现，作用域按广播上下文ID隔离）
-     *
-     * @return 记录器，主记录与台账落 Redis
-     */
-    @Bean
-    public IMqRecorder<Message, SimpleDistributedAcceptedPublishResult> broadcastRecordRecorder() {
-        return new RedisMqRecorder<>();
-    }
 
     /**
      * 广播消息接收器（接收段），绑定 Redis 记录器

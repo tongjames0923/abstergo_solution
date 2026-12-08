@@ -6,14 +6,12 @@ import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.impl.InMemoryConsumerRegistry;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
-import com.tbs.redis.mq.RedisMqRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
@@ -38,16 +36,6 @@ public class CdcV2ConsumerConfig {
      * 消费上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一（日志上下文占用 2）
      */
     private static final Long CDC_CONTEXT_ID = 3L;
-
-    /**
-     * CDC 消息记录器（Redis 实现，可靠性真源）
-     *
-     * @return 记录器，主记录与台账落 Redis，作用域按上下文ID隔离
-     */
-    @Bean
-    public IMqRecorder<Message, CdcEvent> cdcRecordRecorder() {
-        return new RedisMqRecorder<>();
-    }
 
     /**
      * CDC 消息单飞抢占器（Redis 实现，保证同一消息在集群内不被并行重处理）
