@@ -9,7 +9,6 @@ import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
 import jakarta.annotation.Resource;
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
@@ -131,11 +130,13 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     @Resource
     private RedissonClient redissonClient;
 
+    public static final Long RECORDER_ID = 10002L;
+
     /**
      * 记录器身份ID，多记录器共存时用于寻址，默认为 0
      */
-    @Getter
-    private Long recorderId = 0L;
+
+    private Long recorderId = RECORDER_ID;
 
     /**
      * 获取记录器ID

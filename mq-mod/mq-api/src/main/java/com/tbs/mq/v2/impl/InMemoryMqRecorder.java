@@ -46,10 +46,12 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      */
     private static final Long NULL_SCOPE = Long.MIN_VALUE;
 
+    public static final Long DEFAULT_RECORDER_ID = 10001L;
+
     /**
      * 记录器身份ID，多记录器共存时用于寻址，默认为 0
      */
-    private Long recorderId = 0L;
+    private Long recorderId = DEFAULT_RECORDER_ID;
 
     /**
      * 主记录存储：上下文ID → (messageId → 消息主记录VO)
@@ -74,15 +76,6 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     @Override
     public Long getRecorderId() {
         return recorderId;
-    }
-
-    /**
-     * 设置记录器ID（供装配期注入，多记录器共存时区分身份）
-     *
-     * @param recorderId 记录器ID
-     */
-    public void setRecorderId(Long recorderId) {
-        this.recorderId = recorderId;
     }
 
     /**
@@ -140,8 +133,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     @Override
     public void updateFlag(IMqContext<R, T> context, String messageId, MqMessageStatusEnum flag) {
         if (flag == null || StrUtil.isEmpty(messageId)) {
-            log.debug("[MQ-v2] recorder.updateFlag skip, blank flag/messageId, scope={}, messageId={}", scopeKey(context),
-                messageId);
+            log.debug("[MQ-v2] recorder.updateFlag skip, blank flag/messageId, scope={}, messageId={}",
+                scopeKey(context), messageId);
             return;
         }
         MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
@@ -187,8 +180,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             log.debug("[MQ-v2] recorder.recordConsume skip empty ledger, scope={}", scopeKey(context));
             return 0;
         }
-        List<MqConsumeVO<T>> ledger = consumeLedgers.computeIfAbsent(scopeKey(context),
-            k -> new CopyOnWriteArrayList<>());
+        List<MqConsumeVO<T>> ledger =
+            consumeLedgers.computeIfAbsent(scopeKey(context), k -> new CopyOnWriteArrayList<>());
         ledger.addAll(record);
         log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", record.size(),
             scopeKey(context), ledger.size());
