@@ -17,8 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * MQ消费上下文抽象基类（v2 记录驱动模型）
  * <p>
- * 厂商无关的消费骨架：厂商通道（RabbitMQ/其他）退化为纯传输层（类型 R），业务负载（类型 T）
- * 由接收段经 {@code getPayload} 转换，可靠性由记录层（{@link IMqRecorder}）承担。全链路遵循固定流程：
+ * 厂商无关的消费骨架：厂商通道（RabbitMQ/其他）退化为纯传输层（类型 R），业务负载（类型 T） 由接收段经 {@code getPayload}
+ * 转换，可靠性由记录层（{@link IMqRecorder}）承担。全链路遵循固定流程：
  * <ol>
  *     <li>接收：{@link #messageReceived} 委托 {@link IMqMessageReceiver} 按批次建档，逐条结果按 messageId 配对：
  *     成功者进内存待处理队列并 {@link #ackMessage} 结清厂商投递；失败与结果缺席者 {@link #nakMessage} 拒收（每条至多一次），
@@ -71,9 +71,8 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
     /**
      * 消息接收器，接收段（组装/建档/配对/确认）编排协作类
      * <p>
-     * 用 {@code @Autowired} 而非 {@code @Resource}：容器内存在多个 {@code IMqMessageReceiver} Bean（按负载类型区分），
-     * 需在具体上下文 Bean 类上解析 {@code R/T} 泛型方能唯一命中，而 {@code @Resource} 按类型回退时以声明类为
-     * containingClass，泛型退化为通配导致多候选歧义。
+     * 用 {@code @Autowired} 而非 {@code @Resource}：容器内存在多个 {@code IMqMessageReceiver} Bean（按负载类型区分）， 需在具体上下文 Bean 类上解析
+     * {@code R/T} 泛型方能唯一命中，而 {@code @Resource} 按类型回退时以声明类为 containingClass，泛型退化为通配导致多候选歧义。
      * </p>
      */
     @Autowired
@@ -84,12 +83,6 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
      */
     @Resource
     private IMqMessageMonopolizer mqMessageMonopolizer;
-
-    /**
-     * 消息记录器，推进主记录状态、落库消费台账与失败留痕
-     */
-    @Autowired
-    private IMqRecorder<R, T> recorder;
 
     /**
      * 消息分发器，分发段（广播消费/构建台账）协作类
@@ -144,7 +137,6 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
         }
     }
 
-
     /**
      * 处理线程主循环
      * <p>
@@ -171,13 +163,15 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
                 message.getMessageId(), messageQueue.size());
             boolean monopolized = false;
             Integer transactionId = null;
+            var recorder = getRecorder();
             try {
                 monopolized = mqMessageMonopolizer.monopolize(this, message);
                 if (!monopolized) {
-                    log.debug("[MQ-v2] monopolize failed (held by others), skip, contextId={}, messageId={}",
-                        contextId, message.getMessageId());
+                    log.debug("[MQ-v2] monopolize failed (held by others), skip, contextId={}, messageId={}", contextId,
+                        message.getMessageId());
                     continue;
                 }
+
                 log.debug("[MQ-v2] monopolize success, contextId={}, messageId={}", contextId, message.getMessageId());
                 transactionId = recorder.beginTransaction(this);
                 log.debug("[MQ-v2] begin transaction, contextId={}, messageId={}, transactionId={}", contextId,
@@ -201,7 +195,8 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
             } finally {
                 if (monopolized) {
                     mqMessageMonopolizer.release(this, message);
-                    log.debug("[MQ-v2] release monopoly, contextId={}, messageId={}", contextId, message.getMessageId());
+                    log.debug("[MQ-v2] release monopoly, contextId={}, messageId={}", contextId,
+                        message.getMessageId());
                 }
                 if (transactionId != null) {
                     recorder.endTransaction(this, transactionId);
@@ -230,4 +225,5 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
         log.info("[MQ-v2] context initialized, handler thread launched, contextId={}, payloadType={}", getContextId(),
             getMessagePayloadType().getName());
     }
+
 }

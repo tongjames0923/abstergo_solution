@@ -1,5 +1,6 @@
 package com.tbs.mq.v2.core;
 
+import com.tbs.common.util.framework.SpringUtil;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 
@@ -9,9 +10,8 @@ import java.util.List;
 /**
  * MQ消费上下文接口
  * <p>
- * 一个上下文实例对应一个队列/一个消费环境，职责详见 {@link AbstractMqContext} 的链路说明。
- * 上下文负责建档、分发与台账推进；业务消费由注册到 {@code IConsumerRegistry} 的 {@code IMqConsumer} 承担。
- * 上下文同时作为作用域身份（{@link #getContextId()}）传入接收/记录/抢占层，使这些协作 Bean 可按队列隔离归属；
+ * 一个上下文实例对应一个队列/一个消费环境，职责详见 {@link AbstractMqContext} 的链路说明。 上下文负责建档、分发与台账推进；业务消费由注册到 {@code IConsumerRegistry} 的
+ * {@code IMqConsumer} 承担。 上下文同时作为作用域身份（{@link #getContextId()}）传入接收/记录/抢占层，使这些协作 Bean 可按队列隔离归属；
  * 业务消费者仍不感知上下文（{@code consume} 只接收负载）。
  * </p>
  *
@@ -23,8 +23,7 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
     /**
      * 获取上下文ID
      * <p>
-     * 上下文（队列/消费环境）的身份标识；记录层以此隔离不同队列的消息与台账归属，
-     * 使同一组协作 Bean 可服务多个上下文而不串数据。
+     * 上下文（队列/消费环境）的身份标识；记录层以此隔离不同队列的消息与台账归属， 使同一组协作 Bean 可服务多个上下文而不串数据。
      * </p>
      *
      * @return 上下文ID，全局唯一
@@ -85,5 +84,13 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
      */
     Integer getQueueSize();
 
+    /**
+     * 获取记录器
+     *
+     * @return 记录器
+     */
+    default IMqRecorder<R, T> getRecorder() {
+        return SpringUtil.getBean(IMqRecorderRegistry.class).getRecorder(getContextId());
+    }
 
 }

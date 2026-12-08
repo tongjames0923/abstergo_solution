@@ -23,11 +23,9 @@ import org.springframework.context.annotation.DependsOn;
 /**
  * CDC 事件 v2 消费链路装配（替代 v1 {@code AbstractMqConsumer} 直连消费）
  * <p>
- * 按 v2 记录驱动模型组装接收→台账→分发全链路，消费队列 {@code cdc.erp.e10}（交换机与绑定由
- * cdc-service 生产端声明，本侧仅挂队列，与 v1 形态一致）。记录器与单飞抢占器选用 Redis 实现
- * （多实例共享主记录/台账、跨实例单飞），消费者注册表仍为进程内实现（路由对象无法跨实例序列化）；
- * 协作者均刻意不加 {@code @Component}，集中由本 config 装配；消费动作为 log 输出（沿用原 {@code sqlServerConsumer} 行为），
- * 业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
+ * 按 v2 记录驱动模型组装接收→台账→分发全链路，消费队列 {@code cdc.erp.e10}（交换机与绑定由 cdc-service 生产端声明，本侧仅挂队列，与 v1 形态一致）。记录器与单飞抢占器选用 Redis 实现
+ * （多实例共享主记录/台账、跨实例单飞），消费者注册表仍为进程内实现（路由对象无法跨实例序列化）； 协作者均刻意不加 {@code @Component}，集中由本 config 装配；消费动作为 log 输出（沿用原
+ * {@code sqlServerConsumer} 行为）， 业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
  * </p>
  *
  * @author tongj
@@ -78,8 +76,7 @@ public class CdcV2ConsumerConfig {
      * @return 接收器
      */
     @Bean
-    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver(
-        IMqRecorder<Message, CdcEvent> cdcRecordRecorder) {
+    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver(IMqRecorder<Message, CdcEvent> cdcRecordRecorder) {
         return new CdcMessageReceiver(cdcRecordRecorder);
     }
 

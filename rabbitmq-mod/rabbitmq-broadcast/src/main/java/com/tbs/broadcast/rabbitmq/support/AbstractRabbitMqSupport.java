@@ -4,9 +4,9 @@ import com.tbs.broadcast.bus.IDistributedBusSupport;
 import com.tbs.broadcast.dispatcher.IDistributedDispatcherSupport;
 import com.tbs.broadcast.dispatcher.IEventDispatcher;
 import com.tbs.broadcast.publisher.IPublishResult;
+import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
 import com.tbs.common.context.IOperatorContext;
 import com.tbs.common.data.IDataBridge;
-import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
 import com.tbs.mq.constants.MqHeaderConstants;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
@@ -15,13 +15,13 @@ import com.tbs.mq.v2.vo.MqMessageOutcomeVO;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.ResolvableType;
 
-import jakarta.annotation.Resource;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,14 +29,12 @@ import java.util.Map;
 /**
  * RabbitMQ广播支持抽象类（v2 记录驱动模型）
  * <p>
- * 继承 v2 {@link RabbitMqContext}，复用其自装配监听容器与接收→建档→分发→确认全链路；
- * 自身同时实现 {@link IMqConsumer}，初始化时按负载类型注册进宿主的 {@link IConsumerRegistry}，
- * 消费动作即把负载交回分布式事件系统。广播发送经 v2 统一发送契约 {@link IMqMessageProducer}，
- * messageId 由框架自动补齐。
+ * 继承 v2 {@link RabbitMqContext}，复用其自装配监听容器与接收→建档→分发→确认全链路； 自身同时实现 {@link IMqConsumer}，初始化时按负载类型注册进宿主的
+ * {@link IConsumerRegistry}， 消费动作即把负载交回分布式事件系统。广播发送经 v2 统一发送契约 {@link IMqMessageProducer}， messageId 由框架自动补齐。
  * </p>
  * <p>
- * 协作 Bean（recorder/receiver/processor/monopolizer/registry/converter-registry）由宿主应用按
- * {@code MQ v2} 装配惯例提供，负载类型经子类泛型自解析，本类不感知具体事件类型。
+ * 协作 Bean（recorder/receiver/processor/monopolizer/registry/converter-registry）由宿主应用按 {@code MQ v2}
+ * 装配惯例提供，负载类型经子类泛型自解析，本类不感知具体事件类型。
  * </p>
  *
  * @param <T> 事件类型（可序列化负载）
@@ -96,9 +94,7 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
         return MqConsumerProperties.builder(property.getQueueName()).exchange(property.getExchangeName())
             .routingKey(property.getRoutingKey()).concurrency(property.getConsumerConcurrency())
             .maxRetryCount(property.getMaxRetryCount()).acknowledgeMode(AcknowledgeMode.MANUAL)
-            .messageTtl(property.getMessageTtl())
-            .deadLetterExchange(property.getDeadLetterExchange())
-            .build();
+            .messageTtl(property.getMessageTtl()).deadLetterExchange(property.getDeadLetterExchange()).build();
     }
 
     /**
@@ -109,8 +105,7 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
     @Override
     @SuppressWarnings("unchecked")
     public Class<T> getMessagePayloadType() {
-        return (Class<T>) ResolvableType.forClass(getClass()).as(AbstractRabbitMqSupport.class).getGeneric(0)
-            .resolve();
+        return (Class<T>)ResolvableType.forClass(getClass()).as(AbstractRabbitMqSupport.class).getGeneric(0).resolve();
     }
 
     /**
@@ -159,9 +154,8 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
     /**
      * 广播事件
      * <p>
-     * 经v2统一发送契约 {@link IMqMessageProducer} 以信封形式发送到配置的交换机与路由键，
-     * 由框架自动补齐messageId，负载经转换器携带 payloadType/payloadFormat 头与接收端对称；
-     * 当前存在操作人时附带 {@link MqHeaderConstants#OPERATOR_ID} 头，供消费端还原审计主体。
+     * 经v2统一发送契约 {@link IMqMessageProducer} 以信封形式发送到配置的交换机与路由键， 由框架自动补齐messageId，负载经转换器携带 payloadType/payloadFormat
+     * 头与接收端对称； 当前存在操作人时附带 {@link MqHeaderConstants#OPERATOR_ID} 头，供消费端还原审计主体。
      * </p>
      *
      * @param result 要广播的事件对象
@@ -173,8 +167,9 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
             operatorContext.getCurrentOperatorId()
                 .ifPresent(operatorId -> headers.put(MqHeaderConstants.OPERATOR_ID, String.valueOf(operatorId)));
         }
-        mqMessageProducer.send(MqMessageOutcomeVO.<T>builder().topic(property.getExchangeName())
-            .routeKey(property.getRoutingKey()).payload(result).headers(headers).build());
+        mqMessageProducer.send(
+            MqMessageOutcomeVO.<T>builder().topic(property.getExchangeName()).routeKey(property.getRoutingKey())
+                .payload(result).headers(headers).build());
     }
 
     /**
