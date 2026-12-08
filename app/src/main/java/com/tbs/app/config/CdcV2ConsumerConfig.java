@@ -6,12 +6,14 @@ import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
+import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.impl.InMemoryConsumerRegistry;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
@@ -120,6 +122,9 @@ public class CdcV2ConsumerConfig {
      */
     static class CdcRabbitMqContext extends RabbitMqContext<CdcEvent> {
 
+        @Resource
+        private IMqRecorder mqRecorder;
+
         @Override
         public Class<CdcEvent> getMessagePayloadType() {
             return CdcEvent.class;
@@ -133,6 +138,11 @@ public class CdcV2ConsumerConfig {
         @Override
         protected MqConsumerProperties getMqConsumerProperties() {
             return MqConsumerProperties.builder("cdc.erp.e10").prefetchCount(250).build();
+        }
+
+        @Override
+        public IMqRecorder<Message, CdcEvent> getRecorder() {
+            return mqRecorder;
         }
     }
 
