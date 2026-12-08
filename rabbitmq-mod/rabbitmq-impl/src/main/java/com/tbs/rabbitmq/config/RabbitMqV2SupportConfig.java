@@ -1,7 +1,9 @@
 package com.tbs.rabbitmq.config;
 
 import com.tbs.mq.v2.core.IMqMessagePayloadConverter;
+import com.tbs.mq.v2.core.IMqRecorderRegistry;
 import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
+import com.tbs.mq.v2.core.impl.SimpleMqRecorderRegistry;
 import com.tbs.mq.v2.impl.JdkMqPayloadConverter;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProducer;
@@ -20,6 +22,7 @@ import java.util.List;
  *     <li>{@link JdkMqPayloadConverter} — 默认负载转换器（格式 jdk）；</li>
  *     <li>{@link MqPayloadConverterRegistry} — 按 payloadFormat 路由收发两端共用；</li>
  *     <li>{@link RabbitMqMessageProducer} — 信封到厂商消息的 v2 发送实现。</li>
+ *     <li>{@link SimpleMqRecorderRegistry} — 记录器注册中心，供消费上下文按上下文ID解析记录器。</li>
  * </ul>
  * 与 v1 的 {@code RabbitMqSupportConfig}（统一 IMqProducer / 重投递）分置，互不影响。
  * </p>
@@ -51,6 +54,17 @@ public class RabbitMqV2SupportConfig {
     @ConditionalOnMissingBean(MqPayloadConverterRegistry.class)
     public MqPayloadConverterRegistry mqPayloadConverterRegistry(List<IMqMessagePayloadConverter> converters) {
         return new MqPayloadConverterRegistry(converters);
+    }
+
+    /**
+     * 消息记录器注册中心：以 {@code @Bean} 显式装配，避免组件扫描期条件求值不确定导致漏注册
+     *
+     * @return 注册中心，使用方可提供同名 Bean 覆盖
+     */
+    @Bean
+    @ConditionalOnMissingBean(IMqRecorderRegistry.class)
+    public IMqRecorderRegistry mqRecorderRegistry() {
+        return new SimpleMqRecorderRegistry();
     }
 
     /**

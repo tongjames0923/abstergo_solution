@@ -56,7 +56,7 @@ tbs:
     data-holder-manager: com.tbs.common.data.impl.DefaultAutoGenDataHolderManager
     data-holder: com.tbs.redis.holder.RedisDataHolder
   redis:
-    # 总开关默认启用：@EnableTbsRedis 注解引入即生效；如需关闭可配置 enable: false
+  # 总开关默认启用：@EnableTbsRedis 注解引入即生效；如需关闭可配置 enable: false
   redission:
     cache:
       allow-null-values: true

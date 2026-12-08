@@ -6,18 +6,17 @@ import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.core.IMqRecorderRegistry;
 import com.tbs.mq.v2.impl.InMemoryMqRecorder;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 简单消息记录器注册表
+ * <p>
+ * 由使用方 config 以 {@code @Bean} 显式装配，不依赖组件扫描。
+ * </p>
  */
 @Slf4j
-@ConditionalOnMissingBean(IMqRecorderRegistry.class)
-@Component
 public class SimpleMqRecorderRegistry implements IMqRecorderRegistry, IStartup {
 
     /**
@@ -34,6 +33,10 @@ public class SimpleMqRecorderRegistry implements IMqRecorderRegistry, IStartup {
      * 默认内存记录器
      */
     private final InMemoryMqRecorder inMemoryMqRecorder = new InMemoryMqRecorder();
+
+    public SimpleMqRecorderRegistry() {
+        log.info("SimpleMqRecorderRegistry init");
+    }
 
     @Override
     public void register(IMqRecorder recorder) {
