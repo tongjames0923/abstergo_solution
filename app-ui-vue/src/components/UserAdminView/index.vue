@@ -19,7 +19,7 @@
     >
       <template #actions-dropdown="{ row }">
         <el-dropdown-item command="toggleStatus" @click.native="handleToggleStatus(row)">
-          {{ row.flag === 1 ? $t('user.disable') : $t('user.enable') }}
+          {{ $t(resolveStatusAction(row.flag).labelKey) }}
         </el-dropdown-item>
         <el-dropdown-item command="showLoginInfo" @click.native="handleShowLoginInfo(row)">
           {{ $t('user.loginInfo') }}
@@ -160,6 +160,14 @@ import {activateUser, adminQueryUser, deleteUser, disableUser, saveUser} from '@
 import {getUserRoleGroupVOList, isUserInAnyGroup} from '@/api/role_group'
 import {rangeQueryTransform} from '@/utils/query-help'
 import {userAddFormKey, userEditFormKey, userSearchFormKey} from '@/settings'
+
+/**
+ * 用户状态标识，取值与后端 SystemUserStatusEnum 一致
+ */
+const USER_STATUS = {
+  DISABLED: 0,
+  LOCKED: 2
+}
 
 export default {
   name: 'UserAdminView',
@@ -333,35 +341,38 @@ export default {
       )
     },
     /**
+     * 解析状态切换动作：激活态可禁用，锁定态可解锁，禁用态可启用
+     * @param {number} flag - 用户状态标识
+     * @returns {Object} 按钮文案 key、确认文案 key 与执行动作
+     */
+    resolveStatusAction(flag) {
+      const status = Number(flag)
+      if (status === USER_STATUS.LOCKED) {
+        return {labelKey: 'user.unlock', confirmKey: 'user.confirmUnlock', handler: activateUser}
+      }
+      if (status === USER_STATUS.DISABLED) {
+        return {labelKey: 'user.enable', confirmKey: 'user.confirmEnable', handler: activateUser}
+      }
+      return {labelKey: 'user.disable', confirmKey: 'user.confirmDisable', handler: disableUser}
+    },
+
+    /**
      * 切换用户状态
+     * @param {Object} row - 用户行数据
+     * @returns {Promise} 操作结果
      */
     async handleToggleStatus(row) {
+      const statusAction = this.resolveStatusAction(row.flag)
       try {
-        let response
-        if (row.flag === 1) {
-          // 当前是正常状态，点击后应该禁用
-          await this.$confirm(this.$t('user.confirmDisable'), this.$t('common.tip'), {
-            confirmButtonText: this.$t('common.confirm'),
-            cancelButtonText: this.$t('common.cancel'),
-            type: 'warning'
-          })
-          response = await disableUser(row.id)
-        } else {
-          // 当前是禁用或锁定状态，点击后应该激活
-          await this.$confirm(this.$t('user.confirmEnable'), this.$t('common.tip'), {
-            confirmButtonText: this.$t('common.confirm'),
-            cancelButtonText: this.$t('common.cancel'),
-            type: 'warning'
-          })
-          response = await activateUser(row.id)
-        }
-
+        await this.$confirm(this.$t(statusAction.confirmKey), this.$t('common.tip'), {
+          confirmButtonText: this.$t('common.confirm'),
+          cancelButtonText: this.$t('common.cancel'),
+          type: 'warning'
+        })
+        const response = await statusAction.handler(row.id)
         if (response.code === 200) {
           // 消息提示由后端统一控制
-          // 刷新数据
           this.$refs.userManagement.refresh()
-        } else {
-          // 消息提示由后端统一控制
         }
       } catch (error) {
         if (error !== 'cancel') {

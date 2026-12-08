@@ -232,6 +232,7 @@ export default {
     // User Management View
     confirmDisable: 'Are you sure to disable this user?',
     confirmEnable: 'Are you sure to enable this user?',
+    confirmUnlock: 'Are you sure to unlock this user?',
     resetPasswordTitle: 'Reset Password',
     loginInfoTitle: 'User Login Info',
     usernameLabel: 'Username',
