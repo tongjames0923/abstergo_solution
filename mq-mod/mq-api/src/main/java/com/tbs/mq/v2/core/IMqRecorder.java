@@ -1,9 +1,11 @@
 package com.tbs.mq.v2.core;
 
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
+import com.tbs.mq.v2.enums.MqSendStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
+import com.tbs.mq.v2.vo.MqSendRecordVO;
 
 import java.io.Serializable;
 import java.util.List;
@@ -11,12 +13,13 @@ import java.util.List;
 /**
  * 消息记录器接口（v2 记录驱动模型 · 可靠性真源）
  * <p>
- * 统一承载两层记录：消息主记录（{@link #record}/{@link #updateFlag}/{@link #errorFlag}/{@link #get}）
- * 管“消息有没有进体系”，消费台账（{@link #recordConsume}）管“每个消费者有没有消费成功”；
+ * 统一承载三层记录：消息主记录（{@link #record}/{@link #updateFlag}/{@link #errorFlag}/{@link #get}）
+ * 管“消息有没有进体系”，消费台账（{@link #recordConsume}）管“每个消费者有没有消费成功”，
+ * 发送记录（{@link #recordSend}/{@link #updateSend}/{@link #getSend}）管“生产端有没有投递成功”；
  * 所有重试、恢复均以该接口的落库记录为准，不依赖厂商死信/重投能力。
  * {@link #beginTransaction(IMqContext)}/{@link #endTransaction(IMqContext, int)} 供处理线程把“状态推进 + 台账落库 + 终态留痕”纳入同一事务。
- * 除按全局唯一 messageId 回查的 {@link #get(String)} 外，其余方法均以 {@link IMqContext} 为首参，使同一记录器实例可按上下文（队列/环境）隔离归属；
- * 实现类仅保留存取能力，不得内嵌调度/重投逻辑。
+ * 消费侧方法均以 {@link IMqContext} 为首参按上下文（队列/环境）隔离归属；发送记录按全局唯一 messageId 寻址，
+ * 与消费侧主记录同 ID 关联，供对账“已发送未消费”；实现类仅保留存取能力，不得内嵌调度/重投逻辑。
  * </p>
  *
  * @param <R> 厂商原始消息类型（传输层）
@@ -102,7 +105,7 @@ public interface IMqRecorder<R, T extends Serializable> {
     /**
      * 按消息ID回查消息主记录
      * <p>
-     * 重试扫描/台账回灌场景取回 payload 与原始消息的入口；messageId 全局唯一，故本方法不带上下文参数。
+     * 重试扫描/台账回灌场景取回 payload 与原始消息的入口；按当前上下文作用域回查。
      * </p>
      *
      * @param messageId 消息ID
@@ -110,5 +113,35 @@ public interface IMqRecorder<R, T extends Serializable> {
      * @return 消息主记录VO，不存在时由实现方决定返回空或抛异常
      */
     MqMessageIncomeVO<R, T> get(IMqContext<R, T> context, String messageId);
+
+    /**
+     * 建档发送记录
+     * <p>
+     * 以 messageId 为键幂等建档，重复建档保留首条；发送前调用，未建档成功不得投递。
+     * </p>
+     *
+     * @param record 发送记录，不为空且 messageId 非空
+     */
+    void recordSend(MqSendRecordVO<T> record);
+
+    /**
+     * 推进发送记录状态
+     * <p>
+     * 厂商客户端返回后更新为 SENT，异常时更新为 SEND_FAILED 并留异常摘要；记录不存在时忽略。
+     * </p>
+     *
+     * @param messageId 消息ID
+     * @param status    目标状态，见 {@link MqSendStatusEnum}
+     * @param error     失败原因，成功时为 null
+     */
+    void updateSend(String messageId, MqSendStatusEnum status, Exception error);
+
+    /**
+     * 按消息ID回查发送记录
+     *
+     * @param messageId 消息ID
+     * @return 发送记录VO，不存在时返回 null
+     */
+    MqSendRecordVO<T> getSend(String messageId);
 
 }

@@ -5,12 +5,16 @@ import com.tbs.common.util.base.StrUtil;
 import com.tbs.mq.v2.core.IMqContext;
 import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
+import com.tbs.mq.v2.enums.MqSendStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
+import com.tbs.mq.v2.vo.MqSendRecordVO;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.Serializable;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -20,11 +24,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 消息记录器的内存基本实现（v2 记录驱动模型 · 可靠性真源的进程内落地）
  * <p>
- * 以"上下文ID"为一级作用域隔离不同队列的归属，进程内维护两层记录：
+ * 以"上下文ID"为一级作用域隔离不同队列的归属，进程内维护两层记录，另按 messageId 单列发送记录：
  * <ul>
  *     <li>主记录：{@code contextId → (messageId → MqMessageVO)}，{@link #record} 建档（幂等：同 ID 重复建档
  *     保留首条并仍回成功）、{@link #updateFlag} 推进状态、{@link #errorFlag} 置 FAILED 并留痕异常、{@link #get} 回查；</li>
  *     <li>消费台账：{@code contextId → List<MqConsumeVO>}，{@link #recordConsume} 追加每次分发的成/败行。</li>
+ *     <li>发送记录：{@code messageId → MqSendRecordVO}，{@link #recordSend} 建档、{@link #updateSend} 推进状态、
+ *     {@link #getSend} 回查时按状态推进时间过滤：PENDING/SEND_FAILED 保留 7 天，SENT 保留 3 天，超期直接移除。</li>
  * </ul>
  * 事务方法沿用接口默认的 no-op（内存无跨语句原子性需求）。所有结构均为并发安全容器，适配接收线程与处理线程并发访问。
  * </p>
@@ -45,6 +51,16 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      * 缺省作用域桶：当上下文未提供上下文ID时归入此桶，避免以 null 作并发Map键
      */
     private static final Long NULL_SCOPE = Long.MIN_VALUE;
+
+    /**
+     * 关键发送记录保留时长：PENDING / SEND_FAILED
+     */
+    private static final Duration SEND_KEY_RETENTION = Duration.ofDays(7);
+
+    /**
+     * 已完成发送记录保留时长：SENT
+     */
+    private static final Duration SEND_DONE_RETENTION = Duration.ofDays(3);
 
     public static final Long DEFAULT_RECORDER_ID = 10001L;
 
@@ -67,6 +83,11 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      * 消费台账：上下文ID → 台账行列表（追加式，供回灌/排查读取）
      */
     private final Map<Long, List<MqConsumeVO<T>>> consumeLedgers = new ConcurrentHashMap<>();
+
+    /**
+     * 发送记录：messageId → 发送记录VO，全局寻址，与消费侧主记录同 ID 关联
+     */
+    private final Map<String, MqSendRecordVO<T>> sendRecords = new ConcurrentHashMap<>();
 
     /**
      * 获取记录器ID
@@ -205,6 +226,98 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         log.debug("[MQ-v2] recorder.get {}, scope={}, messageId={}", vo == null ? "miss" : "hit", scopeKey(context),
             messageId);
         return vo;
+    }
+
+    /**
+     * 建档发送记录：同 messageId 重复建档保留首条
+     *
+     * @param record 发送记录，messageId 不为空
+     */
+    @Override
+    public void recordSend(MqSendRecordVO<T> record) {
+        if (record == null || StrUtil.isEmpty(record.getMessageId())) {
+            log.warn("[MQ-v2] recorder.recordSend skip, blank messageId");
+            return;
+        }
+        if (record.getStatus() == null) {
+            record.setStatus(MqSendStatusEnum.PENDING);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (record.getCreateTime() == null) {
+            record.setCreateTime(now);
+        }
+        if (record.getStatusTime() == null) {
+            record.setStatusTime(now);
+        }
+        MqSendRecordVO<T> previous = sendRecords.putIfAbsent(record.getMessageId(), record);
+        log.debug("[MQ-v2] recorder.recordSend {}, messageId={}", previous == null ? "created" : "duplicated",
+            record.getMessageId());
+    }
+
+    /**
+     * 推进发送记录状态，SENT 时补记发送时间，异常时留异常摘要
+     *
+     * @param messageId 消息ID
+     * @param status    目标状态
+     * @param error     失败原因，成功时为 null
+     */
+    @Override
+    public void updateSend(String messageId, MqSendStatusEnum status, Exception error) {
+        if (StrUtil.isEmpty(messageId) || status == null) {
+            log.debug("[MQ-v2] recorder.updateSend skip, blank messageId or status");
+            return;
+        }
+        MqSendRecordVO<T> record = getSend(messageId);
+        if (record == null) {
+            log.debug("[MQ-v2] recorder.updateSend miss, messageId={}", messageId);
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        record.setStatus(status);
+        record.setStatusTime(now);
+        if (status == MqSendStatusEnum.SENT) {
+            record.setSendTime(now);
+        }
+        if (error != null) {
+            record.setErrorMessage(error.getMessage());
+        }
+        log.debug("[MQ-v2] recorder.updateSend to {}, messageId={}", status, messageId);
+    }
+
+    /**
+     * 按消息ID回查发送记录
+     *
+     * @param messageId 消息ID
+     * @return 发送记录VO，不存在返回 null
+     */
+    @Override
+    public MqSendRecordVO<T> getSend(String messageId) {
+        if (StrUtil.isEmpty(messageId)) {
+            return null;
+        }
+        MqSendRecordVO<T> record = sendRecords.get(messageId);
+        if (record == null) {
+            return null;
+        }
+        LocalDateTime baseline = record.getStatusTime() == null ? record.getCreateTime() : record.getStatusTime();
+        if (baseline == null) {
+            return record;
+        }
+        if (Duration.between(baseline, LocalDateTime.now()).compareTo(retentionOf(record.getStatus())) > 0) {
+            sendRecords.remove(messageId, record);
+            return null;
+        }
+        return record;
+    }
+
+    /**
+     * 按状态取发送记录保留时长：关键状态 7 天，已完成 3 天
+     *
+     * @param status 发送状态
+     * @return 保留时长
+     */
+    private Duration retentionOf(MqSendStatusEnum status) {
+        return status == MqSendStatusEnum.SENT ? SEND_DONE_RETENTION : SEND_KEY_RETENTION;
     }
 
     /**

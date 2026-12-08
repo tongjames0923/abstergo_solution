@@ -1,13 +1,17 @@
 package com.tbs.rabbitmq.config;
 
 import com.tbs.mq.v2.core.IMqMessagePayloadConverter;
+import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.core.IMqRecorderRegistry;
 import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import com.tbs.mq.v2.core.impl.SimpleMqRecorderRegistry;
+import com.tbs.mq.v2.impl.InMemoryMqRecorder;
 import com.tbs.mq.v2.impl.JdkMqPayloadConverter;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProducer;
+import com.tbs.rabbitmq.v2.RecordingMqMessageProducer;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,7 +25,8 @@ import java.util.List;
  * <ul>
  *     <li>{@link JdkMqPayloadConverter} — 默认负载转换器（格式 jdk）；</li>
  *     <li>{@link MqPayloadConverterRegistry} — 按 payloadFormat 路由收发两端共用；</li>
- *     <li>{@link RabbitMqMessageProducer} — 信封到厂商消息的 v2 发送实现。</li>
+ *     <li>{@link RabbitMqMessageProducer} — 信封到厂商消息的 v2 发送实现；</li>
+ *     <li>{@link RecordingMqMessageProducer} — 发送记录装饰器，建档后投递并按结果推进发送状态；</li>
  *     <li>{@link SimpleMqRecorderRegistry} — 记录器注册中心，供消费上下文按上下文ID解析记录器。</li>
  * </ul>
  * 与 v1 的 {@code RabbitMqSupportConfig}（统一 IMqProducer / 重投递）分置，互不影响。
@@ -68,16 +73,18 @@ public class RabbitMqV2SupportConfig {
     }
 
     /**
-     * v2 消息发送实现
+     * v2 消息发送实现：厂商生产者外包发送记录装饰器，记录器缺失时回落内存实现
      *
      * @param rabbitTemplate    RabbitMQ 发送模板
      * @param converterRegistry 负载转换器注册表
+     * @param recorderProvider  容器内记录器提供者
      * @return v2 消息发送器
      */
     @Bean
     @ConditionalOnMissingBean(IMqMessageProducer.class)
     public IMqMessageProducer mqMessageProducer(RabbitTemplate rabbitTemplate,
-        MqPayloadConverterRegistry converterRegistry) {
-        return new RabbitMqMessageProducer(rabbitTemplate, converterRegistry);
+        MqPayloadConverterRegistry converterRegistry, ObjectProvider<IMqRecorder> recorderProvider) {
+        IMqRecorder recorder = recorderProvider.getIfAvailable(InMemoryMqRecorder::new);
+        return new RecordingMqMessageProducer(new RabbitMqMessageProducer(rabbitTemplate, converterRegistry), recorder);
     }
 }

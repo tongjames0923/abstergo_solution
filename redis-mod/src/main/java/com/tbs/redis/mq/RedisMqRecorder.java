@@ -5,11 +5,14 @@ import com.tbs.common.util.base.StrUtil;
 import com.tbs.mq.v2.core.IMqContext;
 import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
+import com.tbs.mq.v2.enums.MqSendStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
+import com.tbs.mq.v2.vo.MqSendRecordVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RBucket;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
 import org.redisson.api.RedissonClient;
@@ -28,15 +31,19 @@ import java.util.List;
 /**
  * 消息记录器的 Redis 实现（v2 记录驱动模型 · 跨实例共享的可靠性真源）
  * <p>
- * 以"记录器ID + 上下文ID"为作用域隔离不同队列的归属，在 Redis 中维护与内存实现同构的两层记录：
+ * 以"记录器ID + 上下文ID"为作用域隔离不同队列的归属，在 Redis 中维护与内存实现同构的两层记录，
+ * 另以记录器ID为前缀单列发送记录：
  * <ul>
  *     <li>主记录：Hash {@code mq:recorder:{recorderId}:{contextId}:main}，field 为 messageId，
  *     {@link #record} 以 {@code HSETNX} 语义幂等建档、{@link #updateFlag} 推进状态、
  *     {@link #errorFlag} 置 FAILED 并留痕异常、{@link #get} 回查；</li>
  *     <li>消费台账：List {@code ...:ledger}，{@link #recordConsume} 追加每次分发的成/败行；
  *     失败留痕独立存放在 {@code ...:error} Hash。</li>
+ *     <li>发送记录：单键 {@code mq:recorder:{recorderId}:send:{messageId}}，
+ *     {@link #recordSend} 幂等建档、{@link #updateSend} 推进状态、{@link #getSend} 回查；不依赖上下文。</li>
  * </ul>
- * 主记录与台账是重试扫描、人工补消费的依据：已处理记录按 3 天过期，其余均不设 TTL。
+ * 主记录与台账是重试扫描、人工补消费的依据：已处理记录按 3 天过期，其余均不设 TTL；
+ * 发送记录按状态设 TTL：PENDING/SEND_FAILED 保留 7 天，SENT 保留 3 天，状态推进时重置 TTL。
  * </p>
  * <p>
  * 过期策略：
@@ -88,6 +95,11 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     private static final String LEDGER_SUFFIX = ":ledger";
 
     /**
+     * 发送记录层后缀，后接 messageId
+     */
+    private static final String SEND_SUFFIX = ":send:";
+
+    /**
      * 完成归档层后缀，后接按小时分桶的时间戳
      */
     private static final String DONE_SUFFIX = ":done:";
@@ -96,6 +108,16 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
      * 完成记录保留时长：按小时分桶的桶键 TTL，单条记录实际存活 72~73 小时
      */
     private static final Duration DONE_TTL = Duration.ofDays(3);
+
+    /**
+     * 关键发送记录保留时长：PENDING / SEND_FAILED，供补发与对账使用
+     */
+    private static final Duration SEND_KEY_TTL = Duration.ofDays(7);
+
+    /**
+     * 已完成发送记录保留时长：SENT，仅作短期对账
+     */
+    private static final Duration SEND_DONE_TTL = Duration.ofDays(3);
 
     /**
      * 完成归档分桶时间格式：按小时分桶，避免整层 TTL 被后续写入不断刷新而永不淘汰
@@ -329,6 +351,84 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     }
 
     /**
+     * 建档发送记录：同 messageId 重复建档保留首条，初始 PENDING 保留 7 天
+     *
+     * @param record 发送记录，messageId 不为空
+     */
+    @Override
+    public void recordSend(MqSendRecordVO<T> record) {
+        if (record == null || StrUtil.isEmpty(record.getMessageId())) {
+            log.warn("[MQ-v2] redis recorder.recordSend skip, blank messageId");
+            return;
+        }
+        if (record.getStatus() == null) {
+            record.setStatus(MqSendStatusEnum.PENDING);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (record.getCreateTime() == null) {
+            record.setCreateTime(now);
+        }
+        if (record.getStatusTime() == null) {
+            record.setStatusTime(now);
+        }
+        RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(record.getMessageId());
+        boolean created = bucket.setIfAbsent(record, ttlOf(record.getStatus()));
+        log.debug("[MQ-v2] redis recorder.recordSend {}, key={}, messageId={}", created ? "created" : "duplicated",
+            bucket.getName(), record.getMessageId());
+    }
+
+    /**
+     * 推进发送记录状态并按新状态重置 TTL，SENT 时补记发送时间，异常时留异常摘要
+     *
+     * @param messageId 消息ID
+     * @param status    目标状态
+     * @param error     失败原因，成功时为 null
+     */
+    @Override
+    public void updateSend(String messageId, MqSendStatusEnum status, Exception error) {
+        if (StrUtil.isEmpty(messageId) || status == null) {
+            log.debug("[MQ-v2] redis recorder.updateSend skip, blank messageId or status");
+            return;
+        }
+        RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(messageId);
+        MqSendRecordVO<T> record = bucket.get();
+        if (record == null) {
+            log.debug("[MQ-v2] redis recorder.updateSend miss, key={}, messageId={}", bucket.getName(), messageId);
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        record.setStatus(status);
+        record.setStatusTime(now);
+        if (status == MqSendStatusEnum.SENT) {
+            record.setSendTime(now);
+        }
+        if (error != null) {
+            record.setErrorMessage(error.getMessage());
+        }
+        bucket.set(record, ttlOf(status));
+        log.debug("[MQ-v2] redis recorder.updateSend to {}, key={}, messageId={}, ttl={}", status, bucket.getName(),
+            messageId, ttlOf(status));
+    }
+
+    /**
+     * 按消息ID回查发送记录
+     *
+     * @param messageId 消息ID
+     * @return 发送记录VO，不存在返回 null
+     */
+    @Override
+    public MqSendRecordVO<T> getSend(String messageId) {
+        if (StrUtil.isEmpty(messageId)) {
+            return null;
+        }
+        RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(messageId);
+        MqSendRecordVO<T> record = bucket.get();
+        log.debug("[MQ-v2] redis recorder.getSend {}, key={}, messageId={}", record == null ? "miss" : "hit",
+            bucket.getName(), messageId);
+        return record;
+    }
+
+    /**
      * 剥离厂商原始消息后复制主记录
      * <p>
      * 厂商原始消息（如 Spring AMQP Message）不保证可序列化且体积大，仅用于当次消费的确认与排查， 故不进入 Redis；业务负载与消息头完整保留，满足回灌需要。
@@ -350,6 +450,36 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
      */
     private RMap<String, MqMessageIncomeVO<R, T>> mainRecords(IMqContext<R, T> context) {
         return redissonClient.getMap(mainKey(context), CODEC);
+    }
+
+    /**
+     * 取指定消息的发送记录桶
+     *
+     * @param messageId 消息ID
+     * @return 发送记录桶
+     */
+    private RBucket<MqSendRecordVO<T>> sendRecordBucket(String messageId) {
+        return redissonClient.getBucket(sendKey(messageId), CODEC);
+    }
+
+    /**
+     * 按状态取发送记录 TTL：关键状态 7 天，已完成 3 天
+     *
+     * @param status 发送状态
+     * @return 保留时长
+     */
+    private Duration ttlOf(MqSendStatusEnum status) {
+        return status == MqSendStatusEnum.SENT ? SEND_DONE_TTL : SEND_KEY_TTL;
+    }
+
+    /**
+     * 发送记录键：记录器ID + 固定后缀 + messageId
+     *
+     * @param messageId 消息ID
+     * @return Redis 键
+     */
+    private String sendKey(String messageId) {
+        return KEY_PREFIX + recorderId + SEND_SUFFIX + messageId;
     }
 
     /**
