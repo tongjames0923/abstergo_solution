@@ -1,32 +1,34 @@
 package com.tbs.app.service.impl.oss;
 
+import com.tbs.app.config.OssUploadPolicyProperty;
 import com.tbs.app.constant.FileProcessI18nConstant;
+import com.tbs.app.service.AuditUserResolver;
 import com.tbs.app.service.oss.IOssFileService;
 import com.tbs.app.service.oss.OssObjectStream;
 import com.tbs.app.service.oss.OssUploadRequest;
 import com.tbs.app.service.oss.UploadTaskProgressManager;
+import com.tbs.app.vo.OssOrphanListingVO;
 import com.tbs.app.vo.UploadTaskProgressVO;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.time.TimeUtil;
 import com.tbs.oss.core.OssClient;
 import com.tbs.oss.core.ProgressListener;
-import com.tbs.oss.model.ListObjectsRequest;
-import com.tbs.oss.model.ObjectListing;
-import com.tbs.oss.model.ObjectMetadata;
-import com.tbs.oss.model.PresignedUrlRequest;
-import com.tbs.oss.model.PutObjectRequest;
-import com.tbs.oss.model.PutObjectResult;
+import com.tbs.oss.model.*;
+import com.tbs.shared.mapper.oss.SysFileMapper;
+import com.tbs.shared.pojo.entity.oss.SysFileEntity;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import jakarta.annotation.Resource;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-import java.util.UUID;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
 
 /**
  * OSS文件服务实现
@@ -39,6 +41,7 @@ import java.util.UUID;
  * @author abstergo
  * @since 1.0.0
  */
+@Slf4j
 @Service
 public class OssFileServiceImpl implements IOssFileService {
 
@@ -53,6 +56,11 @@ public class OssFileServiceImpl implements IOssFileService {
     private static final int DEFAULT_LIST_MAX_KEYS = 100;
 
     /**
+     * 文件登记状态：正常
+     */
+    private static final int FLAG_NORMAL = 1;
+
+    /**
      * 对象存储门面
      */
     @Resource
@@ -65,9 +73,22 @@ public class OssFileServiceImpl implements IOssFileService {
     private UploadTaskProgressManager uploadTaskProgressManager;
 
     /**
+     * OSS文件登记Mapper
+     */
+    @Resource
+    private SysFileMapper sysFileMapper;
+
+    /**
+     * 上传治理配置（大小上限、扩展名白名单）
+     */
+    @Resource
+    private OssUploadPolicyProperty ossUploadPolicyProperty;
+
+    /**
      * 上传文件
      * <p>
-     * 完成参数校验、默认键生成、附件头写入与进度采集编排后委托对象存储门面执行上传
+     * 完成参数校验、上传治理校验（大小与扩展名白名单）、默认键生成、附件头写入与进度采集编排后
+     * 委托对象存储门面执行上传，上传过程中流式计算MD5，成功后登记对象归属
      * </p>
      *
      * @param request 上传请求
@@ -79,11 +100,14 @@ public class OssFileServiceImpl implements IOssFileService {
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).i18n(FileProcessI18nConstant.OSS_FILE_EMPTY).throwIt();
         String key = StrUtil.isEmpty(request.getObjectKey()) ? generateObjectKey(request.getOriginalFilename())
             : request.getObjectKey();
+        assertUploadPolicy(request, key);
         boolean trackProgress = !StrUtil.isEmpty(request.getTaskId());
         if (trackProgress) {
             uploadTaskProgressManager.register(request.getTaskId(), request.getContentLength());
         }
-        PutObjectRequest.Builder builder = PutObjectRequest.builder(key).inputStream(request.getInputStream())
+        MessageDigest digest = newMd5Digest();
+        PutObjectRequest.Builder builder = PutObjectRequest.builder(key)
+            .inputStream(new DigestInputStream(request.getInputStream(), digest))
             .contentLength(request.getContentLength()).contentType(request.getContentType());
         applyAttachmentHeader(builder, key, request.getOriginalFilename());
         if (!StrUtil.isEmpty(request.getBucket())) {
@@ -92,7 +116,9 @@ public class OssFileServiceImpl implements IOssFileService {
         if (trackProgress) {
             attachProgressListener(builder, request.getTaskId());
         }
-        return ossClient.putObject(builder.build());
+        PutObjectResult result = ossClient.putObject(builder.build());
+        registerUpload(request, resolveBucket(request.getBucket()), key, HexFormat.of().formatHex(digest.digest()));
+        return result;
     }
 
     /**
@@ -171,6 +197,61 @@ public class OssFileServiceImpl implements IOssFileService {
             builder.bucketName(bucket);
         }
         return ossClient.listObjects(builder.build());
+    }
+
+    /**
+     * 分页查询孤儿对象
+     * <p>
+     * 按单页列举（不使用分隔符，避免目录被折叠为公共前缀而漏判）后与登记台账做差集，
+     * 每页固定一次对象列举与一次IN查询，不做全量扫描；仅返回未登记对象，不触发任何删除
+     * </p>
+     *
+     * @param prefix 对象键前缀（可选）
+     * @param marker 分页游标（可选）
+     * @param bucket 存储桶名（可选，缺省使用默认桶）
+     * @return 孤儿对象分页结果
+     */
+    @Override
+    public OssOrphanListingVO listOrphans(String prefix, String marker, String bucket) {
+        ListObjectsRequest.Builder builder = ListObjectsRequest.builder().prefix(prefix).marker(marker)
+            .maxKeys(DEFAULT_LIST_MAX_KEYS);
+        if (!StrUtil.isEmpty(bucket)) {
+            builder.bucketName(bucket);
+        }
+        ObjectListing listing = ossClient.listObjects(builder.build());
+        OssOrphanListingVO result = new OssOrphanListingVO();
+        result.setTruncated(listing.isTruncated());
+        result.setNextMarker(listing.getNextMarker());
+        List<ObjectInfo> objects = listing.getObjects();
+        if (objects == null || objects.isEmpty()) {
+            return result;
+        }
+        List<String> objectKeys = new ArrayList<>(objects.size());
+        for (ObjectInfo object : objects) {
+            objectKeys.add(object.getObjectKey());
+        }
+        String resolvedBucket = resolveBucket(bucket);
+        List<SysFileEntity> registered = sysFileMapper.query().where()
+            .equal(SysFileEntity::getBucketName, resolvedBucket).and()
+            .in(SysFileEntity::getObjectKey, objectKeys).and()
+            .equal(SysFileEntity::getFlag, FLAG_NORMAL).pour().fetch();
+        Set<String> registeredKeys = new HashSet<>(registered.size());
+        for (SysFileEntity entity : registered) {
+            registeredKeys.add(entity.getObjectKey());
+        }
+        List<OssOrphanListingVO.OssOrphanObjectVO> orphans = new ArrayList<>();
+        for (ObjectInfo object : objects) {
+            if (registeredKeys.contains(object.getObjectKey())) {
+                continue;
+            }
+            OssOrphanListingVO.OssOrphanObjectVO item = new OssOrphanListingVO.OssOrphanObjectVO();
+            item.setObjectKey(object.getObjectKey());
+            item.setFileSize(object.getContentLength());
+            item.setLastModified(object.getLastModified());
+            orphans.add(item);
+        }
+        result.setObjects(orphans);
+        return result;
     }
 
     /**
@@ -319,6 +400,109 @@ public class OssFileServiceImpl implements IOssFileService {
      */
     private String resolveBucket(String bucket) {
         return StrUtil.isEmpty(bucket) ? ossClient.getDefaultBucket() : bucket;
+    }
+
+    /**
+     * 校验上传内容是否满足治理策略
+     * <p>
+     * 服务层是全部上传入口的必经之路，在此拦截可避免绕过Controller的参数校验；
+     * 大小上限小于等于0、扩展名白名单为空均表示不限制
+     * </p>
+     *
+     * @param request 上传请求
+     * @param key     最终存储对象键（原始文件名缺失时用于取扩展名）
+     */
+    private void assertUploadPolicy(OssUploadRequest request, String key) {
+        long maxBytes = ossUploadPolicyProperty.getMaxFileSize().toBytes();
+        AssertUtil.isTrue(maxBytes > 0 && request.getContentLength() > maxBytes)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .i18n(FileProcessI18nConstant.OSS_UPLOAD_SIZE_EXCEEDED,
+                ossUploadPolicyProperty.getMaxFileSize().toMegabytes() + "MB").throwIt();
+        List<String> allowedExtensions = ossUploadPolicyProperty.getAllowedExtensions();
+        if (allowedExtensions == null || allowedExtensions.isEmpty()) {
+            return;
+        }
+        String extension = resolveExtension(request.getOriginalFilename(), key);
+        boolean allowed = !extension.isEmpty() && allowedExtensions.stream()
+            .anyMatch(item -> extension.equals(item.trim().toLowerCase(Locale.ROOT)));
+        AssertUtil.isTrue(!allowed).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .i18n(FileProcessI18nConstant.OSS_UPLOAD_EXTENSION_NOT_ALLOWED, extension).throwIt();
+    }
+
+    /**
+     * 解析文件扩展名
+     *
+     * @param originalFilename 原始文件名（可为空）
+     * @param key              存储对象键（原始文件名缺失时回退取末段）
+     * @return 小写且不含点的扩展名，无法解析时返回空串
+     */
+    private String resolveExtension(String originalFilename, String key) {
+        String fileName = StrUtil.isEmpty(originalFilename) ? key : originalFilename;
+        if (StrUtil.isEmpty(fileName)) {
+            return "";
+        }
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex < 0 || dotIndex == fileName.length() - 1 ? ""
+            : fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 创建MD5摘要器
+     *
+     * @return MD5摘要器
+     */
+    private MessageDigest newMd5Digest() {
+        try {
+            return MessageDigest.getInstance("MD5");
+        } catch (NoSuchAlgorithmException e) {
+            IllegalStateException error = new IllegalStateException(
+                I18nUtil.get(FileProcessI18nConstant.OSS_MD5_UNAVAILABLE), e);
+            AssertUtil.throwError(() -> error);
+            throw error;
+        }
+    }
+
+    /**
+     * 登记上传对象
+     * <p>
+     * 按“桶名+对象键”先查后写，重复上传覆盖同一行；登记失败只记录错误日志、不向上抛出：
+     * 此时对象已写入存储，若让调用方误判上传失败并重传，反而会产生真正的孤儿对象，
+     * 因此明确容忍登记缺失（可由孤儿查询接口事后发现）
+     * </p>
+     *
+     * @param request   上传请求
+     * @param bucket    实际存储桶名
+     * @param objectKey 存储对象键
+     * @param md5       文件MD5（32位小写）
+     */
+    private void registerUpload(OssUploadRequest request, String bucket, String objectKey, String md5) {
+        try {
+            SysFileEntity entity = sysFileMapper.query().where()
+                .equal(SysFileEntity::getBucketName, bucket).and()
+                .equal(SysFileEntity::getObjectKey, objectKey).pour().fetchOne();
+            boolean insert = entity == null;
+            if (insert) {
+                entity = new SysFileEntity();
+                entity.setBucketName(bucket);
+                entity.setObjectKey(objectKey);
+                entity.setCreateBy(AuditUserResolver.resolveCurrentUserId());
+            } else {
+                entity.setUpdateBy(AuditUserResolver.resolveCurrentUserId());
+            }
+            entity.setOriginalName(request.getOriginalFilename());
+            entity.setContentType(request.getContentType());
+            entity.setFileSize(request.getContentLength());
+            entity.setMd5(md5);
+            entity.setBizType(request.getBizType());
+            entity.setFlag(FLAG_NORMAL);
+            if (insert) {
+                sysFileMapper.insert(entity);
+            } else {
+                sysFileMapper.updateByPrimaryKeySelective(entity);
+            }
+        } catch (RuntimeException e) {
+            log.error("OSS对象登记失败，对象已写入存储但台账缺失, bucket={}, objectKey={}", bucket, objectKey, e);
+        }
     }
 
     /**

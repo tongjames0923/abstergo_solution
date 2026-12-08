@@ -64,6 +64,19 @@ export function listObjects(params) {
 }
 
 /**
+ * 分页查询孤儿对象（只读比对存储与登记台账，不提供删除）
+ * @param {Object} params - { prefix, marker, bucket }
+ * @returns {Promise} 孤儿对象分页结果（含 objects/truncated/nextMarker）
+ */
+export function listOrphanObjects(params) {
+  return request({
+    url: '/private/oss/orphan-objects',
+    method: 'get',
+    params
+  })
+}
+
+/**
  * 获取对象元数据
  * @param {string} objectKey - 存储对象键
  * @param {string} [bucket] - 存储桶

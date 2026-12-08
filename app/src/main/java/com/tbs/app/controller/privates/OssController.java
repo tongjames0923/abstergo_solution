@@ -1,20 +1,9 @@
 package com.tbs.app.controller.privates;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-
-import org.springframework.http.MediaType;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-
 import com.tbs.app.service.oss.IOssFileService;
 import com.tbs.app.service.oss.OssObjectStream;
 import com.tbs.app.service.oss.OssUploadRequest;
+import com.tbs.app.vo.OssOrphanListingVO;
 import com.tbs.app.vo.UploadTaskProgressVO;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
@@ -24,7 +13,6 @@ import com.tbs.oss.model.ObjectMetadata;
 import com.tbs.oss.model.PutObjectResult;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -33,6 +21,17 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * 对象存储控制器
@@ -74,6 +73,8 @@ public class OssController extends BaseController {
 	 *            存储桶（可选，缺省使用默认桶）
 	 * @param taskId
 	 *            上传任务ID（可选，用于进度轮询）
+	 * @param bizType
+	 *            业务类型标识（可选，随对象登记入库）
 	 * @return 上传结果，包含对象键与访问地址
 	 */
 	@PostMapping("upload")
@@ -81,17 +82,17 @@ public class OssController extends BaseController {
 	@Operation(summary = "上传文件", description = "上传文件到对象存储，可指定存储对象键与存储桶")
 	@ApiResponse(responseCode = "200", description = "成功上传文件", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
 	@PreAuthorize("@preAuthUtils.accountActived")
-	@NoLog
 	public AjaxResult upload(
 			@Parameter(name = "file", description = "上传的文件", required = true) @RequestParam("file") MultipartFile file,
 			@Parameter(name = "objectKey", description = "存储对象键，缺省自动生成") @RequestParam(value = "objectKey", required = false) String objectKey,
 			@Parameter(name = "bucket", description = "存储桶，缺省使用默认桶") @RequestParam(value = "bucket", required = false) String bucket,
-			@Parameter(name = "taskId", description = "上传任务ID，指定后可轮询上传进度") @RequestParam(value = "taskId", required = false) String taskId)
+			@Parameter(name = "taskId", description = "上传任务ID，指定后可轮询上传进度") @RequestParam(value = "taskId", required = false) String taskId,
+			@Parameter(name = "bizType", description = "业务类型标识，随对象登记入库") @RequestParam(value = "bizType", required = false) String bizType)
 			throws IOException {
 		OssUploadRequest request = OssUploadRequest.builder().inputStream(file.getInputStream())
 				.contentLength(file.getSize()).contentType(file.getContentType())
 				.originalFilename(file.getOriginalFilename()).objectKey(objectKey).bucket(bucket).taskId(taskId)
-				.build();
+				.bizType(bizType).build();
 		return successResult(ossFileService.upload(request));
 	}
 
@@ -133,7 +134,6 @@ public class OssController extends BaseController {
 	@Operation(summary = "下载文件", description = "以附件形式下载指定的存储对象")
 	@ApiResponse(responseCode = "200", description = "成功下载文件")
 	@PreAuthorize("@preAuthUtils.accountActived")
-	@NoLog
 	public void download(
 			@Parameter(name = "objectKey", description = "存储对象键", required = true) @RequestParam("objectKey") String objectKey,
 			@Parameter(name = "bucket", description = "存储桶，缺省使用默认桶") @RequestParam(value = "bucket", required = false) String bucket,
@@ -204,6 +204,32 @@ public class OssController extends BaseController {
 			@Parameter(name = "marker", description = "分页游标，取上一页返回的nextMarker") @RequestParam(value = "marker", required = false) String marker,
 			@Parameter(name = "bucket", description = "存储桶，缺省使用默认桶") @RequestParam(value = "bucket", required = false) String bucket) {
 		return successResult(ossFileService.listObjects(prefix, marker, bucket));
+	}
+
+	/**
+	 * 分页查询孤儿对象
+	 * <p>
+	 * 只读比对接口：返回存储中尚未登记的对象摘要，供人工判断；不提供任何删除动作
+	 * </p>
+	 *
+	 * @param prefix
+	 *            对象键前缀（可选）
+	 * @param marker
+	 *            分页游标（可选，取上一页返回的nextMarker）
+	 * @param bucket
+	 *            存储桶（可选，缺省使用默认桶）
+	 * @return 孤儿对象分页结果
+	 */
+	@GetMapping("orphan-objects")
+	@AjaxResponseType(OssOrphanListingVO.class)
+	@Operation(summary = "分页查询孤儿对象", description = "比对存储对象与登记台账，返回未登记对象的摘要信息")
+	@ApiResponse(responseCode = "200", description = "成功查询孤儿对象", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+	@PreAuthorize("@preAuthUtils.accountActived")
+	public AjaxResult orphanObjects(
+			@Parameter(name = "prefix", description = "对象键前缀") @RequestParam(value = "prefix", required = false) String prefix,
+			@Parameter(name = "marker", description = "分页游标，取上一页返回的nextMarker") @RequestParam(value = "marker", required = false) String marker,
+			@Parameter(name = "bucket", description = "存储桶，缺省使用默认桶") @RequestParam(value = "bucket", required = false) String bucket) {
+		return successResult(ossFileService.listOrphans(prefix, marker, bucket));
 	}
 
 	/**

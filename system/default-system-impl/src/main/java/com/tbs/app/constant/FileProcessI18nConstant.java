@@ -35,6 +35,21 @@ public final class FileProcessI18nConstant {
     public static final String OSS_TASK_ID_EMPTY = "oss.task.id.empty";
 
     /**
+     * 上传文件超限提示：上传文件不能超过{0}
+     */
+    public static final String OSS_UPLOAD_SIZE_EXCEEDED = "oss.upload.size.exceeded";
+
+    /**
+     * 上传文件类型不在白名单提示：不支持的文件类型：{0}
+     */
+    public static final String OSS_UPLOAD_EXTENSION_NOT_ALLOWED = "oss.upload.extension.not.allowed";
+
+    /**
+     * 文件摘要算法不可用提示（内部异常，非用户输入问题）
+     */
+    public static final String OSS_MD5_UNAVAILABLE = "oss.md5.unavailable";
+
+    /**
      * 下载唯一码为空校验提示：下载唯一码不能为空
      */
     public static final String OSS_DOWNLOAD_CODE_EMPTY = "oss.download.code.empty";

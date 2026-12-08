@@ -1,6 +1,6 @@
 package com.tbs.app.service.oss;
 
-import com.tbs.app.vo.UploadTaskProgressVO;
+import com.tbs.app.vo.OssOrphanListingVO;
 import com.tbs.app.vo.UploadTaskProgressVO;
 import com.tbs.oss.model.ObjectListing;
 import com.tbs.oss.model.ObjectMetadata;
@@ -97,6 +97,19 @@ public interface IOssFileService {
      * @return 预签名访问地址
      */
     String generatePresignedUrl(String objectKey, String type, Long expirationSeconds, String bucket);
+
+    /**
+     * 分页查询孤儿对象
+     * <p>
+     * 单页比对存储中已有对象与登记台账，仅返回未登记的对象摘要供人工确认，不做任何删除
+     * </p>
+     *
+     * @param prefix 对象键前缀（可选）
+     * @param marker 分页游标（可选，取上一页返回的nextMarker）
+     * @param bucket 存储桶名（可选，缺省使用默认桶）
+     * @return 孤儿对象分页结果
+     */
+    OssOrphanListingVO listOrphans(String prefix, String marker, String bucket);
 
     /**
      * 删除对象

@@ -84,6 +84,9 @@ tbs:
     access-key-secret: ${OSS_ACCESS_KEY_SECRET:minioadmin}
     default-bucket: ${OSS_DEFAULT_BUCKET:app-files}
     path-style-access: true
+    upload:
+      max-file-size: ${OSS_UPLOAD_MAX_FILE_SIZE:1024MB}
+      allowed-extensions: ${OSS_UPLOAD_ALLOWED_EXTENSIONS:doc,docx,xls,xlsx,ppt,pptx,pdf,txt,csv,md,json,xml,zip,rar,7z,gz,jpg,jpeg,png,gif,bmp,webp,svg,mp3,wav,mp4,avi,mov,apk,ipa,jar}
     download-code:
       storage: db
   wecom:

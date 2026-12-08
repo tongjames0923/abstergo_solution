@@ -788,4 +788,27 @@ CREATE TABLE `sys_event_action` (
   KEY `idx_event_action_flag` (`flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件动作绑定表';
 
+-- ----------------------------
+-- Table structure for sys_file
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_file`;
+CREATE TABLE `sys_file` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花算法生成）',
+  `bucket_name` varchar(255) DEFAULT NULL COMMENT '实际存储桶名称（默认桶已解析）',
+  `object_key` varchar(512) DEFAULT NULL COMMENT '存储对象键',
+  `original_name` varchar(255) DEFAULT NULL COMMENT '原始文件名',
+  `content_type` varchar(255) DEFAULT NULL COMMENT '内容类型',
+  `file_size` bigint DEFAULT NULL COMMENT '文件字节数',
+  `md5` varchar(32) DEFAULT NULL COMMENT '文件MD5（32位小写，流式计算）',
+  `biz_type` varchar(64) DEFAULT NULL COMMENT '业务类型标识（调用方传入）',
+  `create_by` bigint DEFAULT NULL COMMENT '创建者用户ID',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  `update_by` bigint DEFAULT NULL COMMENT '更新者用户ID',
+  `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
+  `flag` int DEFAULT NULL COMMENT '数据状态标志：1-正常，0-已删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_bucket_object` (`bucket_name`,`object_key`),
+  KEY `idx_flag` (`flag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='OSS文件登记表';
+
 SET FOREIGN_KEY_CHECKS = 1;

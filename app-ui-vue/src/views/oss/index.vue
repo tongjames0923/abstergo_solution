@@ -142,6 +142,7 @@
         drag
         multiple
         action=""
+        :accept="acceptAttr"
         :http-request="customUpload"
         :before-upload="beforeUpload"
         :show-file-list="false"
@@ -150,7 +151,9 @@
       >
         <i class="el-icon-upload" />
         <div class="el-upload__text">{{ $t('oss.dragTip') }}</div>
-        <div slot="tip" class="el-upload__tip">{{ $t('oss.uploadNote') }}</div>
+        <div slot="tip" class="el-upload__tip">
+          {{ $t('oss.uploadNote', { count: maxUploadCount, size: maxUploadMb }) }}
+        </div>
       </el-upload>
       <div v-if="uploadFileList.length > 0" class="upload-file-list">
         <div v-for="item in uploadFileList" :key="item.uid" class="upload-file-item">
@@ -257,16 +260,27 @@
 
 <script>
 import {
-  uploadObject,
-  getUploadProgress,
-  listObjects,
-  getObjectMetadata,
-  getPresignedUrl,
   deleteObject,
   deleteObjects,
-  downloadObject
+  downloadObject,
+  getObjectMetadata,
+  getPresignedUrl,
+  getUploadProgress,
+  listObjects,
+  uploadObject
 } from '@/api/oss'
 import DownloadCodePanel from './components/DownloadCodePanel'
+
+// 允许上传的扩展名：与后端 tbs.oss.upload.allowed-extensions 默认值保持同步，后端为最终裁决者
+const ACCEPT_EXTENSIONS = [
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf', 'txt', 'csv', 'md', 'json', 'xml',
+  'zip', 'rar', '7z', 'gz', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg',
+  'mp3', 'wav', 'mp4', 'avi', 'mov', 'apk', 'ipa', 'jar'
+]
+// 单文件大小上限（MB）：与后端 tbs.oss.upload.max-file-size 默认值保持同步
+const MAX_UPLOAD_MB = 1024
+// 单次上传文件数量上限：后端每次请求只接收一个文件，数量约束仅在前端生效
+const MAX_UPLOAD_COUNT = 20
 
 export default {
   name: 'OssManage',
@@ -291,6 +305,10 @@ export default {
       uploading: false,
       uploadForm: { prefix: '' },
       uploadFileList: [],
+      // 上传治理约束（仅用于提示与选择器过滤，后端为最终裁决）
+      acceptAttr: ACCEPT_EXTENSIONS.map(ext => '.' + ext).join(','),
+      maxUploadMb: MAX_UPLOAD_MB,
+      maxUploadCount: MAX_UPLOAD_COUNT,
 
       // 预签名相关
       presignedVisible: false,
@@ -538,7 +556,23 @@ export default {
       this.uploadVisible = true
     },
 
+    // 选择文件时前置校验类型、大小与数量，不合格文件不加入上传列表（后端仍会二次校验）
     beforeUpload(file) {
+      const name = (file.name || '').toLowerCase()
+      const dotIndex = name.lastIndexOf('.')
+      const ext = dotIndex < 0 ? '' : name.slice(dotIndex + 1)
+      if (!ACCEPT_EXTENSIONS.includes(ext)) {
+        this.$message.warning(this.$t('oss.fileTypeNotAllowed', { ext: ext || '-' }))
+        return false
+      }
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        this.$message.warning(this.$t('oss.fileTooLarge', { name: file.name, size: MAX_UPLOAD_MB }))
+        return false
+      }
+      if (this.uploadFileList.length >= MAX_UPLOAD_COUNT) {
+        this.$message.warning(this.$t('oss.tooManyFiles', { count: MAX_UPLOAD_COUNT }))
+        return false
+      }
       this.uploadFileList.push({
         uid: Date.now() + '-' + Math.random().toString(36).slice(2),
         name: file.name,
