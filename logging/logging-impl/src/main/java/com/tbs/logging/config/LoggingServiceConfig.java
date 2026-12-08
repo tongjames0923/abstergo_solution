@@ -51,8 +51,8 @@ public class LoggingServiceConfig {
     /**
      * 远程表格数据操作器
      * <p>
-     * 以 Dubbo 服务形式导出 {@link ITableDataHandler}（接口级注册）。消费方经注册中心的逐实例枚举
-     * 可将其列入处理器选项，也可按 (接口, business, version) 构建 Dubbo 集群引用后直接调用。
+     * 以 Dubbo 服务形式导出 {@link ITableDataHandler}（接口级注册）。消费方经注册中心的逐实例枚举 可将其列入处理器选项，也可按 (接口, business, version) 构建 Dubbo
+     * 集群引用后直接调用。
      * </p>
      *
      * @return 表格数据处理器远程实现
@@ -66,9 +66,8 @@ public class LoggingServiceConfig {
     /**
      * 泛化调用演示服务
      * <p>
-     * 接口与实现都只在本模块（不进 {@code logging-api}），使网关 classpath 上看不到接口类，
-     * 以此验证「零 jar、仅配置」的泛化调用链路。以 {@code group=demo} 发布，
-     * 供配置行 {@code business} 坐标命中；登记时留空 business 同样能命中（该维度不约束）。
+     * 接口与实现都只在本模块（不进 {@code logging-api}），使网关 classpath 上看不到接口类， 以此验证「零 jar、仅配置」的泛化调用链路。以 {@code group=demo} 发布， 供配置行
+     * {@code business} 坐标命中；登记时留空 business 同样能命中（该维度不约束）。
      * </p>
      *
      * @return 泛化调用演示服务实现
@@ -121,9 +120,8 @@ public class LoggingServiceConfig {
      * @return 接收器
      */
     @Bean
-    public IMqMessageReceiver<Message, LoggingRecordForm> loggingRecordReceiver(
-        IMqRecorder<Message, LoggingRecordForm> loggingRecordRecorder) {
-        return new LoggingRecordMessageReceiver(loggingRecordRecorder);
+    public IMqMessageReceiver<Message, LoggingRecordForm> loggingRecordReceiver() {
+        return new LoggingRecordMessageReceiver();
     }
 
     /**
@@ -139,7 +137,7 @@ public class LoggingServiceConfig {
     /**
      * 日志 v2 消费者（承载缓冲+批量入库），创建即注册进注册表，供分发段按负载类型回查
      *
-     * @param mapper                  日志数据访问
+     * @param mapper                        日志数据访问
      * @param loggingRecordConsumerRegistry 消费者注册表
      * @return 日志消费者
      */
