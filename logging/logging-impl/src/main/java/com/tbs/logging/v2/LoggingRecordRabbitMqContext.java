@@ -1,7 +1,6 @@
 package com.tbs.logging.v2;
 
 import com.tbs.logging.form.LoggingRecordForm;
-import com.tbs.mq.v2.impl.InMemoryMqRecorder;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import lombok.extern.slf4j.Slf4j;
@@ -44,10 +43,6 @@ public class LoggingRecordRabbitMqContext extends RabbitMqContext<LoggingRecordF
      * 上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一
      */
     private static final Long CONTEXT_ID = 2L;
-
-    public LoggingRecordRabbitMqContext() {
-        super(new InMemoryMqRecorder<>());
-    }
 
     /**
      * 业务负载类型，消费者注册与分发回查的路由键

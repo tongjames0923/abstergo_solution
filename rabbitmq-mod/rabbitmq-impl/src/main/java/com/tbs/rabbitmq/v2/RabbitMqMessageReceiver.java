@@ -7,7 +7,6 @@ import com.tbs.common.util.base.StrUtil;
 import com.tbs.mq.constants.MqHeaderConstants;
 import com.tbs.mq.v2.core.AbstractMqMessageReceiver;
 import com.tbs.mq.v2.core.IMqMessagePayloadConverter;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -41,8 +40,7 @@ import java.util.Map;
 public abstract class RabbitMqMessageReceiver<T extends Serializable> extends AbstractMqMessageReceiver<Message, T> {
 
     /**
-     * 业务标识消息头键，生产者需在消息头写入该字段作为幂等去重与人工排查的锚点；
-     * 与生产端写入的 {@link MqHeaderConstants#BUSINESS_ID} 保持单一真源
+     * 业务标识消息头键，生产者需在消息头写入该字段作为幂等去重与人工排查的锚点； 与生产端写入的 {@link MqHeaderConstants#BUSINESS_ID} 保持单一真源
      */
     public static final String BUSINESS_ID_HEADER = MqHeaderConstants.BUSINESS_ID;
 
@@ -56,20 +54,10 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     private MqPayloadConverterRegistry mqPayloadConverterRegistry;
 
     /**
-     * 构造 RabbitMQ 消息接收器
-     *
-     * @param recorder 消息记录器，接收段建档的执行方
-     */
-    public RabbitMqMessageReceiver(IMqRecorder<Message, T> recorder) {
-        super(recorder);
-    }
-
-    /**
      * 反序列化业务负载
      * <p>
-     * 消息头携带 {@code payloadType} 时走 v2 原生负载转换器（与生产端对称）：按 {@code payloadFormat}
-     * 选定转换器，以 {@code payloadType} 为目标类将消息体字节还原；无 {@code payloadType} 头时沿用厂商
-     * {@link MessageConverter} 兜底（兼容 v1 生产端直投）。
+     * 消息头携带 {@code payloadType} 时走 v2 原生负载转换器（与生产端对称）：按 {@code payloadFormat} 选定转换器，以 {@code payloadType}
+     * 为目标类将消息体字节还原；无 {@code payloadType} 头时沿用厂商 {@link MessageConverter} 兜底（兼容 v1 生产端直投）。
      * </p>
      *
      * @param message 厂商原始消息
@@ -81,7 +69,8 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
         Object payloadTypeHeader = message.getMessageProperties().getHeaders().get(MqHeaderConstants.PAYLOAD_TYPE);
         if (payloadTypeHeader == null) {
             T legacy = (T)messageConverter.fromMessage(message);
-            log.debug("[MQ-v2] deserialize via vendor converter (no payloadType header), deliveryTag={}, payloadType={}",
+            log.debug(
+                "[MQ-v2] deserialize via vendor converter (no payloadType header), deliveryTag={}, payloadType={}",
                 message.getMessageProperties().getDeliveryTag(), legacy == null ? null : legacy.getClass().getName());
             return legacy;
         }
@@ -91,11 +80,12 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
         IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(payloadFormat);
         try {
             T payload = (T)converter.convert(message.getBody(), Class.forName(payloadType));
-            log.debug("[MQ-v2] deserialize via payload converter, format={}, payloadType={}", payloadFormat, payloadType);
+            log.debug("[MQ-v2] deserialize via payload converter, format={}, payloadType={}", payloadFormat,
+                payloadType);
             return payload;
         } catch (ClassNotFoundException e) {
-            FormattedRuntimeException error = new FormattedRuntimeException(e,
-                I18nUtil.get("mq.v2.payload.deserialize.failed", payloadType));
+            FormattedRuntimeException error =
+                new FormattedRuntimeException(e, I18nUtil.get("mq.v2.payload.deserialize.failed", payloadType));
             AssertUtil.throwError(() -> error);
             throw error;
         }
@@ -146,8 +136,8 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     /**
      * 提取消息头
      * <p>
-     * 把 AMQP 头的任意类型值统一转为字符串，供消费链路按 {@link MqHeaderConstants} 中的键读取
-     * （如 {@link MqHeaderConstants#OPERATOR_ID} 操作人）；空值不保留。
+     * 把 AMQP 头的任意类型值统一转为字符串，供消费链路按 {@link MqHeaderConstants} 中的键读取 （如 {@link MqHeaderConstants#OPERATOR_ID}
+     * 操作人）；空值不保留。
      * </p>
      *
      * @param message 厂商原始消息

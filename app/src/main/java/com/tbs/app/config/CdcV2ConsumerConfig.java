@@ -76,8 +76,8 @@ public class CdcV2ConsumerConfig {
      * @return 接收器
      */
     @Bean
-    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver(IMqRecorder<Message, CdcEvent> cdcRecordRecorder) {
-        return new CdcMessageReceiver(cdcRecordRecorder);
+    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver() {
+        return new CdcMessageReceiver();
     }
 
     /**
@@ -118,9 +118,7 @@ public class CdcV2ConsumerConfig {
      * CDC 接收器薄壳：仅绑定传输层 Message 与负载 CdcEvent，接收编排全部由父类承担
      */
     static class CdcMessageReceiver extends RabbitMqMessageReceiver<CdcEvent> {
-        CdcMessageReceiver(IMqRecorder<Message, CdcEvent> recorder) {
-            super(recorder);
-        }
+
     }
 
     /**
