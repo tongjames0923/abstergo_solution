@@ -117,6 +117,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         int created = 0;
         int duplicated = 0;
         for (MqMessageIncomeVO<R, T> vo : messages) {
+            log.debug("[MQ-v2] recorder.record content, vo={}", vo);
             MqRecordVO<T> result = new MqRecordVO<>();
             if (vo == null || StrUtil.isEmpty(vo.getMessageId())) {
                 result.setMessageId(vo == null ? null : vo.getMessageId());
@@ -161,7 +162,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
         if (vo != null) {
             vo.setFlag(flag.getCode());
-            log.debug("[MQ-v2] recorder.updateFlag to {}, scope={}, messageId={}", flag, scopeKey(context), messageId);
+            log.debug("[MQ-v2] recorder.updateFlag to {}, scope={}, messageId={}, vo={}", flag, scopeKey(context),
+                messageId, vo);
         } else {
             log.debug("[MQ-v2] recorder.updateFlag miss, scope={}, messageId={}", scopeKey(context), messageId);
         }
@@ -185,7 +187,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             vo.setFlag(MqMessageStatusEnum.FAILED.getCode());
         }
         errorStoreOf(context).put(messageId, e);
-        log.debug("[MQ-v2] recorder.errorFlag to FAILED, scope={}, messageId={}", scopeKey(context), messageId, e);
+        log.debug("[MQ-v2] recorder.errorFlag to FAILED, scope={}, messageId={}, vo={}, error={}", scopeKey(context),
+            messageId, vo, e);
     }
 
     /**
@@ -204,8 +207,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         List<MqConsumeVO<T>> ledger =
             consumeLedgers.computeIfAbsent(scopeKey(context), k -> new CopyOnWriteArrayList<>());
         ledger.addAll(record);
-        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", record.size(),
-            scopeKey(context), ledger.size());
+        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}, rows={}", record.size(),
+            scopeKey(context), ledger.size(), record);
         return record.size();
     }
 
@@ -223,8 +226,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             return null;
         }
         MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
-        log.debug("[MQ-v2] recorder.get {}, scope={}, messageId={}", vo == null ? "miss" : "hit", scopeKey(context),
-            messageId);
+        log.debug("[MQ-v2] recorder.get {}, scope={}, messageId={}, vo={}", vo == null ? "miss" : "hit",
+            scopeKey(context), messageId, vo);
         return vo;
     }
 
@@ -250,8 +253,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             record.setStatusTime(now);
         }
         MqSendRecordVO<T> previous = sendRecords.putIfAbsent(record.getMessageId(), record);
-        log.debug("[MQ-v2] recorder.recordSend {}, messageId={}", previous == null ? "created" : "duplicated",
-            record.getMessageId());
+        log.debug("[MQ-v2] recorder.recordSend {}, messageId={}, record={}",
+            previous == null ? "created" : "duplicated", record.getMessageId(), record);
     }
 
     /**
@@ -281,7 +284,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         if (error != null) {
             record.setErrorMessage(error.getMessage());
         }
-        log.debug("[MQ-v2] recorder.updateSend to {}, messageId={}", status, messageId);
+        log.debug("[MQ-v2] recorder.updateSend to {}, messageId={}, retention={}, record={}", status, messageId,
+            retentionOf(status), record);
     }
 
     /**
@@ -304,9 +308,11 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             return record;
         }
         if (Duration.between(baseline, LocalDateTime.now()).compareTo(retentionOf(record.getStatus())) > 0) {
+            log.debug("[MQ-v2] recorder.getSend expired, messageId={}, record={}", messageId, record);
             sendRecords.remove(messageId, record);
             return null;
         }
+        log.debug("[MQ-v2] recorder.getSend hit, messageId={}, record={}", messageId, record);
         return record;
     }
 

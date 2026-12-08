@@ -58,10 +58,19 @@ public class SimpleMqRecorderRegistry implements IMqRecorderRegistry, IStartup {
         bindMap.remove(contextId);
     }
 
+    /**
+     * 按上下文ID解析记录器：未绑定或绑定失效时回落默认内存记录器
+     *
+     * @param contextId 上下文ID，可为空
+     * @return 记录器，不为空
+     */
     @Override
     public IMqRecorder getRecorder(Long contextId) {
-        Long recorderId = bindMap.get(contextId);
-        return recorderMap.getOrDefault(recorderId, inMemoryMqRecorder);
+        Long recorderId = contextId == null ? null : bindMap.get(contextId);
+        IMqRecorder recorder = recorderId == null ? null : recorderMap.get(recorderId);
+        log.debug("[MQ-v2] recorder registry resolve, contextId={}, recorderId={}, source={}", contextId, recorderId,
+            recorder == null ? "in-memory fallback" : "registered");
+        return recorder == null ? inMemoryMqRecorder : recorder;
     }
 
     @Override

@@ -34,6 +34,8 @@ logging:
     com.tbs.mq.v2: debug
     com.tbs.rabbitmq.v2: debug
     com.tbs.logging.v2: debug
+    # Redis 记录器日志（不在 com.tbs.mq.v2 包下，需单独放开）
+    com.tbs.redis.mq.RedisMqRecorder: debug
     # 自动填充能力验证：开启后可在 insertList/insertSelective 前看到“自动填充字段[..id], 填充值=..”日志，证明填充逐条生效
     com.tbs.sql.interceptor: debug
     com.tbs.sql.provider: debug

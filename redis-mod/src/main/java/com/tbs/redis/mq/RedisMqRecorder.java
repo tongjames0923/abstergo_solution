@@ -191,6 +191,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         int created = 0;
         int duplicated = 0;
         for (MqMessageIncomeVO<R, T> vo : messages) {
+            MqMessageIncomeVO<R, T> stored = vo == null ? null : detach(vo);
+            log.debug("[MQ-v2] redis recorder.record content, vo={}", stored);
             MqRecordVO<T> result = new MqRecordVO<>();
             if (vo == null || StrUtil.isEmpty(vo.getMessageId())) {
                 result.setMessageId(vo == null ? null : vo.getMessageId());
@@ -201,7 +203,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
                 continue;
             }
             // ponytail: 逐条 HSETNX，批大小在百级时仍是一次批量建档内 N 次往返；若成为瓶颈改用 RBatch 一次发送
-            boolean isNew = main.putIfAbsent(vo.getMessageId(), detach(vo)) == null;
+            boolean isNew = main.putIfAbsent(vo.getMessageId(), stored) == null;
             if (isNew) {
                 created++;
             } else {
@@ -246,7 +248,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             return;
         }
         main.put(messageId, vo);
-        log.debug("[MQ-v2] redis recorder.updateFlag to {}, key={}, messageId={}", flag, mainKey(context), messageId);
+        log.debug("[MQ-v2] redis recorder.updateFlag to {}, key={}, messageId={}, vo={}", flag, mainKey(context),
+            messageId, vo);
     }
 
     /**
@@ -265,8 +268,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         done.put(messageId, vo);
         done.expire(DONE_TTL);
         mainRecords(context).remove(messageId);
-        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, messageId={}, ttlDays={}", doneKey, messageId,
-            DONE_TTL.toDays());
+        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, messageId={}, ttlDays={}, vo={}", doneKey,
+            messageId, DONE_TTL.toDays(), vo);
     }
 
     /**
@@ -292,7 +295,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             log.error("[MQ-v2] redis recorder.errorFlag persist exception failed, key={}, messageId={}",
                 errorKey(context), messageId, storeError);
         }
-        log.debug("[MQ-v2] redis recorder.errorFlag to FAILED, key={}, messageId={}", mainKey(context), messageId, e);
+        log.debug("[MQ-v2] redis recorder.errorFlag to FAILED, key={}, messageId={}, vo={}, error={}",
+            mainKey(context), messageId, get(context, messageId), e);
     }
 
     /**
@@ -323,7 +327,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         }
         RList<MqConsumeVO<T>> ledger = redissonClient.getList(ledgerKey(context), CODEC);
         ledger.addAll(rows);
-        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}", rows.size(), ledgerKey(context));
+        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}, rows={}", rows.size(),
+            ledgerKey(context), rows);
         return rows.size();
     }
 
@@ -345,8 +350,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             return null;
         }
         MqMessageIncomeVO<R, T> vo = mainRecords(context).get(messageId);
-        log.debug("[MQ-v2] redis recorder.get {}, key={}, messageId={}", vo == null ? "miss" : "hit", mainKey(context),
-            messageId);
+        log.debug("[MQ-v2] redis recorder.get {}, key={}, messageId={}, vo={}", vo == null ? "miss" : "hit",
+            mainKey(context), messageId, vo);
         return vo;
     }
 
@@ -373,8 +378,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         }
         RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(record.getMessageId());
         boolean created = bucket.setIfAbsent(record, ttlOf(record.getStatus()));
-        log.debug("[MQ-v2] redis recorder.recordSend {}, key={}, messageId={}", created ? "created" : "duplicated",
-            bucket.getName(), record.getMessageId());
+        log.debug("[MQ-v2] redis recorder.recordSend {}, key={}, messageId={}, record={}",
+            created ? "created" : "duplicated", bucket.getName(), record.getMessageId(), record);
     }
 
     /**
@@ -406,8 +411,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             record.setErrorMessage(error.getMessage());
         }
         bucket.set(record, ttlOf(status));
-        log.debug("[MQ-v2] redis recorder.updateSend to {}, key={}, messageId={}, ttl={}", status, bucket.getName(),
-            messageId, ttlOf(status));
+        log.debug("[MQ-v2] redis recorder.updateSend to {}, key={}, messageId={}, ttl={}, record={}", status,
+            bucket.getName(), messageId, ttlOf(status), record);
     }
 
     /**
@@ -423,8 +428,8 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         }
         RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(messageId);
         MqSendRecordVO<T> record = bucket.get();
-        log.debug("[MQ-v2] redis recorder.getSend {}, key={}, messageId={}", record == null ? "miss" : "hit",
-            bucket.getName(), messageId);
+        log.debug("[MQ-v2] redis recorder.getSend {}, key={}, messageId={}, record={}", record == null ? "miss" : "hit",
+            bucket.getName(), messageId, record);
         return record;
     }
 
