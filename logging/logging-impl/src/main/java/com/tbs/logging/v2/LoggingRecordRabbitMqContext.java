@@ -42,7 +42,7 @@ public class LoggingRecordRabbitMqContext extends RabbitMqContext<LoggingRecordF
     /**
      * 上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一
      */
-    private static final Long CONTEXT_ID = 2L;
+    private static final Long CONTEXT_ID = 20002L;
 
     /**
      * 业务负载类型，消费者注册与分发回查的路由键

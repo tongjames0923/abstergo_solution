@@ -35,7 +35,7 @@ public class CdcV2ConsumerConfig {
     /**
      * 消费上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一（日志上下文占用 2）
      */
-    private static final Long CDC_CONTEXT_ID = 3L;
+    private static final Long CDC_CONTEXT_ID = 20003L;
 
     /**
      * CDC 消息单飞抢占器（Redis 实现，保证同一消息在集群内不被并行重处理）
