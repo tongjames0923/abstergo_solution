@@ -12,6 +12,7 @@ Redis 模块（`com.tbs:redis`）是基于 **Redisson**（`redisson-spring-boot-
 | 键值存储 | `RedisDataHolder` | common：`IDataHolder` / `IMatchKeyFounder` |
 | 分布式锁 | `RedissonLockProvider` / `RedissonLock` | lock（async 模块）：`ILockProvider` |
 | 事件广播 | `AbstractRedisEventSupport` / `SimpleRedisEventSupport` | broadcast（async 模块）：`IDistributedBusSupport` 等 |
+| 跨服务缓存失效 | `RedisCacheInvalidationPublisher` / `RedisCacheInvalidationSubscriber` | cache-api：`ICacheInvalidationPublisher` / `ICacheInvalidationHandler` |
 | 任务持久化 | `RedisTaskStore` | schedule（async 模块）：`TaskStore` |
 | MQ v2 协作 | `RedisMqRecorder` / `RedisMqMessageMonopolizer` | mq-api：`IMqRecorder` / `IMqMessageMonopolizer` |
 

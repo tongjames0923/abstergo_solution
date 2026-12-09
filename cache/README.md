@@ -430,6 +430,30 @@ tbs:
 | `record-stats` | boolean | false | 启用后 `cache.stats()` 可获取命中率 |
 | `allow-null-values` | boolean | **true** | 允许缓存 null 标记 |
 
+### 跨服务缓存失效（tbs.cache.invalidation，需 redis-mod）
+
+服务 A 调用 `evict`/`clear` 后，通过 Redis Pub/Sub 广播失效事件；其他服务收到后只清除本进程缓存副本，共享层由发布方清除一次。
+
+```yaml
+tbs:
+  cache:
+    invalidation:
+      enabled: true                       # 总开关，默认 false
+      channel: tbs.cache.invalidation     # 广播频道
+```
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `enabled` | boolean | false | 启用跨服务失效；未引入 redis-mod 时无发布实现，保持关闭即可 |
+| `channel` | String | `tbs.cache.invalidation` | Pub/Sub 频道名，同一套服务须保持一致 |
+
+实现要点：
+
+- 发布：挂在 `onEvicted`/`onCleared`（清除完成之后），只对缓存管理器暴露的顶层缓存发布一次；层级缓存不重复发布。
+- 接收：`LocalCacheInvalidationHandler` 只清多级缓存的 L1（进程内层），走 `evictSilently/clearSilently`，不触发监听、不回环广播。
+- 键传输：Base64 编码的 Java 序列化字节，避免 JSON 对 `SimpleKey` 等键类型失真；不可序列化的键退化为整缓存失效。
+- Pub/Sub 为即发即弃，偶发丢失由各服务自身 TTL 兜底；接收端按 `sourceNodeId` 忽略自发事件。
+
 ### Redisson 引擎（tbs.redission.cache，RedissonCacheProperty，redis-mod）
 
 ```yaml
