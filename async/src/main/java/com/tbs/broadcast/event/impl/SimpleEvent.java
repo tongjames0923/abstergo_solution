@@ -6,6 +6,7 @@ import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.base.StrUtil;
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
@@ -153,5 +154,23 @@ public class SimpleEvent implements IEvent {
      */
     public void setEventPriority(int eventPriority) {
         this.eventPriority = eventPriority;
+    }
+
+    /**
+     * 输出可读的事件摘要，事件数据按 UTF-8 解码并截断，避免日志中出现原始字节数组
+     *
+     * @return 事件摘要字符串
+     */
+    @Override
+    public String toString() {
+        String data = eventData == null ? null : new String(eventData, StandardCharsets.UTF_8);
+        if (data != null && data.length() > 512) {
+            data = data.substring(0, 512) + "...(len=" + eventData.length + ")";
+        }
+        return "SimpleEvent{eventId='" + eventId + '\''
+            + ", eventName='" + eventName + '\''
+            + ", eventPriority=" + eventPriority
+            + ", eventDataClass='" + eventDataClass + '\''
+            + ", eventData=" + data + '}';
     }
 }

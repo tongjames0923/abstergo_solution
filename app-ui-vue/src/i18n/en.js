@@ -563,7 +563,17 @@ export default {
     operation: 'Operation',
     clear: 'Clear Cache',
     refresh: 'Refresh',
-    confirmClear: 'Are you sure to clear all caches?'
+    confirmClear: 'Are you sure to clear all caches?',
+    manualEvict: 'Manual Evict',
+    manualEvictTip: 'Enter the cache name and key directly. Leave the key empty to clear the whole cache. The name must match an actual cache.',
+    cacheName: 'Cache Name',
+    cacheNamePlaceholder: 'Enter cache name',
+    evictKey: 'Cache Key (Optional)',
+    evictKeyPlaceholder: 'Leave empty to clear the whole cache',
+    cacheNameRequired: 'Cache name is required',
+    confirmManualEvict: 'Clear cache "{name}"{keyTip}? This cannot be undone!',
+    confirmManualEvictKey: ' key "{key}"',
+    confirmManualEvictAll: ' (all entries)'
   },
 
   // Data Handling
