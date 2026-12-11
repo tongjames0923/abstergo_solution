@@ -4,7 +4,7 @@ import com.tbs.broadcast.dispatcher.AbstractEventDispatcher;
 import com.tbs.broadcast.dispatcher.IDistributedDispatcherSupport;
 import com.tbs.broadcast.enums.HandleMode;
 import com.tbs.broadcast.publisher.IPublishResult;
-import com.tbs.broadcast.publisher.IPublisher;
+import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.common.util.framework.SpringUtil;
 import lombok.Getter;
 import lombok.Setter;
@@ -84,19 +84,19 @@ public class SimpleEventDispatcher extends AbstractEventDispatcher {
 	 *
 	 * @param result 事件发布结果，包含事件、发布者和处理模式等信息
 	 * @see HandleMode
-	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#recive(IPublishResult)
-	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#reciveAsync(IPublishResult,
-	 *      IPublisher)
+	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#receive(IPublishResult)
+	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#receiveAsync(IPublishResult,
+	 *      IPublisherIdentity)
 	 */
 	@Override
 	public void handleEvent(IPublishResult result) {
 		getSubscribers().stream().forEach(subscriber -> {
 			if (subscriber.supportEvent(result.getEvent().getEventId(), result.getEvent().getEventName())
-					&& subscriber.supportPublisher(result.getPublisher())) {
+					&& subscriber.supportPublisher(result.getPublisherIdentity())) {
 				if (result.getHandleMode() == HandleMode.SYNC) {
-					subscriber.recive(result);
+					subscriber.receive(result);
 				} else {
-					subscriber.reciveAsync(result, result.getPublisher());
+					subscriber.receiveAsync(result, result.getPublisherIdentity());
 				}
 			}
 		});
@@ -107,16 +107,16 @@ public class SimpleEventDispatcher extends AbstractEventDispatcher {
 	/**
 	 * 获取分布式分发支持实例
 	 * <p>
-	 * 返回用于支持分布式环境下事件分发的实例。
+	 * 返回用于支持分布式环境下事件分发的实例，首次获取后缓存结果。
 	 *
-	 * @return 分布式分发支持实例的Optional包装，如果未设置则返回空Optional
+	 * @return 分布式分发支持实例的Optional包装，如果不存在则返回空Optional
 	 * @see IDistributedDispatcherSupport
 	 */
 	@Override
 	public Optional<IDistributedDispatcherSupport> getDistributedDispatcherSupport() {
-		if (distributedDispatcherSupport == null) {
+		if (dispatcherSupport == null) {
 			synchronized (this) {
-				if (distributedDispatcherSupport == null) {
+				if (dispatcherSupport == null) {
 					dispatcherSupport = SpringUtil.getBeanOptional(IDistributedDispatcherSupport.class);
 				}
 			}
