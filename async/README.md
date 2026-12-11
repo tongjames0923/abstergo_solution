@@ -146,15 +146,15 @@ OrderPayload payload = (OrderPayload) event.getDeserializedData();
 
 #### 发布事件
 
-`IPublisher` 方法：`publish(IEvent, HandleMode)`、`pushlishSync(IEvent)`、`pushlishAsync(IEvent)`（方法名拼写确为 `pushlish`，使用时注意）、`getPublisherId()`（来自身份契约 `IPublisherIdentity`；历史方法 `getPushlisherId()` 拼写有误，已标注 `@Deprecated`）。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
+`IPublisher` 方法：`publish(IEvent, HandleMode)`、`publishSync(IEvent)`、`publishAsync(IEvent)`、`getPublisherId()`（来自身份契约 `IPublisherIdentity`）。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
 
 ```java
 @Resource
 private IPublisher eventPublisher;
 
 public void onOrderPaid(Order order) {
-    eventPublisher.pushlishAsync(new OrderPaidEvent(order.getId()));  // 异步发布
-    // 或 eventPublisher.pushlishSync(event)  同步发布
+    eventPublisher.publishAsync(new OrderPaidEvent(order.getId()));  // 异步发布
+    // 或 eventPublisher.publishSync(event)  同步发布
 }
 ```
 

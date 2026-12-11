@@ -6,7 +6,8 @@ import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.thread.IThreadPoolManager;
 import com.tbs.thread.impl.SimpleThreadRequest;
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 抽象订阅者类
@@ -16,8 +17,12 @@ import lombok.extern.slf4j.Slf4j;
  *
  * @author abstergo
  */
-@Slf4j
 public abstract class AbstractSubscriber {
+
+	/**
+	 * 日志记录器
+	 */
+	private static final Logger logger = LoggerFactory.getLogger(AbstractSubscriber.class);
 
 	/**
 	 * 线程池管理器，用于异步处理事件
@@ -95,11 +100,11 @@ public abstract class AbstractSubscriber {
 		try {
 			int result = onReceive(event.getEvent(), event.getPublisherIdentity());
 			if (result != RECEIVE_SUCCESS) {
-				log.warn("订阅者{}处理事件{}返回{}，框架不跟踪处理结果，请由订阅者自行重试", getSubscriberId(),
+				logger.warn("订阅者{}处理事件{}返回{}，框架不跟踪处理结果，请由订阅者自行重试", getSubscriberId(),
 						event.getEvent().getEventId(), result);
 			}
 		} catch (Exception e) {
-			log.error("订阅者{}处理事件{}异常，框架不重试，请由订阅者自行保证幂等", getSubscriberId(),
+			logger.error("订阅者{}处理事件{}异常，框架不重试，请由订阅者自行保证幂等", getSubscriberId(),
 					event.getEvent().getEventId(), e);
 		}
 	}
