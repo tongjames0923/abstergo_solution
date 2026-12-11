@@ -156,12 +156,13 @@ mqMessageProducer.send(envelope);
 
 ## rabbitmq-broadcast - 分布式事件广播
 
-将 async 模块的进程内事件系统桥接到 RabbitMQ 实现跨节点分发，**已整体运行在 v2 链路**：
+在启动类标注 `@EnableTbsRabbitMqBroadcast` 后，将 async 模块的进程内事件系统桥接到 RabbitMQ 实现跨节点分发，**已整体运行在 v2 链路**。与 Redis 广播同时标注时，Redis 支持以 `@Primary` 优先被事件总线选中。
 
 - `AbstractRabbitMqSupport<T>`：`extends RabbitMqContext<T>`（复用 v2 自装配容器与接收→建档→分发→确认全链路），同时实现 async 的 `IDistributedBusSupport<T>`、`IDistributedDispatcherSupport` 与 common 的 `IDataBridge<T, IPublishResult>`——消费动作即把负载交回分布式事件系统；
-- **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；
+- **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；广播交换机为 fanout，routeKey 不参与路由；
+- **即开即用**：`RabbitMqBroadcastConfig` 自动装配 `SimpleRabbitMqSupport`（可用同类型 Bean 覆盖）与广播负载的记录器/接收器/分发器，业务侧无需手工注册；记录器实现类由 `recorderImpl` 配置驱动切换（默认 `InMemoryMqRecorder`，模块不依赖 redis）；单飞抢占器与消费者注册表复用宿主 MQ v2 基础设施 Bean；
 - `SimpleRabbitMqSupport`：内置 `SimpleDistributedAcceptedPublishResult` 负载的开箱实现；
-- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：`exchangeName`（默认 `tbs.broadcast.exchange`）、`queueName`（默认 `tbs.broadcast.queue`）、`routingKey`、`nodeId`、`contextId`（默认 1，广播链路的记录层作用域身份）、`messageTtl`（默认 60000）、`consumerConcurrency`、`deadLetterExchange/Queue`。
+- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：`exchangeName`（默认 `tbs.broadcast.fanout.exchange`）、`exchangeType`（默认 `FANOUT`，扇出到所有实例队列）、`queueName`（默认 `tbs.broadcast.queue`，实际队列名为 `{queueName}.{nodeId}`）、`nodeId`（为空时启动时生成 UUID）、`routingKey`（fanout 忽略）、`contextId`（默认 1，广播链路的记录层作用域身份）、`recorderImpl`（记录器实现类，为空默认 `InMemoryMqRecorder`，须提供 public 无参构造）、`messageTtl`（默认 60000）、`consumerConcurrency`、`deadLetterExchange/Queue`。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。
 
 ## rabbitmq-logging - 日志采集通道
 
@@ -180,4 +181,5 @@ mqMessageProducer.send(envelope);
 2. **nak 不 requeue**：建档失败即拒收，依赖厂商背压重投队列恢复；持续建档失败表现为消费侧背压，而非消息丢失到死信。
 3. **上下文记录层不落库即无重试**：当前版本重试扫描/回灌组件尚未落地（mq-mod README 注意事项 3），`IMqRecorder` 内存实现重启即清空——生产部署必须配持久化记录实现。
 4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用：广播链路 1，日志链路 2，CDC 链路 3）。
-5. **批量建档仍逐条 ack**：`consumerBatchEnabled` 只合并建档写入，确认粒度不变。
+5. **广播为 fan-out 模型**：广播链路使用 FanoutExchange，每个实例以 `{queueName}.{nodeId}` 独立队列绑定，`routingKey` 不参与路由。未配置 `node-id` 时每次启动生成新 UUID，静态持久化队列不会自动删除，需部署侧配置稳定节点标识或定期清理旧队列。为避免与存量 direct exchange 类型冲突，默认交换机名已调整为 `tbs.broadcast.fanout.exchange`；若通过配置覆盖为旧名，RabbitMQ 会报 406 `PRECONDITION_FAILED`，需先确认旧 exchange 已清理。
+6. **批量建档仍逐条 ack**：`consumerBatchEnabled` 只合并建档写入，确认粒度不变。

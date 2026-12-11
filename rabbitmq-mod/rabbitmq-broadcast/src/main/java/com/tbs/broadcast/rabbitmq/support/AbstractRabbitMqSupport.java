@@ -4,9 +4,9 @@ import com.tbs.broadcast.bus.IDistributedBusSupport;
 import com.tbs.broadcast.dispatcher.IDistributedDispatcherSupport;
 import com.tbs.broadcast.dispatcher.IEventDispatcher;
 import com.tbs.broadcast.publisher.IPublishResult;
+import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
 import com.tbs.common.context.IOperatorContext;
 import com.tbs.common.data.IDataBridge;
-import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
 import com.tbs.mq.constants.MqHeaderConstants;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
@@ -15,13 +15,13 @@ import com.tbs.mq.v2.vo.MqMessageOutcomeVO;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.ResolvableType;
 
-import jakarta.annotation.Resource;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
@@ -80,7 +80,7 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
     public void registerAsConsumer() {
         consumerRegistry.register(this, getMessagePayloadType());
         log.info("[Broadcast] RabbitMQ广播支持已注册为v2消费者, payloadType={}, queue={}",
-            getMessagePayloadType().getName(), property.getQueueName());
+            getMessagePayloadType().getName(), broadcastQueueName());
     }
 
     /**
@@ -93,12 +93,21 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
      */
     @Override
     protected MqConsumerProperties getMqConsumerProperties() {
-        return MqConsumerProperties.builder(property.getQueueName()).exchange(property.getExchangeName())
-            .routingKey(property.getRoutingKey()).concurrency(property.getConsumerConcurrency())
-            .maxRetryCount(property.getMaxRetryCount()).acknowledgeMode(AcknowledgeMode.MANUAL)
-            .messageTtl(property.getMessageTtl())
+        return MqConsumerProperties.builder(broadcastQueueName()).exchange(property.getExchangeName())
+            .exchangeType(property.getExchangeType()).routingKey(property.getRoutingKey())
+            .concurrency(property.getConsumerConcurrency()).maxRetryCount(property.getMaxRetryCount())
+            .acknowledgeMode(AcknowledgeMode.MANUAL).messageTtl(property.getMessageTtl())
             .deadLetterExchange(property.getDeadLetterExchange())
             .build();
+    }
+
+    /**
+     * 广播队列名：基础队列名 + 节点ID，保证每个实例独占持久化队列
+     *
+     * @return 当前实例的广播队列名
+     */
+    private String broadcastQueueName() {
+        return property.getQueueName() + "." + property.getNodeId();
     }
 
     /**
