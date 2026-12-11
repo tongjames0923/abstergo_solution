@@ -1,6 +1,6 @@
 package com.tbs.rabbitmqbroadcast.annotation;
 
-import com.tbs.rabbitmqbroadcast.config.RabbitMqBroadcastConfig;
+import com.tbs.rabbitmqbroadcast.config.RabbitMqBroadcastAutoRegister;
 import org.springframework.context.annotation.Import;
 
 import java.lang.annotation.*;
@@ -15,7 +15,7 @@ import java.lang.annotation.*;
  * @author tongj
  * @since 1.0.0
  */
-@Import(RabbitMqBroadcastConfig.class)
+@Import(RabbitMqBroadcastAutoRegister.class)
 @Retention(RetentionPolicy.RUNTIME)
 @Inherited
 @Target(ElementType.TYPE)
