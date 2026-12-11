@@ -50,7 +50,8 @@ public interface IPublisher extends IPublisherIdentity {
 	/**
 	 * 同步发布事件
 	 * <p>
-	 * 将指定的事件以同步模式发布到事件总线中。同步模式下，事件会在当前线程中立即处理
+	 * 将指定的事件以同步模式发布到事件总线中。两种模式的发布均只入队后立即返回，
+	 * 区别在于订阅者的执行位置：同步模式下由派发线程内联调用订阅者
 	 *
 	 * @param event 要发布的事件对象，不能为null
 	 * @return 事件发布结果，包含事件处理的相关信息
@@ -62,7 +63,7 @@ public interface IPublisher extends IPublisherIdentity {
 	/**
 	 * 异步发布事件
 	 * <p>
-	 * 将指定的事件以异步模式发布到事件总线中。异步模式下，事件会被放入队列中等待处理
+	 * 将指定的事件以异步模式发布到事件总线中。异步模式下订阅者经线程池执行，不占用派发线程
 	 *
 	 * @param event 要发布的事件对象，不能为null
 	 * @return 事件发布结果，包含事件处理的相关信息

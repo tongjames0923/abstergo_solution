@@ -4,7 +4,6 @@ import com.tbs.broadcast.event.IEvent;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.util.base.StrUtil;
 import lombok.extern.slf4j.Slf4j;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.util.SerializationUtils;
 
 import java.util.Optional;
@@ -37,7 +36,7 @@ public class SimpleEvent implements IEvent {
 	private String eventDataClass;
 
 	/**
-	 * 事件优先级，默认为0
+	 * 事件优先级，默认为0；数值越小越先被分发，同优先级按入队先后（FIFO）
 	 */
 	private int eventPriority = 0;
 
@@ -141,5 +140,16 @@ public class SimpleEvent implements IEvent {
 	@Override
 	public int getEventPriority() {
 		return eventPriority;
+	}
+
+	/**
+	 * 设置事件优先级
+	 * <p>
+	 * 数值越小越先被分发，同优先级按入队先后（FIFO），默认0
+	 *
+	 * @param eventPriority 事件优先级数值
+	 */
+	public void setEventPriority(int eventPriority) {
+		this.eventPriority = eventPriority;
 	}
 }

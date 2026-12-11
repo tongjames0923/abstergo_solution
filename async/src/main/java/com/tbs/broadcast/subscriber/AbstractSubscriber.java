@@ -1,20 +1,22 @@
 package com.tbs.broadcast.subscriber;
 
-import com.tbs.broadcast.enums.EventStatusEnum;
 import com.tbs.broadcast.event.IEvent;
 import com.tbs.broadcast.publisher.IPublishResult;
 import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.thread.IThreadPoolManager;
 import com.tbs.thread.impl.SimpleThreadRequest;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 抽象订阅者类
  * <p>
- * 定义了订阅者的基本行为和框架，具体订阅者应继承此类并实现相关抽象方法。 提供了同步和异步事件处理机制，以及事件处理结果的处理逻辑。
+ * 定义了订阅者的基本行为和框架，具体订阅者应继承此类并实现相关抽象方法。 提供了同步和异步事件处理机制，
+ * 处理结果仅用于日志记录，框架不维护事件状态、不做重试，幂等由订阅者自行保证。
  *
  * @author abstergo
  */
+@Slf4j
 public abstract class AbstractSubscriber {
 
 	/**
@@ -82,32 +84,23 @@ public abstract class AbstractSubscriber {
 	protected abstract int onReceive(IEvent event, IPublisherIdentity publisher);
 
 	/**
-	 * 接收并处理事件结果
+	 * 接收并处理事件
 	 * <p>
-	 * 根据onReceive方法的返回值设置事件的最终状态
+	 * 只负责调用子类的处理逻辑并对结果做日志记录：框架不维护事件状态、不做重试，
+	 * 处理成败与幂等由订阅者自行负责；订阅者抛出的异常在此隔离，不影响同一事件分发给其它订阅者
 	 *
 	 * @param event 事件发布结果对象，包含事件和发布者信息
 	 */
 	public void recive(IPublishResult event) {
 		try {
 			int result = onReceive(event.getEvent(), event.getPublisherIdentity());
-			switch (result) {
-			case RECEIVE_FAILED:
-				event.setEventStatus(EventStatusEnum.FAILED);
-				break;
-			case RECEIVE_RETRY:
-				event.setEventStatus(EventStatusEnum.REQUIRE_RETRY);
-				break;
-			case RECEIVE_SUCCESS:
-				event.setEventStatus(EventStatusEnum.DONE);
-				break;
-			default:
-				event.setEventStatus(EventStatusEnum.DONE);
-				break;
+			if (result != RECEIVE_SUCCESS) {
+				log.warn("订阅者{}处理事件{}返回{}，框架不跟踪处理结果，请由订阅者自行重试", getSubscriberId(),
+						event.getEvent().getEventId(), result);
 			}
-		} catch (Throwable e) {
-			event.setThrowable(e);
-			event.setEventStatus(EventStatusEnum.FAILED);
+		} catch (Exception e) {
+			log.error("订阅者{}处理事件{}异常，框架不重试，请由订阅者自行保证幂等", getSubscriberId(),
+					event.getEvent().getEventId(), e);
 		}
 	}
 

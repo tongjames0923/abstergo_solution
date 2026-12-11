@@ -2,8 +2,6 @@ package com.tbs.broadcast.publisher.impl;
 
 import com.tbs.broadcast.publisher.IPublisherIdentity;
 
-import java.io.Serializable;
-
 /**
  * 简单发布者身份引用
  * <p>
@@ -14,20 +12,12 @@ import java.io.Serializable;
  * @author abstergo
  * @see IPublisherIdentity 发布者身份契约
  */
-public class SimplePublisherRef implements IPublisherIdentity, Serializable {
-
-	private static final long serialVersionUID = 1L;
+public class SimplePublisherRef implements IPublisherIdentity {
 
 	/**
 	 * 发布者唯一标识
 	 */
 	private String publisherId;
-
-	/**
-	 * 默认构造函数（仅用于框架反序列化等场景）
-	 */
-	public SimplePublisherRef() {
-	}
 
 	/**
 	 * 构造函数
@@ -41,10 +31,5 @@ public class SimplePublisherRef implements IPublisherIdentity, Serializable {
 	@Override
 	public String getPublisherId() {
 		return publisherId;
-	}
-
-	@Override
-	public String toString() {
-		return "SimplePublisherRef{publisherId=" + publisherId + "}";
 	}
 }

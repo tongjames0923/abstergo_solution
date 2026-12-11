@@ -1,17 +1,14 @@
 package com.tbs.broadcast.redis;
 
-import jakarta.annotation.Resource;
-
-import org.jetbrains.annotations.NotNull;
-import org.springframework.context.annotation.Lazy;
-
 import com.tbs.broadcast.bus.IDistributedBusSupport;
 import com.tbs.broadcast.bus.IEventBus;
 import com.tbs.broadcast.dispatcher.IEventDispatcher;
 import com.tbs.broadcast.publisher.IPublishResult;
 import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
-import com.tbs.broadcast.publisher.impl.SpringManagedListenablePublishResult;
+import com.tbs.broadcast.publisher.impl.SimplePublishResult;
 import com.tbs.common.data.IDataBridge;
+import jakarta.annotation.Resource;
+import org.springframework.context.annotation.Lazy;
 
 /**
  * 简单的Redis事件支持实现类
@@ -140,7 +137,7 @@ public class SimpleRedisEventSupport extends AbstractRedisEventSupport<SimpleDis
 		 */
 		@Override
 		public IPublishResult unbridge( SimpleDistributedAcceptedPublishResult obj) {
-			return new SpringManagedListenablePublishResult(obj.getEvent(), obj.getPublisher(), obj.getHandleMode());
+			return new SimplePublishResult(obj.getEvent(), obj.getPublisher(), obj.getHandleMode());
 		}
 	}
 
