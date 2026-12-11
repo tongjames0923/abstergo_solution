@@ -160,7 +160,7 @@ public void onOrderPaid(Order order) {
 
 #### 订阅事件
 
-继承 `AbstractSubscriber` 并注册为 Bean（`IEventDispatcher#register` 自动收集）：
+继承 `AbstractSubscriber` 并注册为 Bean（分发器启动时通过 `ObjectProvider` 自动收集容器内全部订阅者，重复 ID 以最后注册者为准；非 Bean 订阅者仍可调用 `IEventDispatcher#register` 手工注册）：
 
 ```java
 @Component
