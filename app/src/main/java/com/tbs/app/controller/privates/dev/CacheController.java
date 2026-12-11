@@ -1,9 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import org.springframework.cache.support.AbstractCacheManager;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.CacheForm;
 import com.tbs.app.service.CacheListenner;
 import com.tbs.common.error.AssertUtil;
@@ -12,7 +8,6 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.exception.NotFoundTokenException;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -20,6 +15,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.cache.support.AbstractCacheManager;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 缓存管理控制器
@@ -122,7 +120,7 @@ public class CacheController extends BaseController {
 		if (form.getKey() == null) {
 			cacheManager.getCache(form.getCacheName()).clear();
 		} else {
-			cacheManager.getCache(form.getCacheName()).evictIfPresent(form.getKey());
+			cacheManager.getCache(form.getCacheName()).evict(form.getKey());
 		}
 		return successResult(null);
 	}
