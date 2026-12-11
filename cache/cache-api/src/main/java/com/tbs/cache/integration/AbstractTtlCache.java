@@ -261,10 +261,21 @@ public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>,
             CacheOperateType.PUT);
     }
 
+    /**
+     * 读取完成回调
+     * <p>
+     * 只做本地派发，禁止改为发布事件：读回调处于每次缓存读取的同步路径上，
+     * 发事件会经 RabbitMQ bridge 同步取审计主体（{@code getCurrentOperatorId}），
+     * 后者又读缓存，形成「读缓存→发事件→取审计主体→读缓存」的无限递归。
+     * </p>
+     *
+     * @param cache        缓存实例
+     * @param key          缓存键
+     * @param valueWrapper 缓存值包装器
+     */
     @Override
     public void onGet(Cache cache, Object key, ValueWrapper valueWrapper) {
-        CacheEventUtils.publishCacheEvent("", cache.getName(), key, valueWrapper == null ? null : valueWrapper.get(),
-            null, CacheOperateType.GET);
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onGet(cache.getName(), key, valueWrapper));
     }
 
     /**
