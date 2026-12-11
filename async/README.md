@@ -145,7 +145,7 @@ OrderPayload payload = (OrderPayload) event.getDeserializedData();
 
 #### 发布事件
 
-`IPublisher` 方法：`publish(IEvent, HandleMode)`、`pushlishSync(IEvent)`、`pushlishAsync(IEvent)`（方法名拼写确为 `pushlish`，使用时注意）、`getPushlisherId()`。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
+`IPublisher` 方法：`publish(IEvent, HandleMode)`、`pushlishSync(IEvent)`、`pushlishAsync(IEvent)`（方法名拼写确为 `pushlish`，使用时注意）、`getPublisherId()`（来自身份契约 `IPublisherIdentity`；历史方法 `getPushlisherId()` 拼写有误，已标注 `@Deprecated`）。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
 
 ```java
 @Resource
@@ -176,17 +176,19 @@ public class OrderPaidSubscriber extends AbstractSubscriber {
     }
 
     @Override
-    public boolean supportPublisher(IPublisher publisher) {
-        return true;   // 接收任意发布者
+    public boolean supportPublisher(IPublisherIdentity publisher) {
+        return true;   // 接收任意发布者；只能基于 getPublisherId() 判断
     }
 
     @Override
-    protected int onReceive(IEvent event, IPublisher publisher) {
+    protected int onReceive(IEvent event, IPublisherIdentity publisher) {
         // 业务处理
         return RECEIVE_SUCCESS;   // RECEIVE_SUCCESS(1) / RECEIVE_FAILED(0) / RECEIVE_RETRY(-1)
     }
 }
 ```
+
+订阅回调面向 `IPublisherIdentity` 而非 `IPublisher`：本地发布时身份就是发布者 Bean 本身，跨节点接收时身份是仅携带标识的 `SimplePublisherRef`（接收方不保证存在同名发布者 Bean，因此不反查容器）。`IPublishResult#getPublisher()` 已 `@Deprecated`，需要标识时用 `getPublisherId()`。
 
 返回值决定事件状态：`RECEIVE_SUCCESS` → `DONE`，`RECEIVE_FAILED`（或抛异常）→ `FAILED`，`RECEIVE_RETRY` → `REQUIRE_RETRY`。
 
@@ -401,7 +403,8 @@ com.tbs
 │   ├── dispatcher        # IEventDispatcher / AbstractEventDispatcher / SimpleEventDispatcher
 │   ├── enums             # HandleMode / EventStatusEnum
 │   ├── event             # IEvent / SimpleEvent
-│   ├── publisher         # IPublisher / AbstractPublisher / IPublishResult / IEventStatusListenner 等
+│   ├── publisher         # IPublisher / IPublisherIdentity / AbstractPublisher / IPublishResult /
+│   │                     #   IEventStatusListenner 等；impl 含 SimplePublisherRef（跨节点身份引用）
 │   ├── subscriber        # AbstractSubscriber
 │   └── support           # IDistributedBusSupport / IDistributedDispatcherSupport / AbstractDistributedSupport
 ├── schedule              # 任务调度

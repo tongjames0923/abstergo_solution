@@ -46,6 +46,6 @@ public class DispatcherImportedPublisher extends AbstractPublisher {
 	 */
 	@Override
 	protected IPublishResult makePublishResult(IEvent event, HandleMode handleMode) {
-		return new SpringManagedListenablePublishResult(event, this.getPushlisherId(), handleMode);
+		return new SpringManagedListenablePublishResult(event, this, handleMode);
 	}
 }

@@ -27,7 +27,7 @@ public class SimpleRabbitMqSupport extends AbstractRabbitMqSupport<SimpleDistrib
 	 */
 	@Override
 	public SimpleDistributedAcceptedPublishResult bridge( IPublishResult obj) {
-		return new SimpleDistributedAcceptedPublishResult(obj.getEvent(), obj.getPublisher().getPushlisherId(),
+		return new SimpleDistributedAcceptedPublishResult(obj.getEvent(), obj.getPublisherId(),
 				obj.getHandleMode());
 	}
 

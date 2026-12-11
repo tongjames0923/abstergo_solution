@@ -10,15 +10,31 @@ import com.tbs.broadcast.event.IEvent;
  *
  * @author abstergo
  */
-public interface IPublisher {
+public interface IPublisher extends IPublisherIdentity {
 	/**
 	 * 获取发布者ID
 	 * <p>
 	 * 每个发布者都有唯一的标识符，用于区分不同的发布者实例
+	 * </p>
 	 *
 	 * @return 发布者唯一标识符
+	 * @deprecated 方法名拼写有误，请使用 {@link #getPublisherId()}；发布者身份统一由 {@link IPublisherIdentity} 表达
 	 */
+	@Deprecated
 	String getPushlisherId();
+
+	/**
+	 * 获取发布者唯一标识
+	 * <p>
+	 * 实现 {@link IPublisherIdentity} 的身份契约，默认沿用历史方法的结果，实现类无需改动
+	 * </p>
+	 *
+	 * @return 发布者唯一标识
+	 */
+	@Override
+	default String getPublisherId() {
+		return getPushlisherId();
+	}
 
 	/**
 	 * 发布事件

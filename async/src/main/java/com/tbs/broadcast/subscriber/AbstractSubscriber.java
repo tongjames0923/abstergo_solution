@@ -1,13 +1,12 @@
 package com.tbs.broadcast.subscriber;
 
-import jakarta.annotation.Resource;
-
 import com.tbs.broadcast.enums.EventStatusEnum;
 import com.tbs.broadcast.event.IEvent;
 import com.tbs.broadcast.publisher.IPublishResult;
-import com.tbs.broadcast.publisher.IPublisher;
+import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.thread.IThreadPoolManager;
 import com.tbs.thread.impl.SimpleThreadRequest;
+import jakarta.annotation.Resource;
 
 /**
  * 抽象订阅者类
@@ -62,12 +61,13 @@ public abstract class AbstractSubscriber {
 	/**
 	 * 判断是否支持指定的发布者
 	 * <p>
-	 * 可以根据发布者的类型或ID来判断是否接收其发布的事件
+	 * 依据发布者身份（标识）判断是否接收其发布的事件，本地与跨节点事件一视同仁，
+	 * 不得依赖本地容器是否存在对应的发布者 Bean
 	 *
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 * @return 如果支持该发布者返回true，否则返回false
 	 */
-	public abstract boolean supportPublisher(IPublisher publisher);
+	public abstract boolean supportPublisher(IPublisherIdentity publisher);
 
 	/**
 	 * 处理接收到的事件
@@ -75,11 +75,11 @@ public abstract class AbstractSubscriber {
 	 * 子类需要实现此方法来处理具体的事件逻辑
 	 *
 	 * @param event     接收到的事件对象
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 * @return 处理结果状态码: {@link #RECEIVE_SUCCESS}表示处理成功,
 	 *         {@link #RECEIVE_FAILED}表示处理失败, {@link #RECEIVE_RETRY}表示需要重试
 	 */
-	protected abstract int onReceive(IEvent event, IPublisher publisher);
+	protected abstract int onReceive(IEvent event, IPublisherIdentity publisher);
 
 	/**
 	 * 接收并处理事件结果
@@ -90,7 +90,7 @@ public abstract class AbstractSubscriber {
 	 */
 	public void recive(IPublishResult event) {
 		try {
-			int result = onReceive(event.getEvent(), event.getPublisher());
+			int result = onReceive(event.getEvent(), event.getPublisherIdentity());
 			switch (result) {
 			case RECEIVE_FAILED:
 				event.setEventStatus(EventStatusEnum.FAILED);
@@ -117,9 +117,9 @@ public abstract class AbstractSubscriber {
 	 * 将事件处理任务提交到线程池中异步执行，避免阻塞主线程
 	 *
 	 * @param event     事件发布结果对象
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 */
-	public void reciveAsync(IPublishResult event, IPublisher publisher) {
+	public void reciveAsync(IPublishResult event, IPublisherIdentity publisher) {
 		threadPoolManager.submit(SimpleThreadRequest.Builder.create("AbstractSubscriber-" + getSubscriberId(), () -> {
 			recive(event);
 		}).build(), null);

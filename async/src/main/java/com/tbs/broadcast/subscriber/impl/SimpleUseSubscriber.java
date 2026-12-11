@@ -1,23 +1,20 @@
 package com.tbs.broadcast.subscriber.impl;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import jakarta.annotation.Resource;
-
-import org.jetbrains.annotations.NotNull;
-
 import com.tbs.broadcast.dispatcher.IEventDispatcher;
 import com.tbs.broadcast.event.IEvent;
-import com.tbs.broadcast.publisher.IPublisher;
+import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.broadcast.subscriber.AbstractSubscriber;
 import com.tbs.broadcast.subscriber.IReceiveHandler;
 import com.tbs.common.IStartup;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
+import jakarta.annotation.Resource;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 简易使用订阅者
@@ -208,11 +205,11 @@ public class SimpleUseSubscriber extends AbstractSubscriber implements IStartup 
 	 * <p>
 	 * 默认实现为支持所有发布者
 	 *
-	 * @param publisher 发布者实例
+	 * @param publisher 发布者身份
 	 * @return 总是返回true
 	 */
 	@Override
-	public boolean supportPublisher(IPublisher publisher) {
+	public boolean supportPublisher(IPublisherIdentity publisher) {
 		return true;
 	}
 
@@ -222,14 +219,14 @@ public class SimpleUseSubscriber extends AbstractSubscriber implements IStartup 
 	 * 将事件处理委托给eventHandler回调函数
 	 *
 	 * @param event     接收到的事件
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 * @return 处理结果，参考{@link AbstractSubscriber}中的常量定义:
 	 *         {@link AbstractSubscriber#RECEIVE_SUCCESS}表示处理成功,
 	 *         {@link AbstractSubscriber#RECEIVE_FAILED}表示处理失败,
 	 *         {@link AbstractSubscriber#RECEIVE_RETRY}表示需要重试
 	 */
 	@Override
-	protected int onReceive(IEvent event, IPublisher publisher) {
+	protected int onReceive(IEvent event, IPublisherIdentity publisher) {
 		return eventHandler.recive(event, publisher);
 	}
 

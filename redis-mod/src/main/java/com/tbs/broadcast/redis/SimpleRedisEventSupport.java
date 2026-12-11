@@ -128,7 +128,7 @@ public class SimpleRedisEventSupport extends AbstractRedisEventSupport<SimpleDis
 		 */
 		@Override
 		public SimpleDistributedAcceptedPublishResult bridge( IPublishResult obj) {
-			return new SimpleDistributedAcceptedPublishResult(obj.getEvent(), obj.getPublisher().getPushlisherId(),
+			return new SimpleDistributedAcceptedPublishResult(obj.getEvent(), obj.getPublisherId(),
 				obj.getHandleMode());
 		}
 

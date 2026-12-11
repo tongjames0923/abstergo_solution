@@ -23,13 +23,39 @@ public interface IPublishResult {
 	IEvent getEvent();
 
 	/**
+	 * 获取事件发布者身份
+	 * <p>
+	 * 返回发布该事件的主体标识，本地发布时为发布者实例本身，跨节点接收时为仅携带标识的
+	 * {@link com.tbs.broadcast.publisher.impl.SimplePublisherRef}，不触达 Spring 容器
+	 *
+	 * @return 事件发布者身份，不能为null
+	 * @see IPublisherIdentity 发布者身份契约
+	 */
+	IPublisherIdentity getPublisherIdentity();
+
+	/**
+	 * 获取事件发布者标识
+	 * <p>
+	 * 纯数据读取，等价于 {@code getPublisherIdentity().getPublisherId()}，供桥接与日志等场景使用
+	 *
+	 * @return 发布者唯一标识
+	 */
+	String getPublisherId();
+
+	/**
 	 * 获取事件发布者
 	 * <p>
-	 * 返回发布该事件的发布者对象
+	 * 仅当发布者身份本身就是本地的 {@link IPublisher} 实例时返回该实例，跨节点接收的事件返回null，
+	 * 因为此时本节点并不存在对应的发布者 Bean
 	 *
-	 * @return 事件发布者
+	 * @return 本地发布者实例，跨节点事件或身份非发布者时返回null
+	 * @deprecated 身份字段已可纯数据获取，请改用 {@link #getPublisherIdentity()} 或 {@link #getPublisherId()}
 	 */
-	IPublisher getPublisher();
+	@Deprecated
+	default IPublisher getPublisher() {
+		IPublisherIdentity identity = getPublisherIdentity();
+		return identity instanceof IPublisher publisher ? publisher : null;
+	}
 
 	/**
 	 * 获取事件处理模式
