@@ -161,20 +161,21 @@ if (lock.tryLock(Duration.ofSeconds(10))) {
 
 ### 7. Redis 事件广播（com.tbs.broadcast.redis）
 
-将 async 模块进程内事件系统桥接到 Redis Pub/Sub（基于 `RTopic`）：
+在启动类标注 `@EnableTbsRedisBroadcast` 即开箱装配 `SimpleRedisEventSupport`，将 async 进程内事件系统桥接到 Redis Pub/Sub（基于 `RTopic`）。与 RabbitMQ 广播可同时标注：Redis 支持以 `@Primary` 优先被事件总线选中；生产建议只启用一种广播能力。
 
-- **`AbstractRedisEventSupport<T>`**（抽象基类，需注册为 Bean）：
+- **`AbstractRedisEventSupport<T>`**（抽象基类，自定义时注册为 Bean）：
   - 抽象方法：`getChannel()`（频道名）、`getEventBus()`（事件总线）、bridge/unbridge（继承 `AbstractDistributedSupport` 的数据桥接约定）；
   - `@PostConstruct initMessageListenerContainer()`：`RTopic.addListener` 注册监听——收到消息后若容器内 `IEventBus` 已装配 `IDistributedBusSupport` 则走该支持分发，否则 `unbridge` 后直接 `getEventBus().inqueueEvent()` 入队；
   - `broadcastEvent(result)`：`topic.publish(result)` 发布到频道。
 - **`SimpleRedisEventSupport`**（默认桥接实现）：频道固定 **`tbs.event.channel`**；`nodeId()` 返回频道名；`handleEvent` 经 `IEventDispatcher` 分发到本地订阅者；桥接 `IPublishResult` ↔ `SimpleDistributedAcceptedPublishResult`（内部 `SimpleDataBridge`：bridge 取 `event`/`publisherId`/`handleMode`，unbridge 还原为 `SimplePublishResult`，发布者身份以仅携带标识的 `SimplePublisherRef` 承载，接收方不需要同名发布者 Bean）。
 
 ```java
-@Component
-public class OrderEventSupport extends SimpleRedisEventSupport {
-    // 直接继承即可获得进程内事件 → Redis 频道 → 各节点事件总线的完整链路
-    // 自定义频道/载荷时继承 AbstractRedisEventSupport<T> 并实现抽象方法
+@EnableTbsRedisBroadcast
+@SpringBootApplication
+public class AppApplication {
 }
+
+// 自定义频道/载荷时继承 AbstractRedisEventSupport<T> 并注册为 Bean
 ```
 
 ### 8. 调度任务持久化（RedisTaskStore）

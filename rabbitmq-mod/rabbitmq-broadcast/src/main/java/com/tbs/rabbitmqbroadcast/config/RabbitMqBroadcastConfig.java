@@ -1,4 +1,4 @@
-package com.tbs.broadcast.rabbitmq.config;
+package com.tbs.rabbitmqbroadcast.config;
 
 import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
 import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
@@ -18,9 +18,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * RabbitMQ广播模块自动装配配置
+ * RabbitMQ 广播能力装配配置
  * <p>
- * 引入 rabbitmq-broadcast 并启用广播包扫描后，广播上下文、记录器、接收器与分发器即开即用；
+ * 仅由 {@code @EnableTbsRabbitMqBroadcast} 导入，不进入 async 广播包扫描；
  * 记录器实现类由配置驱动切换，单飞抢占器与消费者注册表复用宿主 MQ v2 基础设施 Bean。
  * </p>
  *
