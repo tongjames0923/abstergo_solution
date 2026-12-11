@@ -84,8 +84,8 @@ public class SimpleEventDispatcher extends AbstractEventDispatcher {
 	 *
 	 * @param result 事件发布结果，包含事件、发布者和处理模式等信息
 	 * @see HandleMode
-	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#recive(IPublishResult)
-	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#reciveAsync(IPublishResult,
+	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#receive(IPublishResult)
+	 * @see com.tbs.broadcast.subscriber.AbstractSubscriber#receiveAsync(IPublishResult,
 	 *      IPublisherIdentity)
 	 */
 	@Override
@@ -94,9 +94,9 @@ public class SimpleEventDispatcher extends AbstractEventDispatcher {
 			if (subscriber.supportEvent(result.getEvent().getEventId(), result.getEvent().getEventName())
 					&& subscriber.supportPublisher(result.getPublisherIdentity())) {
 				if (result.getHandleMode() == HandleMode.SYNC) {
-					subscriber.recive(result);
+					subscriber.receive(result);
 				} else {
-					subscriber.reciveAsync(result, result.getPublisherIdentity());
+					subscriber.receiveAsync(result, result.getPublisherIdentity());
 				}
 			}
 		});

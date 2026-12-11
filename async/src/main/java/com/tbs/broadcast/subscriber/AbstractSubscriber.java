@@ -96,7 +96,7 @@ public abstract class AbstractSubscriber {
 	 *
 	 * @param event 事件发布结果对象，包含事件和发布者信息
 	 */
-	public void recive(IPublishResult event) {
+	public void receive(IPublishResult event) {
 		try {
 			int result = onReceive(event.getEvent(), event.getPublisherIdentity());
 			if (result != RECEIVE_SUCCESS) {
@@ -117,9 +117,9 @@ public abstract class AbstractSubscriber {
 	 * @param event     事件发布结果对象
 	 * @param publisher 事件发布者身份
 	 */
-	public void reciveAsync(IPublishResult event, IPublisherIdentity publisher) {
+	public void receiveAsync(IPublishResult event, IPublisherIdentity publisher) {
 		threadPoolManager.submit(SimpleThreadRequest.Builder.create("AbstractSubscriber-" + getSubscriberId(), () -> {
-			recive(event);
+			receive(event);
 		}).build(), null);
 	}
 }

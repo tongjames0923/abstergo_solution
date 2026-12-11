@@ -27,5 +27,5 @@ public interface IReceiveHandler {
 	 * @return 事件处理结果状态码： 1表示处理成功， 0表示处理失败， -1表示需要重试
 	 * @see AbstractSubscriber
 	 */
-	int recive(IEvent event, IPublisherIdentity publisher);
+	int receive(IEvent event, IPublisherIdentity publisher);
 }

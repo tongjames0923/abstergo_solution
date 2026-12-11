@@ -227,7 +227,7 @@ public class SimpleUseSubscriber extends AbstractSubscriber implements IStartup 
 	 */
 	@Override
 	protected int onReceive(IEvent event, IPublisherIdentity publisher) {
-		return eventHandler.recive(event, publisher);
+		return eventHandler.receive(event, publisher);
 	}
 
 	/**
