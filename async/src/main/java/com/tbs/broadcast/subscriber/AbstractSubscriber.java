@@ -1,22 +1,28 @@
 package com.tbs.broadcast.subscriber;
 
-import jakarta.annotation.Resource;
-
-import com.tbs.broadcast.enums.EventStatusEnum;
 import com.tbs.broadcast.event.IEvent;
 import com.tbs.broadcast.publisher.IPublishResult;
-import com.tbs.broadcast.publisher.IPublisher;
+import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.thread.IThreadPoolManager;
 import com.tbs.thread.impl.SimpleThreadRequest;
+import jakarta.annotation.Resource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 抽象订阅者类
  * <p>
- * 定义了订阅者的基本行为和框架，具体订阅者应继承此类并实现相关抽象方法。 提供了同步和异步事件处理机制，以及事件处理结果的处理逻辑。
+ * 定义了订阅者的基本行为和框架，具体订阅者应继承此类并实现相关抽象方法。 提供了同步和异步事件处理机制，
+ * 处理结果仅用于日志记录，框架不维护事件状态、不做重试，幂等由订阅者自行保证。
  *
  * @author abstergo
  */
 public abstract class AbstractSubscriber {
+
+	/**
+	 * 日志记录器
+	 */
+	private static final Logger logger = LoggerFactory.getLogger(AbstractSubscriber.class);
 
 	/**
 	 * 线程池管理器，用于异步处理事件
@@ -62,12 +68,13 @@ public abstract class AbstractSubscriber {
 	/**
 	 * 判断是否支持指定的发布者
 	 * <p>
-	 * 可以根据发布者的类型或ID来判断是否接收其发布的事件
+	 * 依据发布者身份（标识）判断是否接收其发布的事件，本地与跨节点事件一视同仁，
+	 * 不得依赖本地容器是否存在对应的发布者 Bean
 	 *
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 * @return 如果支持该发布者返回true，否则返回false
 	 */
-	public abstract boolean supportPublisher(IPublisher publisher);
+	public abstract boolean supportPublisher(IPublisherIdentity publisher);
 
 	/**
 	 * 处理接收到的事件
@@ -75,39 +82,30 @@ public abstract class AbstractSubscriber {
 	 * 子类需要实现此方法来处理具体的事件逻辑
 	 *
 	 * @param event     接收到的事件对象
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 * @return 处理结果状态码: {@link #RECEIVE_SUCCESS}表示处理成功,
 	 *         {@link #RECEIVE_FAILED}表示处理失败, {@link #RECEIVE_RETRY}表示需要重试
 	 */
-	protected abstract int onReceive(IEvent event, IPublisher publisher);
+	protected abstract int onReceive(IEvent event, IPublisherIdentity publisher);
 
 	/**
-	 * 接收并处理事件结果
+	 * 接收并处理事件
 	 * <p>
-	 * 根据onReceive方法的返回值设置事件的最终状态
+	 * 只负责调用子类的处理逻辑并对结果做日志记录：框架不维护事件状态、不做重试，
+	 * 处理成败与幂等由订阅者自行负责；订阅者抛出的异常在此隔离，不影响同一事件分发给其它订阅者
 	 *
 	 * @param event 事件发布结果对象，包含事件和发布者信息
 	 */
-	public void recive(IPublishResult event) {
+	public void receive(IPublishResult event) {
 		try {
-			int result = onReceive(event.getEvent(), event.getPublisher());
-			switch (result) {
-			case RECEIVE_FAILED:
-				event.setEventStatus(EventStatusEnum.FAILED);
-				break;
-			case RECEIVE_RETRY:
-				event.setEventStatus(EventStatusEnum.REQUIRE_RETRY);
-				break;
-			case RECEIVE_SUCCESS:
-				event.setEventStatus(EventStatusEnum.DONE);
-				break;
-			default:
-				event.setEventStatus(EventStatusEnum.DONE);
-				break;
+			int result = onReceive(event.getEvent(), event.getPublisherIdentity());
+			if (result != RECEIVE_SUCCESS) {
+				logger.warn("订阅者{}处理事件{}返回{}，框架不跟踪处理结果，请由订阅者自行重试", getSubscriberId(),
+						event.getEvent().getEventId(), result);
 			}
-		} catch (Throwable e) {
-			event.setThrowable(e);
-			event.setEventStatus(EventStatusEnum.FAILED);
+		} catch (Exception e) {
+			logger.error("订阅者{}处理事件{}异常，框架不重试，请由订阅者自行保证幂等", getSubscriberId(),
+					event.getEvent().getEventId(), e);
 		}
 	}
 
@@ -117,11 +115,11 @@ public abstract class AbstractSubscriber {
 	 * 将事件处理任务提交到线程池中异步执行，避免阻塞主线程
 	 *
 	 * @param event     事件发布结果对象
-	 * @param publisher 事件发布者
+	 * @param publisher 事件发布者身份
 	 */
-	public void reciveAsync(IPublishResult event, IPublisher publisher) {
+	public void receiveAsync(IPublishResult event, IPublisherIdentity publisher) {
 		threadPoolManager.submit(SimpleThreadRequest.Builder.create("AbstractSubscriber-" + getSubscriberId(), () -> {
-			recive(event);
+			receive(event);
 		}).build(), null);
 	}
 }

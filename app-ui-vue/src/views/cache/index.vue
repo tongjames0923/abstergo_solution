@@ -71,6 +71,12 @@
                 size="small"
                 @click="refreshCacheKeys"
               >刷新</el-button>
+              <el-button
+                icon="el-icon-edit-outline"
+                size="small"
+                type="primary"
+                @click="openManualEvictDialog"
+              >{{ $t('cache.manualEvict') }}</el-button>
             </div>
           </div>
 
@@ -152,14 +158,65 @@
         <el-button size="small" @click="valueDialogVisible = false">关闭</el-button>
       </span>
     </el-dialog>
+
+    <!-- 手动清除缓存对话框：直接手写 cacheName + key -->
+    <el-dialog
+      :title="$t('cache.manualEvict')"
+      :visible.sync="manualEvictVisible"
+      :width="isPhone ? '90%' : '520px'"
+      append-to-body
+      custom-class="cache-manual-evict-dialog"
+    >
+      <el-alert
+        :title="$t('cache.manualEvictTip')"
+        type="info"
+        :closable="false"
+        show-icon
+      />
+      <el-form
+        ref="manualEvictForm"
+        :model="manualEvictForm"
+        :rules="manualEvictRules"
+        label-width="110px"
+        class="manual-evict-form"
+      >
+        <el-form-item :label="$t('cache.cacheName')" prop="cacheName">
+          <el-input
+            v-model="manualEvictForm.cacheName"
+            :placeholder="$t('cache.cacheNamePlaceholder')"
+            clearable
+            @keyup.enter.native="submitManualEvict"
+          />
+        </el-form-item>
+        <el-form-item :label="$t('cache.evictKey')" prop="key">
+          <el-input
+            v-model="manualEvictForm.key"
+            :placeholder="$t('cache.evictKeyPlaceholder')"
+            clearable
+            @keyup.enter.native="submitManualEvict"
+          />
+        </el-form-item>
+      </el-form>
+      <span slot="footer" class="dialog-footer">
+        <el-button size="small" @click="manualEvictVisible = false">{{ $t('common.cancel') }}</el-button>
+        <el-button
+          :loading="manualEvictLoading"
+          size="small"
+          type="primary"
+          @click="submitManualEvict"
+        >{{ $t('common.confirm') }}</el-button>
+      </span>
+    </el-dialog>
   </div>
 </template>
 
 <script>
-import { listCacheNames, getCacheKeys, getCache, evictCache } from '@/api/cache'
+import {evictCache, getCache, getCacheKeys, listCacheNames} from '@/api/cache'
+import ResponsiveMixin from '@/mixins/responsive'
 
 export default {
   name: 'CacheManage',
+  mixins: [ResponsiveMixin],
   data() {
     return {
       // 缓存名称相关
@@ -179,6 +236,19 @@ export default {
         cacheName: '',
         key: '',
         value: null
+      },
+
+      // 手动清除
+      manualEvictVisible: false,
+      manualEvictLoading: false,
+      manualEvictForm: {
+        cacheName: '',
+        key: ''
+      },
+      manualEvictRules: {
+        cacheName: [
+          { required: true, message: () => this.$t('cache.cacheNameRequired'), trigger: 'blur' }
+        ]
       }
     }
   },
@@ -308,6 +378,51 @@ export default {
           })
           .catch(() => {})
       }).catch(() => {})
+    },
+
+    // ===== 手动清除 =====
+    openManualEvictDialog() {
+      this.manualEvictForm = { cacheName: '', key: '' }
+      this.manualEvictVisible = true
+      this.$nextTick(() => {
+        if (this.$refs.manualEvictForm) {
+          this.$refs.manualEvictForm.clearValidate()
+        }
+      })
+    },
+
+    submitManualEvict() {
+      this.$refs.manualEvictForm.validate(valid => {
+        if (!valid) return
+        const cacheName = this.manualEvictForm.cacheName.trim()
+        const key = this.manualEvictForm.key.trim()
+        const keyTip = key
+          ? this.$t('cache.confirmManualEvictKey', { key })
+          : this.$t('cache.confirmManualEvictAll')
+        this.$confirm(
+          this.$t('cache.confirmManualEvict', { name: cacheName, keyTip }),
+          this.$t('cache.manualEvict'),
+          {
+            confirmButtonText: this.$t('common.confirm'),
+            cancelButtonText: this.$t('common.cancel'),
+            type: 'warning'
+          }
+        ).then(() => {
+          this.manualEvictLoading = true
+          evictCache(cacheName, key === '' ? null : key)
+            .then(() => {
+              this.manualEvictLoading = false
+              this.manualEvictVisible = false
+              this.refreshCacheNames()
+              if (this.selectedCacheName === cacheName) {
+                this.loadCacheKeys()
+              }
+            })
+            .catch(() => {
+              this.manualEvictLoading = false
+            })
+        }).catch(() => {})
+      })
     },
 
     handleCopyValue() {

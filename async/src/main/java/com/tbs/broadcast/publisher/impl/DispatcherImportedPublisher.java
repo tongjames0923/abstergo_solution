@@ -5,7 +5,6 @@ import com.tbs.broadcast.enums.HandleMode;
 import com.tbs.broadcast.event.IEvent;
 import com.tbs.broadcast.publisher.AbstractPublisher;
 import com.tbs.broadcast.publisher.IPublishResult;
-
 import lombok.Getter;
 
 /**
@@ -38,14 +37,14 @@ public class DispatcherImportedPublisher extends AbstractPublisher {
 	/**
 	 * 创建发布结果
 	 * <p>
-	 * 根据传入的事件和处理模式创建Spring管理的可监听发布结果对象
+	 * 根据传入的事件和处理模式创建无状态发布结果对象，发布者身份直接使用当前发布者实例
 	 *
 	 * @param event      要发布的事件
 	 * @param handleMode 事件处理模式（同步或异步）
-	 * @return Spring管理的可监听发布结果对象
+	 * @return 发布结果对象
 	 */
 	@Override
 	protected IPublishResult makePublishResult(IEvent event, HandleMode handleMode) {
-		return new SpringManagedListenablePublishResult(event, this.getPushlisherId(), handleMode);
+		return new SimplePublishResult(event, this, handleMode);
 	}
 }
