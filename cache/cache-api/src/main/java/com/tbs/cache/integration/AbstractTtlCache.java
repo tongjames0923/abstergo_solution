@@ -255,10 +255,21 @@ public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>,
         CacheEventUtils.publishCacheEvent("", cache.getName(), null, CacheOperateType.CLEARED);
     }
 
+    /**
+     * 写入完成回调
+     * <p>
+     * 只做本地派发，禁止改为发布事件：写回调同样处于同步路径上，
+     * 发事件会经 RabbitMQ bridge 同步取审计主体（{@code getCurrentOperatorId}），
+     * 后者读缓存可能触发新的写入，形成「写缓存→发事件→取审计主体→写缓存」的无限递归。
+     * </p>
+     *
+     * @param cache   缓存实例
+     * @param key     缓存键
+     * @param wrapper 缓存值包装器
+     */
     @Override
     public void onPut(Cache cache, Object key, com.tbs.common.data.ValueWrapper wrapper) {
-        CacheEventUtils.publishCacheEvent("", cache.getName(), key, wrapper.get().orElse(null), null,
-            CacheOperateType.PUT);
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onPut(cache.getName(), key, wrapper));
     }
 
     /**
