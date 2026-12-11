@@ -160,8 +160,9 @@ mqMessageProducer.send(envelope);
 
 - `AbstractRabbitMqSupport<T>`：`extends RabbitMqContext<T>`（复用 v2 自装配容器与接收→建档→分发→确认全链路），同时实现 async 的 `IDistributedBusSupport<T>`、`IDistributedDispatcherSupport` 与 common 的 `IDataBridge<T, IPublishResult>`——消费动作即把负载交回分布式事件系统；
 - **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；广播交换机为 fanout，routeKey 不参与路由；
+- **即开即用**：`RabbitMqBroadcastConfig` 自动装配 `SimpleRabbitMqSupport`（可用同类型 Bean 覆盖）与广播负载的记录器/接收器/分发器，业务侧无需手工注册；记录器实现类由 `recorderImpl` 配置驱动切换（默认 `InMemoryMqRecorder`，模块不依赖 redis）；单飞抢占器与消费者注册表复用宿主 MQ v2 基础设施 Bean；
 - `SimpleRabbitMqSupport`：内置 `SimpleDistributedAcceptedPublishResult` 负载的开箱实现；
-- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：`exchangeName`（默认 `tbs.broadcast.fanout.exchange`）、`exchangeType`（默认 `FANOUT`，扇出到所有实例队列）、`queueName`（默认 `tbs.broadcast.queue`，实际队列名为 `{queueName}.{nodeId}`）、`nodeId`（为空时启动时生成 UUID）、`routingKey`（fanout 忽略）、`contextId`（默认 1，广播链路的记录层作用域身份）、`messageTtl`（默认 60000）、`consumerConcurrency`、`deadLetterExchange/Queue`。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。
+- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：`exchangeName`（默认 `tbs.broadcast.fanout.exchange`）、`exchangeType`（默认 `FANOUT`，扇出到所有实例队列）、`queueName`（默认 `tbs.broadcast.queue`，实际队列名为 `{queueName}.{nodeId}`）、`nodeId`（为空时启动时生成 UUID）、`routingKey`（fanout 忽略）、`contextId`（默认 1，广播链路的记录层作用域身份）、`recorderImpl`（记录器实现类，为空默认 `InMemoryMqRecorder`，须提供 public 无参构造）、`messageTtl`（默认 60000）、`consumerConcurrency`、`deadLetterExchange/Queue`。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。
 
 ## rabbitmq-logging - 日志采集通道
 

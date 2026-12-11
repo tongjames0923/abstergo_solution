@@ -2,7 +2,6 @@ package com.tbs.app.config;
 
 import com.tbs.app.service.impl.token.CookieRefreshTokenService;
 import com.tbs.app.web.DefaultUserLoginInfoService;
-import com.tbs.broadcast.rabbitmq.support.SimpleRabbitMqSupport;
 import com.tbs.common.i18n.AbstractMessageSourceProvider;
 import com.tbs.logging.core.ILogRecorder;
 import com.tbs.logging.rabbitmq.RabbitMqLoggingRecorder;
@@ -57,11 +56,6 @@ public class AppConfig {
                 return "i18n/messages-app";
             }
         };
-    }
-
-    @Bean
-    SimpleRabbitMqSupport rabbitMqSupport() {
-        return new SimpleRabbitMqSupport();
     }
 
     @Bean

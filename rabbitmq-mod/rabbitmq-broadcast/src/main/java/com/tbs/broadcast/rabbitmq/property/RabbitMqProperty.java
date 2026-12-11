@@ -1,8 +1,11 @@
 package com.tbs.broadcast.rabbitmq.property;
 
+import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
+import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.Data;
+import org.springframework.amqp.core.Message;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.UUID;
@@ -48,6 +51,11 @@ public class RabbitMqProperty {
 	 * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例时必须各不相同
 	 */
 	private Long contextId = 1L;
+
+	/**
+	 * 广播消息记录器实现类，需实现IMqRecorder且提供public无参构造；为空时使用InMemoryMqRecorder
+	 */
+	private Class<? extends IMqRecorder<Message, SimpleDistributedAcceptedPublishResult>> recorderImpl;
 
 	/**
 	 * 消息TTL（毫秒），默认60秒
