@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import org.springframework.context.MessageSource;
 
 import java.util.Locale;
+import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -180,7 +181,18 @@ public final class I18nUtil {
         if (spring == null) {
             return null;
         }
-        String value = spring.getMessage(code, args, MISSING, locale);
+        String value;
+        try {
+            value = spring.getMessage(code, args, MISSING, locale);
+        } catch (MissingResourceException ex) {
+            /*
+             * Spring 在 cacheSeconds >= 0 时不吞掉缺失 basename 的 MissingResourceException，
+             * 单个模块的资源包缺失会冒泡中断整条 i18n 查找链（如登录校验）。此处降级为未命中，
+             * 交由 resolve 继续按默认语言 → defaultMessage → code 回退，避免拖垮业务。
+             */
+            log.warn("国际化消息 properties 源资源包缺失，已降级为未命中: key={}, locale={}, 原因={}", code, locale, ex.getMessage());
+            return null;
+        }
         if (MISSING.equals(value)) {
             log.debug("国际化消息 properties 源未命中: key={}, locale={}", code, locale);
             return null;

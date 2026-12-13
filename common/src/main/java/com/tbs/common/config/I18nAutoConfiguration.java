@@ -13,12 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ResourceBundleMessageSource;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -97,7 +92,7 @@ public class I18nAutoConfiguration {
      */
     @Bean
     public MessageSource messageSource() {
-        ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
+        ResourceBundleMessageSource messageSource = new TolerantResourceBundleMessageSource();
 
         // 合并所有 basename（配置文件 + Bean注册）
         List<String> allBasenames = resolveAllBasenames();
@@ -203,5 +198,33 @@ public class I18nAutoConfiguration {
         }
 
         return Locale.CHINA;
+    }
+
+    /**
+     * 容忍单个 basename 资源包缺失的消息源
+     *
+     * <p>Spring 在开启资源缓存（cacheSeconds >= 0）时，getResourceBundle 不吞掉
+     * MissingResourceException，任一模块的资源包缺失都会中断整条 i18n 查找链。
+     * 这里将缺失降级为未命中，使 Spring 继续遍历其余 basename，与
+     * i18n-implementation-guide 约定的「未命中回退到 key、不中断业务」保持一致。
+     */
+    private static class TolerantResourceBundleMessageSource extends ResourceBundleMessageSource {
+
+        /**
+         * 资源包缺失时返回 null，交由 Spring 继续遍历其余 basename
+         *
+         * @param basename 资源包基础名称
+         * @param locale   目标语言区域
+         * @return 资源包；缺失时返回 null
+         */
+        @Override
+        protected ResourceBundle getResourceBundle(String basename, Locale locale) {
+            try {
+                return super.getResourceBundle(basename, locale);
+            } catch (MissingResourceException ex) {
+                log.warn("国际化资源包缺失，跳过该 basename: basename={}, locale={}", basename, locale);
+                return null;
+            }
+        }
     }
 }
