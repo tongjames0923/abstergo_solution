@@ -123,7 +123,7 @@ TbsDataSourceDecorator                  外层：连接准入/执行拦截/SQL �
 
 2. **延迟连接代理解决“事务先于 Mapper 路由”问题**  
    Spring `DataSourceTransactionManager.doBegin` 在事务开启阶段就会调用 `getConnection()`、`getAutoCommit()`。若直接使用 `RoutingDataSource`，此时 Mapper 路由上下文尚未绑定，会错误物化到默认主库。  
-   `LazyConnectionDataSourceProxy` 在事务开启阶段返回延迟连接代理，调用 `getAutoCommit()` 时按 `defaultAutoCommit=true` 直接返回而不触发物理连接获取；随后进入 Mapper 包装器绑定 `sourceId`，第一次真正执行 SQL（`prepareStatement` / `createStatement` 等）时才向 `RoutingDataSource` 获取对应物理连接。
+   `RoutingDataSourceBeanPostProcessor` 在构造延迟代理后**显式调用 `lazyProxy.setDefaultAutoCommit(true)`**，固定“事务开启阶段 `getAutoCommit()` 直接返回而不触发物理连接获取”的前提，不依赖 Spring 版本的默认值，避免后续升级或有人修改代理配置导致连接静默提前物化、路由失效。随后进入 Mapper 包装器绑定 `sourceId`，第一次真正执行 SQL（`prepareStatement` / `createStatement` 等）时才向 `RoutingDataSource` 获取对应物理连接。
 
 3. **外层装饰器负责拦截观测**  
    `RoutingDataSourceBeanPostProcessor` 优先级高于 `DataSourceDecorationPostProcessor`，所以最终包装顺序一定是“装饰器最外层”。原来装饰器里的路由 resolver 钩子已移除，装饰器只保留连接/执行拦截与 SQL 观测。
@@ -225,7 +225,7 @@ DSL/查询取数链路与普通 Mapper Provider 可能异步分离（`mapper.que
 
 Spring 6.1 `spring-jdbc` 中没有 `LazyConnectionDataSourceTransactionManager`，本模块采用如下方式兼容 Spring Boot 默认事务管理器（如 `JdbcTransactionManager`）：
 
-1. 事务开启阶段由 `LazyConnectionDataSourceProxy` 延迟物理连接获取（`defaultAutoCommit=true` 避免 `doBegin` 中 `getAutoCommit()` 过早物化连接）；
+1. 事务开启阶段由 `LazyConnectionDataSourceProxy` 延迟物理连接获取（`RoutingDataSourceBeanPostProcessor` 显式 `setDefaultAutoCommit(true)`，避免 `doBegin` 中 `getAutoCommit()` 过早物化连接）；
 2. 事务内首次真正执行 SQL 时，Mapper 包装器已绑定好 `sourceId`，`LazyConnectionDataSourceProxy` 才向 `RoutingDataSource` 取物理连接；
 3. **`RoutingTransactionSourceGuard`** 保护：
    - `checkMapperSource(sourceId)`：Mapper 调用前，如果当前存在实际 Spring 事务，且事务已经绑定了数据源，请求源不一致则抛出 `sql.routing.transaction.source-mismatch`；

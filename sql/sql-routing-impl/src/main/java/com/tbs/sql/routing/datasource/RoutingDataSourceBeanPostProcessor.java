@@ -19,7 +19,8 @@ import javax.sql.DataSource;
  *
  * <p>优先级最高，保证后续 {@code DataSourceDecorationPostProcessor} 把装饰器包在最外层。
  * 延迟连接代理使事务开启阶段不立即物化物理连接，从而允许首次 SQL 执行前由 Mapper 包装器确定路由标识；
- * 默认 autoCommit 设为 true，避免事务管理器在获取连接后调用 {@code getAutoCommit()} 时过早触发物理连接获取。</p>
+ * 构造代理后显式调用 {@code setDefaultAutoCommit(true)} 固定前提，避免事务管理器在获取连接后调用
+ * {@code getAutoCommit()} 时过早触发物理连接获取，不依赖 Spring 默认值或外部代理配置。</p>
  *
  * @author abstergo
  * @since 3.0.0
