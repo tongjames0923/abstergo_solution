@@ -7,7 +7,7 @@ import com.tbs.common.i18n.AbstractMessageSourceProvider;
  *
  * <p>注册 basename {@code messages-sql-routing}，对应 classpath 下
  * {@code messages-sql-routing.properties} 与 {@code messages-sql-routing_en_US.properties}，
- * 供路由配置校验、副源注册、事务跨源保护与 jkit 同步错误文案解析。</p>
+ * 供路由配置校验、副源注册与事务跨源保护错误文案解析。</p>
  *
  * @author abstergo
  * @since 3.0.0

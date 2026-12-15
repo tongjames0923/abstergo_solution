@@ -125,7 +125,7 @@ WhereCompose（条件树：WhereNode 递归组合，节点内 ConnectorEnum 连�
         ↓
 SqlDriver（EntitySqlDriver 等）装配 SelectInfo / WhereInfo / OrderInfo / GroupInfo / LimitInfo
         ↓
-SqlDialect 五个 Extractor 分别生成 SQL 片段（方言差异封装在此）
+SqlDialect 各 Extractor（Select/Where/Order/Group/Limit/Insert/Update/Delete）分别生成 SQL 片段（方言差异封装在此）
         ↓
 ISqlAssembler 按 SELECT → WHERE → GROUP BY → ORDER BY → LIMIT 顺序拼接
         ↓
@@ -133,6 +133,86 @@ FetchMapper → IRawSqlSelectMapper 执行 → Map 转实体（BeanUtil.mapToBea
 ```
 
 参数绑定一律走**预编译占位符** `#{_prs.xxx}`：条件值只进入参数映射，不会以字面量出现在 SQL 文本中（日志里的语句因而也不含业务值）。
+
+## 基座能力说明（sql-api / sql-impl）
+
+以下能力由 SQL 基座模块先行提供，多数据源路由包 `sql-routing-impl` 只消费这些基座能力，不重复实现。
+
+### 1. 实体元数据数据源标识解析
+
+数据源标识（逻辑数据源名）统一从实体类元数据读取，入口为 `EntityMetadataExtractor.resolveDataSourceId(Class<?>)`：
+
+- 来源优先级：`@SelectSQL.dataSourceId()` > `@Table.catalog()`；
+- 值去除首尾空白；未标注或空白返回 `null`，表示**默认数据源**（日志中统一展示为 `default`）；
+- 解析结果写入：
+  - `SelectInfoModel.dataSourceId`（读 SQL 元数据，供 `QueryEngine`、`FetchMapper`、`EntitySqlDriver` 使用；投影副本会复制该字段）；
+  - `EntityTableMetadata.dataSourceId`（写 SQL 元数据，供 `GenericSqlProvider` / `GenericMapper` 使用）；
+- 结果缓存在 `EntityMetadataExtractor` 中，结构变更可调用 `clearCache(Class)` / `clearCache()` 清理；
+- `@Table.catalog` / `@SelectSQL.dataSourceId` 仅作逻辑路由标识，**不会拼入 SQL 表名限定或 DDL**；实体表实际所在库由对应数据源的 JDBC URL 决定。
+
+线程上下文由 `SqlSourceContext`（`com.tbs.sql.datasource.context`）维护：
+
+| API | 说明 |
+|---|---|
+| `current()` | 取当前线程绑定的数据源标识，未绑定时返回 `null`（默认源） |
+| `callWith(sourceId, Supplier)` / `runWith(sourceId, Runnable)` | 非空时临时绑定并执行；传空/空白**保持当前上下文不变**，结束后恢复 |
+| `callWithExplicit(sourceId, Supplier)` / `runWithExplicit(sourceId, Runnable)` | 显式绑定；传空/空白会**清空当前上下文切到默认源**，结束后恢复，避免嵌套调用串库 |
+| `wrap(Runnable)` / `wrap(Supplier)` / `wrap(Callable)` | 捕获调用线程上下文，在异步/线程池目标线程显式恢复并在结束后还原 |
+
+上下文基于普通 `ThreadLocal`，不自动跨线程传播；绑定/恢复均带 DEBUG 日志（`绑定SQL数据源上下文` / `恢复SQL数据源上下文`）。
+
+### 2. 多方言并存与按数据源选择方言
+
+方言模块不再注册互相冲突的 `SqlDialect` / `ISqlAssembler` Bean，而是每个方言模块注册一个 `SqlDialectProvider`：
+
+- `SqlDialectProvider`：`dialectName()`、`dialect()`、`assembler()`；
+- `SqlDialectRegistry`：收集容器内所有 `SqlDialectProvider`，按方言名建立不可变映射，校验空名/重复/空实例/空组装器；
+- `SqlSourceDialectMapping`：数据源标识 → 方言名、默认方言名映射；基座默认实现 `PropertySqlSourceDialectMapping` 读取 `SqlProperty`；
+- `SqlDialectResolver`：按数据源标识解析 `ResolvedSqlDialect`（方言 + 组装器），解析优先级：
+  1. `tbs.sql.datasource-dialects.<sourceId>` 映射；
+  2. `tbs.sql.default-dialect` 默认方言；
+  3. 容器中只有唯一一个 `SqlDialectProvider` 时自动选中（日志 `source=single`）；
+  4. 多方言并存且以上都未配置时断言失败（`sql.dialect.mapping.missing`）。
+
+配置项（`SqlProperty`，前缀 `tbs.sql`）：
+
+```yaml
+tbs:
+  sql:
+    default-dialect: mysql              # 默认数据源使用；多方言并存时必填，单方言可省略
+    datasource-dialects:
+      report: oracle                   # sourceId=report 的实体查询使用 oracle 方言
+```
+
+解析器统一接入所有 SQL 路径：
+
+- `QueryEngine.driveSql` 按查询数据/实体元数据/当前上下文解析源标识后选择方言与组装器；
+- `GenericSqlProvider` 的 `insert/select/update/delete` 等方法先用实体 `dataSourceId` 绑定 `SqlSourceContext`，再取当前方言生成 SQL；静态 SQL 缓存键包含方言名，避免多方言混用缓存；
+- `GenericMapper.insertList` 通过 `SqlDialectResolver.resolveForEntity(entity)` 获取方言的 `IInsertExtractor` 计算批量上限；
+- `EntityTableMetadataInitializer` 启动期按每个实体解析对应方言预热 SELECT 片段；
+- `SqlIdentifierUtils.current()` 取当前数据源方言的标识符引用器；
+- 扩展新库：新增方言模块实现 `SqlDialect` + 差异 Extractor + `SqlDialectProvider`，自动配置注册 Provider 并在 `AutoConfiguration.imports` 登记，见“七、数据库方言”。
+
+### 3. 单 SqlSessionFactory + MyBatis 执行链路
+
+基座保持**单 `DataSource` + 单 `SqlSessionFactory` + 单 MyBatis Mapper 扫描**，不按数据源拆分 SqlSessionFactory：
+
+- `SqlAutoConfiguration` 注册 `FetchMapper`、`BatchUpdateExecutor` 等单例，均由容器唯一的 `SqlSessionFactory` 提供会话；
+- MyBatis 的普通 CRUD / 自定义 SQL / `queryByQO` 与 DSL 取数都走同一 Mapper 代理体系，区别只在取数执行前的数据源标识解析与上下文绑定；
+- `QueryEngine.resolveDataSourceId(context, data)` 的优先级：`SelectInfoModel.dataSourceId` → 上下文实体元数据 `resolveDataSourceId` → `SqlSourceContext.current()`；
+- `FetchMapper.fetch/count` 在调用内部 `IRawSqlSelectMapper` 前以解析出的源标识做 `callWithExplicit` 绑定，保证方言生成 SQL 与实际连接路由一致；
+- `EntityQueryBuilder` 构造时捕获实体元数据/当前上下文的数据源标识，在 `fetch/fetchOne/count/toSql/toSqlWithParams` 时显式绑定，支持跨线程延迟执行；
+- `BatchUpdateExecutor` 直接使用同一个 `SqlSessionFactory` 打开会话，事务内沿用 Spring 绑定连接，非事务时由当前上下文决定路由；
+- 多数据源场景下如何把 `SqlSourceContext` 与宿主的 `dataSource` 关联（`MapperRoutingBeanPostProcessor`、`RoutingDataSource`、副库连接池注册等），由独立功能包 `sql-routing-impl` 完成，详见 [sql-routing-impl/README.md](sql-routing-impl/README.md)。
+
+### 4. DataSource 装饰与 JDBC 执行拦截
+
+由 `sql-impl` 的 `DataSourceDecorationConfiguration` / `DataSourceDecorationPostProcessor` / `TbsDataSourceDecorator` 提供，总开关 `tbs.sql.enable-datasource-intercept` 默认 `false`：
+
+- 开启后仅装饰容器内唯一的 `DataSource` Bean（多候选时只装饰 `@Primary`，无 `@Primary` 跳过并告警），将其包装为 `TbsDataSourceDecorator`；
+- `JdbcExecutionInterceptor` SPI 在连接获取阶段与语句执行阶段做拦截裁决（放行/拒绝）；`SqlExecutionLogInterceptor` 等按 `onExecutionCompleted` 输出 SQL 日志、耗时、慢 SQL 告警；
+- 该装饰层只做拦截与观测，不承担数据源路由；多数据源路由包在其内部再包装 `RoutingDataSource`，最终链为装饰器 → 延迟连接代理 → 路由数据源；
+- 完整配置、拦截器示例、能力边界见下文“六、DataSource 装饰与 JDBC 执行拦截”。
 
 ## 一、DSL 流式查询
 
@@ -319,7 +399,7 @@ List<User> users = userMapper.query().where()
     .equal(User::getStatus, 1).pour().fetch();
 ```
 
-> **启动期绑定与校验**：启动类标注 `@SqlEntityScan(basePackages = "com.tbs.xxx.entity")` 后，除预热实体元数据与 SELECT 片段外，框架还会在启动期枚举所有 `IFrameworkMapper` Bean，解析其泛型实体类型并建立 Mapper→实体绑定；实体未落在扫描包内或泛型无法解析时汇总报错、中断启动。未标注该注解时不校验，`query()` 会按 Mapper 接口泛型惰性解析并缓存，行为与原先传参一致。旧入口 `query(Xxx.class)` / `query(new Xxx())` 保留但已标记废弃。
+> **启动期绑定与校验**：启动类标注 `@SqlEntityScan(basePackages = "com.tbs.xxx.entity")` 后，除预热实体元数据与 SELECT 片段外，框架还会在启动期枚举所有 `IFrameworkMapper` Bean，解析其泛型实体类型并建立 Mapper→实体绑定；实体未落在扫描包内的 Mapper 只输出告警并跳过启动期预热，运行期按需惰性加载元数据，不中断启动；仅泛型实体无法解析的 Mapper 会汇总报错、中断启动。未标注该注解时不执行启动期绑定校验，`query()` 会按 Mapper 接口泛型惰性解析并缓存，行为与原先传参一致。旧入口 `query(Xxx.class)` / `query(new Xxx())` 保留但已标记废弃。
 
 #### GenericMapper 的四库兼容策略
 
@@ -614,6 +694,9 @@ tbs:
     slow-sql-threshold-millis: 2000           # 慢 SQL 告警阈值（毫秒），达到即 WARN，默认 2000
     exclude-sql: []                           # SQL 排除前缀列表（忽略大小写），命中即跳过观测与拦截器链
     enable-full-table-update-block: false     # 内置全表 UPDATE/DELETE 防护拦截器开关，默认 false
+    default-dialect: mysql                    # 默认数据源方言名；多方言并存时必填，单方言实现可省略
+    datasource-dialects:
+      report: oracle                          # sourceId=report 的实体查询使用 oracle 方言
 ```
 
 > **WHERE 条件值一律参数绑定**：不存在"把值内联成字面量"的开关。历史上曾有 `tbs.sql.use-raw-value`，但其内联分支依赖的
@@ -622,10 +705,9 @@ tbs:
 > 这个键，绑定阶段会直接忽略（不报错也不生效）。
 
 > **组装器不可通过配置切换**：原 `tbs.sql.sql-assembler-type` 配置项无任何读取点，已作为僵尸配置从 `SqlProperty` 移除（存量 yml 里若还写着它，绑定阶段会直接忽略，不报错也不生效）。
-> 实际生效的组装器由各方言自动配置类**硬编码**：MySQL / PostgreSQL 用 `DefaultSqlAssembler`，Oracle 用 `OracleAssembler`、
+> 实际生效的组装器由各方言自动配置类通过 `SqlDialectProvider` **固定提供**：MySQL / PostgreSQL 用 `DefaultSqlAssembler`，Oracle 用 `OracleAssembler`、
 > SQL Server 用 `SqlServerAssembler`（后两者 `extends CommonAssembler`，仅覆写 `getDefaultOrderSql()` 提供分页必需的默认排序列）。
-> 如需自定义组装逻辑，注册 `ISqlAssembler` Bean 时**必须标 `@Primary`**：这些 `@Bean` 上没有 `@ConditionalOnMissingBean`，
-> 不加 `@Primary` 会得到两个候选，`SqlAutoConfiguration#queryEngine(SqlDialect, ISqlAssembler)` 的单参数注入会直接启动失败。
+> 如需自定义方言/组装器逻辑，请注册自定义 `SqlDialectProvider` Bean（或自定义 `SqlSourceDialectMapping`/配置方言映射），不要再单独注册裸的 `SqlDialect`/`ISqlAssembler` Bean；方言模块只注册 Provider，由 `SqlDialectRegistry` 统一收集，多方言模块可同时引入。
 
 ## 扩展开发
 
