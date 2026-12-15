@@ -5,7 +5,7 @@ import com.tbs.sql.assembler.ISqlAssembler;
 import com.tbs.sql.constants.OrderConstants;
 import com.tbs.sql.datasource.interceptor.JdbcExecutionInterceptor;
 import com.tbs.sql.datasource.interceptor.impl.FullTableUpdateBlockInterceptor;
-import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.*;
 import com.tbs.sql.dsl.IEntityQueryWrapper;
 import com.tbs.sql.dsl.impl.SimpleEntityQueryWrapper;
 import com.tbs.sql.i18n.SqlMessageSourceProvider;
@@ -26,6 +26,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +34,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Scope;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+
+import java.util.List;
 
 /**
  * SQL模块自动配置类，负责注册和配置SQL框架的所有核心组件。
@@ -103,9 +106,50 @@ public class SqlAutoConfiguration {
     @Bean
     FetchMapper fetchMapper() { return new FetchMapper(); }
 
+    /**
+     * 注册方言注册表，收集容器内全部 {@link SqlDialectProvider} 实现，支持多方言并存。
+     *
+     * @param providers 方言提供者列表
+     * @return 方言注册表
+     */
     @Bean
-    public QueryEngine queryEngine(SqlDialect dialect, ISqlAssembler sqlAssembler) {
-        return new QueryEngine(dialect, sqlProperty, sqlAssembler);
+    public SqlDialectRegistry sqlDialectRegistry(List<SqlDialectProvider> providers) {
+        return new SqlDialectRegistry(providers);
+    }
+
+    /**
+     * 注册数据源标识与方言名称映射，默认读取配置属性。
+     *
+     * @param sqlProperty SQL 模块配置属性
+     * @return 数据源与方言映射
+     */
+    @Bean
+    @ConditionalOnMissingBean(SqlSourceDialectMapping.class)
+    public SqlSourceDialectMapping sqlSourceDialectMapping(SqlProperty sqlProperty) {
+        return new PropertySqlSourceDialectMapping(sqlProperty);
+    }
+
+    /**
+     * 注册方言解析器，按数据源标识选择对应方言与组装器。
+     *
+     * @param registry 方言注册表
+     * @param mapping  数据源与方言映射
+     * @return 方言解析器
+     */
+    @Bean
+    public SqlDialectResolver sqlDialectResolver(SqlDialectRegistry registry, SqlSourceDialectMapping mapping) {
+        return new SqlDialectResolver(registry, mapping);
+    }
+
+    /**
+     * 注册 SQL 查询引擎，使用方言解析器按当前数据源动态选择方言。
+     *
+     * @param dialectResolver 方言解析器
+     * @return SQL 查询引擎
+     */
+    @Bean
+    public QueryEngine queryEngine(SqlDialectResolver dialectResolver) {
+        return new QueryEngine(dialectResolver, sqlProperty);
     }
 
     /**

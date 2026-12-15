@@ -13,12 +13,16 @@ import com.tbs.sql.builder.ISqlBuildContext;
 import com.tbs.sql.builder.SqlDriver;
 import com.tbs.sql.criteria.IPage;
 import com.tbs.sql.criteria.IQueryCriteria;
+import com.tbs.sql.datasource.context.SqlSourceContext;
+import com.tbs.sql.dialect.ResolvedSqlDialect;
 import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.SqlDialectResolver;
 import com.tbs.sql.dsl.IEntityQueryWrapper;
 import com.tbs.sql.dsl.IQueryBuilder;
 import com.tbs.sql.interceptor.SqlComposeInterceptor;
 import com.tbs.sql.mapper.impl.ConditionBuilder;
 import com.tbs.sql.mapper.impl.FetchMapper;
+import com.tbs.sql.metadata.EntityMetadataExtractor;
 import com.tbs.sql.model.limit.LimitModel;
 import com.tbs.sql.model.order.OrderInfo;
 import com.tbs.sql.model.where.WhereCompose;
@@ -50,6 +54,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
     private final SqlDialect dialect;
     private final SqlProperty sqlProperty;
     private final ISqlAssembler sqlAssembler;
+    private final SqlDialectResolver dialectResolver;
     private final Map<Class<?>, List<OrderFieldMetadata>> orderFieldCache = new ConcurrentHashMap<>(16);
     private static final Map<String, com.tbs.sql.order.IQueryOrderBy> ORDER_BEAN_CACHE = new ConcurrentHashMap<>(8);
 
@@ -89,7 +94,21 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
     private List<SqlComposeInterceptor> interceptors;
 
     /**
-     * 构造函数，初始化SQL查询引擎。
+     * 构造函数，使用方言解析器按数据源动态选择方言与组装器。
+     *
+     * @param dialectResolver 方言解析器
+     * @param sqlProperty     SQL配置属性
+     */
+    public QueryEngine(SqlDialectResolver dialectResolver, SqlProperty sqlProperty) {
+        AssertUtil.notNull(dialectResolver, "方言解析器不能为空");
+        this.dialectResolver = dialectResolver;
+        this.sqlProperty = sqlProperty;
+        this.dialect = null;
+        this.sqlAssembler = null;
+    }
+
+    /**
+     * 构造函数，初始化固定方言的SQL查询引擎。
      *
      * @param dialect SQL方言，用于处理不同数据库的SQL语法差异
      * @param sqlProperty SQL配置属性
@@ -99,6 +118,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
         this.dialect = dialect;
         this.sqlProperty = sqlProperty;
         this.sqlAssembler = sqlAssembler;
+        this.dialectResolver = null;
     }
 
     // ==================== 实体包装器工厂方法 ====================
@@ -180,7 +200,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
     // ==================== 核心SQL构建 ====================
 
     /**
-     * 使用默认方言和组装器驱动SQL生成。
+     * 使用当前数据源对应的方言和组装器驱动SQL生成。
      *
      * @param context SQL构建上下文
      * @param driver SQL驱动器
@@ -188,9 +208,20 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      */
     public String driveSql(ISqlBuildContext context, SqlDriver driver) {
         AssertUtil.notNull(driver, "查询驱动器不可为空");
-        SqlDialect d = this.dialect;
-        ISqlAssembler a = this.sqlAssembler;
-        return driveSql(d, a, context, driver);
+        SqlDriver.SqlQueryData data = driver.getSqlQueryData(context);
+        String dataSourceId = resolveDataSourceId(context, data);
+        ResolvedSqlDialect resolved = dialectResolver != null
+            ? dialectResolver.resolve(dataSourceId)
+            : new ResolvedSqlDialect(null, this.dialect, this.sqlAssembler);
+        AssertUtil.notNull(resolved.getDialect(), "SQL方言不能为空");
+        AssertUtil.notNull(resolved.getAssembler(), "SQL组装器不能为空");
+        log.debug("SQL查询方言路由：entityClass={}, dataSourceId={}, dialect={}, assembler={}",
+            context == null || context.getEntityClass() == null ? null : context.getEntityClass().getName(),
+            dataSourceId == null ? "default" : dataSourceId,
+            resolved.getDialectName() == null ? resolved.getDialect().getClass().getName() : resolved.getDialectName(),
+            resolved.getAssembler().getClass().getName());
+        return SqlSourceContext.callWith(dataSourceId,
+            () -> assembleSelectSql(resolved.getDialect(), resolved.getAssembler(), context, data));
     }
 
     /**
@@ -204,20 +235,61 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      */
     public String driveSql(SqlDialect dialect, ISqlAssembler assembler, ISqlBuildContext context, SqlDriver queryDriver) {
         AssertUtil.notNull(queryDriver, "查询驱动器不可为空");
-//        var uuid = UUID.randomUUID().toString();
-//
-//        Date date = new Date();
         SqlDriver.SqlQueryData data = queryDriver.getSqlQueryData(context);
+        String dataSourceId = resolveDataSourceId(context, data);
+        log.debug("SQL查询显式方言路由：entityClass={}, dataSourceId={}, dialect={}, assembler={}",
+            context == null || context.getEntityClass() == null ? null : context.getEntityClass().getName(),
+            dataSourceId == null ? "default" : dataSourceId,
+            dialect == null ? null : dialect.getClass().getName(),
+            assembler == null ? null : assembler.getClass().getName());
+        return SqlSourceContext.callWith(dataSourceId,
+            () -> assembleSelectSql(dialect, assembler, context, data));
+    }
+
+    /**
+     * 按指定方言与组装器组装查询语句。
+     *
+     * @param dialect    SQL方言
+     * @param assembler  SQL组装器
+     * @param context    SQL构建上下文
+     * @param data       查询数据
+     * @return 生成的SQL语句
+     */
+    private String assembleSelectSql(SqlDialect dialect, ISqlAssembler assembler, ISqlBuildContext context,
+                                     SqlDriver.SqlQueryData data) {
         String selectSql = dialect.getSelectExtractor().extract(data.getSelectInfo());
         String whereSql = dialect.getWhereExtractor().extract(intercept(data.getSqlWhereInfo(), context),
             context.getSqlParams());
         String orderSql = dialect.getOrderExtractor().extract(data.getSqlOrders());
         String groupSql = dialect.getGroupExtractor().extract(data.getSqlGroups());
         String limitSql = dialect.getLimitExtractor().extract(data.getSqlLimit());
-        var sql = assembler.assembleSelectSql(selectSql, whereSql, orderSql, groupSql, limitSql);
-//        Date date1 = new Date();
-//        log.info("SQL组装完成 {} {} 总耗时：{}ms", uuid, sql, date1.getTime() - date.getTime());
+        String sql = assembler.assembleSelectSql(selectSql, whereSql, orderSql, groupSql, limitSql);
+        log.debug("SQL组装完成：dialect={}, select={}, where={}, order={}, group={}, limit={}, sql={}",
+            dialect.getClass().getName(), selectSql, whereSql, orderSql, groupSql, limitSql, sql);
         return sql;
+    }
+
+    /**
+     * 解析本次查询对应的数据源标识：优先查询模型上的解析结果，其次实体元数据，最后回退当前线程上下文。
+     *
+     * @param context SQL构建上下文
+     * @param data    查询数据
+     * @return 数据源标识，无法确定时返回 null
+     */
+    private String resolveDataSourceId(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
+        if (data != null && data.getSelectInfo() != null) {
+            String selectSourceId = data.getSelectInfo().getDataSourceId();
+            if (selectSourceId != null && !selectSourceId.trim().isEmpty()) {
+                return selectSourceId.trim();
+            }
+        }
+        if (context != null) {
+            String entitySourceId = EntityMetadataExtractor.resolveDataSourceId(context.getEntityClass());
+            if (entitySourceId != null) {
+                return entitySourceId;
+            }
+        }
+        return SqlSourceContext.current();
     }
 
     // ==================== 内部方法 ====================

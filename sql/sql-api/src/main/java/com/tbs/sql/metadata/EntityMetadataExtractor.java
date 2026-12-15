@@ -11,6 +11,8 @@ import com.tbs.sql.util.SqlUtils;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -29,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>从实体类中提取写操作所需的表元数据</li>
  *   <li>支持类级 {@link SelectSQL} 注解直接指定 SELECT 语句</li>
  *   <li>支持 {@link Table} 注解的表名提取与 {@link Id} 注解的主键识别</li>
+ *   <li>从 {@code @Table.catalog} 与 {@code @SelectSQL.dataSourceId} 解析数据源标识供方言路由使用</li>
  *   <li>缓存已提取的元数据，提高性能</li>
  * </ul>
  *
@@ -66,8 +69,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * @see EntityTableMetadata
  */
 public class EntityMetadataExtractor {
+    /**
+     * 日志记录器
+     */
+    private static final Logger log = LoggerFactory.getLogger(EntityMetadataExtractor.class);
     private static Map<Class<?>, SelectInfoModel> cache = new ConcurrentHashMap<>(32);
     private static final Map<Class<?>, EntityTableMetadata> tableMetadataCache = new ConcurrentHashMap<>(32);
+    private static final Map<Class<?>, String> dataSourceIdCache = new ConcurrentHashMap<>(32);
+    private static final String NO_DATA_SOURCE = "";
 
     /**
      * 清除指定实体类的缓存元数据。
@@ -78,6 +87,7 @@ public class EntityMetadataExtractor {
         if (entityClass != null) {
             cache.remove(entityClass);
             tableMetadataCache.remove(entityClass);
+            dataSourceIdCache.remove(entityClass);
         }
     }
 
@@ -87,6 +97,48 @@ public class EntityMetadataExtractor {
     public static void clearCache() {
         cache.clear();
         tableMetadataCache.clear();
+        dataSourceIdCache.clear();
+    }
+
+    /**
+     * 解析实体类的数据源标识。
+     *
+     * <p>优先读取 {@code @SelectSQL.dataSourceId}，其次读取 {@code @Table.catalog}；
+     * 两者均为空白或未标注时返回 null 表示默认数据源。</p>
+     *
+     * @param entityClass 实体类类型，可为 null
+     * @return 数据源标识；无标识或参数为 null 时返回 null
+     */
+    public static String resolveDataSourceId(Class<?> entityClass) {
+        if (entityClass == null) {
+            return null;
+        }
+        String cached = dataSourceIdCache.computeIfAbsent(entityClass, c -> {
+            SelectSQL selectSQL = c.getDeclaredAnnotation(SelectSQL.class);
+            String selectSqlSourceId = normalizeDataSourceId(selectSQL == null ? null : selectSQL.dataSourceId());
+            Table table = c.getDeclaredAnnotation(Table.class);
+            String tableSourceId = normalizeDataSourceId(table == null ? null : table.catalog());
+            String resolved = selectSqlSourceId != null ? selectSqlSourceId : tableSourceId;
+            log.debug("解析实体数据源标识：entityClass={}, selectSqlDataSourceId={}, tableCatalog={}, "
+                    + "resolvedDataSourceId={}",
+                c.getName(), selectSqlSourceId, tableSourceId, resolved == null ? "default" : resolved);
+            return resolved == null ? NO_DATA_SOURCE : resolved;
+        });
+        return cached.isEmpty() ? null : cached;
+    }
+
+    /**
+     * 归一化数据源标识，去除首尾空白。
+     *
+     * @param dataSourceId 原始数据源标识
+     * @return 归一化后的标识，空白时返回 null
+     */
+    private static String normalizeDataSourceId(String dataSourceId) {
+        if (dataSourceId == null) {
+            return null;
+        }
+        String trimmed = dataSourceId.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**
@@ -109,12 +161,18 @@ public class EntityMetadataExtractor {
             SelectSQL selectSQL = entityClass.getDeclaredAnnotation(SelectSQL.class);
             if (selectSQL != null && StrUtil.isNotEmpty(selectSQL.value())) {
                 selectInfoModel.setRawSql(selectSQL.value());
+                selectInfoModel.setDataSourceId(resolveDataSourceId(entityClass));
+                log.debug("解析@SelectSQL实体查询元数据：entityClass={}, dataSourceId={}, sqlLength={}",
+                    entityClass.getName(),
+                    selectInfoModel.getDataSourceId() == null ? "default" : selectInfoModel.getDataSourceId(),
+                    selectSQL.value().length());
                 return selectInfoModel;
             }
 
             Table table = entityClass.getDeclaredAnnotation(Table.class);
             AssertUtil.notNull(table, "实体类" + entityClass.getName() + "没有添加@Table注解");
             selectInfoModel.setTableName(table.name());
+            selectInfoModel.setDataSourceId(resolveDataSourceId(entityClass));
             List<SelectItemModel> items = new LinkedList<>();
             for (Field field : SqlUtils.getPersistentFields(entityClass)) {
                 SelectItemModel item =
@@ -123,6 +181,9 @@ public class EntityMetadataExtractor {
             }
             selectInfoModel.setEntityClass(entityClass);
             selectInfoModel.setFieldList(items);
+            log.debug("解析@Table实体查询元数据：entityClass={}, tableName={}, fieldCount={}, dataSourceId={}",
+                entityClass.getName(), table.name(), items.size(),
+                selectInfoModel.getDataSourceId() == null ? "default" : selectInfoModel.getDataSourceId());
             return selectInfoModel;
         });
         // 本对象是按实体类长期缓存、结构不再变化的实例：允许提取器把已渲染的
@@ -151,7 +212,11 @@ public class EntityMetadataExtractor {
                 columns.add(new EntityColumnMetadata(field.getName(), SqlUtils.getFieldNameWithMapping(field),
                     field.isAnnotationPresent(Id.class), field, jdbcType == null ? null : jdbcType.value()));
             }
-            return new EntityTableMetadata(SqlUtils.getTableName(c), c, columns);
+            String tableName = SqlUtils.getTableName(c);
+            String dataSourceId = resolveDataSourceId(c);
+            log.debug("解析@Table实体表元数据：entityClass={}, tableName={}, columnCount={}, dataSourceId={}",
+                c.getName(), tableName, columns.size(), dataSourceId == null ? "default" : dataSourceId);
+            return new EntityTableMetadata(tableName, c, columns, dataSourceId);
         });
     }
 

@@ -43,6 +43,8 @@ logging:
     datasource.connection.limiter: debug
     # 数据源装饰与 JDBC 拦截框架日志
     com.tbs.sql.datasource: debug
+    # SQL 框架基座（实体数据源标识解析、多方言路由、SQL 生成）排查日志
+    com.tbs.sql: debug
 # Actuator：仅暴露必要端点，减少自动装配与内存/攻击面开销
 management:
   endpoints:

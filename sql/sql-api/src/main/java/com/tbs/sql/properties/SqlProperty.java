@@ -4,7 +4,9 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * SQL模块配置属性类，封装SQL模块的所有配置信息。
@@ -101,4 +103,16 @@ public class SqlProperty {
      * 在大结果集查询时的网络往返放大。
      */
     private Integer defaultFetchSize = 1000;
+
+    /**
+     * 默认方言名称，例如 mysql、oracle、postgresql、sqlserver。
+     * 存在多个方言实现时必须显式配置；仅有一个方言实现时可留空自动选取。
+     */
+    private String defaultDialect;
+
+    /**
+     * 数据源标识到方言名称的映射，键为实体解析出的数据源标识
+     * （{@code @Table.catalog} 或 {@code @SelectSQL.dataSourceId}），值为方言名称。
+     */
+    private Map<String, String> datasourceDialects = new LinkedHashMap<>();
 }

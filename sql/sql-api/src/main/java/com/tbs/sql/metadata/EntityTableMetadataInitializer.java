@@ -3,7 +3,8 @@ package com.tbs.sql.metadata;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.sql.dialect.ISelectExtractor;
-import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.ResolvedSqlDialect;
+import com.tbs.sql.dialect.SqlDialectResolver;
 import com.tbs.sql.mapper.IFrameworkMapper;
 import com.tbs.sql.mapper.MapperEntityBindingRegistry;
 import com.tbs.sql.model.select.SelectInfoModel;
@@ -145,8 +146,8 @@ public class EntityTableMetadataInitializer implements SmartInitializingSingleto
      * 启动期预热 SELECT 片段缓存。
      *
      * <p>对每个已通过校验的实体，先 {@code pullFromClass} 写入（并标记可缓存的）
-     * {@code SelectInfoModel}，再用容器里 {@link SqlDialect} 持有的 SELECT 提取器渲染一次。
-     * 渲染结果由提取器写入模型片段缓存，运行期 {@code QueryEngine} 经同一个方言 Bean
+     * {@code SelectInfoModel}，再按实体数据源标识解析对应方言，用该方言的 SELECT 提取器渲染一次。
+     * 渲染结果由提取器写入模型片段缓存，运行期 {@code QueryEngine} 经同一个方言注册表
      * 拿到的是同一提取器实例，owner 匹配即可直接命中。</p>
      *
      * <p>用 {@code cachedSelectSql(extractor)} 复核写入是否生效，因此统计里的
@@ -156,21 +157,19 @@ public class EntityTableMetadataInitializer implements SmartInitializingSingleto
      * @param packages      本次扫描包，用于日志定位
      */
     private void warmSelectFragments(List<Class<?>> entityClasses, Set<String> packages) {
-        SqlDialect dialect;
+        SqlDialectResolver resolver;
         try {
-            dialect = applicationContext.getBeanProvider(SqlDialect.class).getIfAvailable();
+            resolver = applicationContext.getBeanProvider(SqlDialectResolver.class).getIfAvailable();
         } catch (RuntimeException e) {
-            log.warn("@SqlEntityScan SELECT 片段预热跳过：无法获取唯一 SqlDialect Bean（{}），运行期仍会惰性生成",
+            log.warn("@SqlEntityScan SELECT 片段预热跳过：无法获取 SqlDialectResolver Bean（{}），运行期仍会惰性生成",
                     StringUtils.hasText(e.getMessage()) ? e.getMessage() : e.getClass().getName());
             return;
         }
-        if (dialect == null) {
-            log.info("@SqlEntityScan SELECT 片段预热跳过：未检测到 SqlDialect Bean，运行期仍会惰性生成");
+        if (resolver == null) {
+            log.info("@SqlEntityScan SELECT 片段预热跳过：未检测到 SqlDialectResolver Bean，运行期仍会惰性生成");
             return;
         }
-        ISelectExtractor extractor = dialect.getSelectExtractor();
-        log.info("@SqlEntityScan SELECT 片段预热开始：实体 {} 个，方言={}，提取器={}，扫描包={}",
-                entityClasses.size(), dialect.name(), extractor.getClass().getSimpleName(), packages);
+        log.info("@SqlEntityScan SELECT 片段预热开始：实体 {} 个，扫描包={}", entityClasses.size(), packages);
 
         long startNanos = System.nanoTime();
         int warmed = 0;
@@ -179,6 +178,13 @@ public class EntityTableMetadataInitializer implements SmartInitializingSingleto
         List<String> failures = new ArrayList<>();
         for (Class<?> entityClass : entityClasses) {
             try {
+                ResolvedSqlDialect resolved = resolver.resolveForEntity(entityClass);
+                ISelectExtractor extractor = resolved.getDialect().getSelectExtractor();
+                log.debug("@SqlEntityScan 实体方言解析：entityClass={}, dataSourceId={}, dialect={}, extractor={}",
+                    entityClass.getName(),
+                    EntityMetadataExtractor.resolveDataSourceId(entityClass) == null
+                        ? "default" : EntityMetadataExtractor.resolveDataSourceId(entityClass),
+                    resolved.getDialectName(), extractor.getClass().getSimpleName());
                 SelectInfoModel model = EntityMetadataExtractor.pullFromClass(entityClass);
                 String fragment = extractor.extract(model);
                 String cached = model.cachedSelectSql(extractor);
