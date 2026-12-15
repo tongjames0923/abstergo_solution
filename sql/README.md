@@ -446,6 +446,13 @@ tbs:
 （唯一候选直接装饰；多候选时仅装饰标注 `@Primary` 的；多候选且无 Primary 则跳过并告警）。
 此后每次 `getConnection` 均经连接级裁决，每个 Statement 的 execute 系方法均经执行级裁决。
 
+装饰层提供**可选路由能力点**：容器中注册 `IDataSourceRouteResolver` Bean 后，`TbsDataSourceDecorator` 会在每次
+`getConnection` 前调用 `resolve(defaultDataSourceId)` 解析本次连接的目标数据源与源标识；解析后的源标识写入
+`JdbcConnectionContext` / `JdbcExecuteContext.dataSourceId`，供拦截器、限流与 SQL 观测按真实源区分。未注册该 Bean
+（或返回 `null` / 目标数据源为 `null`，或源标识为空白）时完全回退默认数据源与默认标识，单数据源行为不变。
+路由策略、多连接池与上下文管理由外部独立功能包实现，本模块仅提供能力点；路由在每个连接获取时解析一次，
+事务内切换路由不会改变已绑定连接的物理源。
+
 ### 自定义拦截器（SPI）
 
 ```java
@@ -481,12 +488,12 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 
 1. **仅见 SQL 文本**：上下文只含最终 SQL（含 `?` 占位符），不捕获 PreparedStatement 参数值
 2. **不改写 SQL**：拦截器只能裁决放行/拒绝，框架不提供 SQL 改写能力
-3. **不做路由**：连接级钩子仅作拦截点，不承担多数据源路由职责
+3. **拦截器不做路由**：连接级钩子仅作拦截点；数据源路由由装饰层前置调用的可选 `IDataSourceRouteResolver` 完成，拦截器不参与
 4. **覆盖全部 JDBC 流量**：含框架自身语句（连接池健康检查等），误伤时用 `tbs.sql.exclude-sql` 前缀排除
 5. **排除规则前置短路**：命中的 SQL 跳过整个拦截器链，亦是性能保护
 6. **固有开销**：每个 Connection / Statement 增加一层 JDK 动态代理；无拦截器时仅此开销
 7. **批量执行**：`executeBatch` 按 `addBatch` 记录的 SQL 逐条裁决；无记录且有预编译 SQL 时按预编译 SQL 裁决
-8. **多数据源**：多候选且未标注 `@Primary` 时跳过装饰并告警，不会误伤次要数据源
+8. **多数据源**：装饰目标仍只取唯一候选或 `@Primary`（多候选且无 Primary 时跳过装饰并告警），不会误伤次要数据源；需要按连接选择物理源时注册 `IDataSourceRouteResolver` Bean 即可接入，未注册时保持单数据源行为
 9. **观测与裁决分离**：SQL 日志、耗时与慢 SQL 告警由 `onExecutionCompleted` 回调承担，裁决拦截器无须实现观测逻辑
 
 ## 七、数据库方言
@@ -592,7 +599,7 @@ public class TenantIdProvider implements IAutoValueProvider {
 9. **`QueryEngine.getInstance()` 依赖启动顺序**：静态单例在 `startUp()` 中赋值，过早调用（如其他 `IStartup` 先于本模块执行）会抛"QueryEngine尚未初始化"
 10. **`count()` 返回 `Integer`**：超大数据量计数注意溢出
 11. **`ICustomWhereProvider` 需自行防注入**：返回的 SQL 片段直接拼接进 WHERE
-12. **DataSource 装饰默认关闭**：`tbs.sql.enable-datasource-intercept` 默认 `false`；开启后仅装饰主数据源（唯一候选或标注 `@Primary` 的 Bean），多候选且无 Primary 时跳过装饰并告警
+12. **DataSource 装饰默认关闭**：`tbs.sql.enable-datasource-intercept` 默认 `false`；开启后仅装饰主数据源（唯一候选或标注 `@Primary` 的 Bean），多候选且无 Primary 时跳过装饰并告警；可选 `IDataSourceRouteResolver` Bean 提供连接路由能力点（未注册时保持单数据源行为）
 13. **JDBC 执行拦截不拿参数值、不改写 SQL**：拦截上下文仅含 SQL 文本与命令类型推断，SQL 观测（日志/耗时/慢 SQL）经 `onExecutionCompleted` 回调输出
 14. **排除规则建议显式配置**：装饰覆盖全部 JDBC 流量，连接池健康检查、批量任务框架自身语句等应通过 `tbs.sql.exclude-sql` 前缀排除（排除同时作用于观测与裁决）
 15. **`map-underscore-to-camel-case` 必须为 true**：框架生成的 SQL 带属性名别名，不依赖它；手写 `@Select` 没有别名，靠它把下划线列名映射回驼峰属性。`SqlAutoConfiguration` 在启动期断言，漏配会直接启动失败

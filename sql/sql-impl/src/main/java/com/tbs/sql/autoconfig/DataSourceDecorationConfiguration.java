@@ -5,7 +5,9 @@ import com.tbs.sql.datasource.decoration.InterceptorChain;
 import com.tbs.sql.datasource.decoration.SqlExcludeRule;
 import com.tbs.sql.datasource.interceptor.JdbcExecutionInterceptor;
 import com.tbs.sql.datasource.interceptor.impl.SqlExecutionLogInterceptor;
+import com.tbs.sql.datasource.routing.IDataSourceRouteResolver;
 import com.tbs.sql.properties.SqlProperty;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -41,19 +43,22 @@ public class DataSourceDecorationConfiguration {
      * 注册 DataSource 装饰后置处理器。
      *
      * <p>以 static {@code @Bean} 注册，确保后置处理器在任何单例实例化之前完成注册，
-     * 避免装饰漏掉目标 Bean。</p>
+     * 避免装饰漏掉目标 Bean。路由解析器可选：容器中存在
+     * {@link IDataSourceRouteResolver} Bean 时自动接线，不存在时保持原有单数据源行为。</p>
      *
-     * @param applicationContext Spring 上下文，用于惰性解析拦截器 Bean
-     * @param sqlProperty        SQL 模块配置属性
+     * @param applicationContext      Spring 上下文，用于惰性解析拦截器 Bean
+     * @param sqlProperty             SQL 模块配置属性
+     * @param routeResolverProvider   路由解析器提供者，允许缺失
      * @return 装饰后置处理器
      */
     @Bean
     static DataSourceDecorationPostProcessor dataSourceDecorationPostProcessor(
-            ApplicationContext applicationContext, SqlProperty sqlProperty) {
+            ApplicationContext applicationContext, SqlProperty sqlProperty,
+            ObjectProvider<IDataSourceRouteResolver> routeResolverProvider) {
         InterceptorChain chain = new InterceptorChain(
                 () -> resolveInterceptors(applicationContext),
                 new SqlExcludeRule(sqlProperty.getExcludeSql()));
-        return new DataSourceDecorationPostProcessor(chain);
+        return new DataSourceDecorationPostProcessor(chain, routeResolverProvider.getIfAvailable());
     }
 
     /**
