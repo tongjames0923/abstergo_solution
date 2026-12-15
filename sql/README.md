@@ -51,11 +51,14 @@ sql/                              # 聚合 pom
 │       ├── order/impl/           #   Asc/Desc/OrderedModelOrderImpl
 │       ├── util/                 #   TransactionUtil（编程式事务）
 │       └── i18n/ · resources     #   SqlMessageSourceProvider + messages-sql*.properties + AutoConfiguration.imports
-├── sql-mysql-impl/               # MySQL 方言：MysqlDialect + MysqlLimitExtractor + MysqlDialectAutoConfiguration + mysql 驱动
-├── sql-oracle-impl/              # Oracle 方言：OracleDialect + INSERT ALL/LIMIT 提取器 + OracleAssembler + 自动配置
-├── sql-postgresql-impl/          # PostgreSQL 方言：PostgreSqlDialect + SELECT/LIMIT 提取器 + 自动配置
-└── sql-sqlserver-impl/           # SQL Server 方言：SqlServerDialect + INSERT/LIMIT 提取器 + SqlServerAssembler + 自动配置
+├── sql-routing-impl/             # 多数据源路由功能包：RoutingDataSource + 副源配置/Bean 注册 + Mapper 路由上下文 + 延迟连接事务兼容 + 方言映射（开关 tbs.sql.routing.enable）
+├── sql-mysql-impl/               # MySQL 方言：MysqlDialectProvider（持有 MysqlDialect/MysqlLimitExtractor/DefaultSqlAssembler）+ mysql 驱动
+├── sql-oracle-impl/              # Oracle 方言：OracleDialectProvider（持有 OracleDialect/OracleLimitExtractor/OracleAssembler）
+├── sql-postgresql-impl/          # PostgreSQL 方言：PostgreSqlDialectProvider（持有 PostgreSqlDialect/PostgreSqlSelectExtractor/DefaultSqlAssembler）
+└── sql-sqlserver-impl/           # SQL Server 方言：SqlServerDialectProvider（持有 SqlServerDialect/SqlServerLimitExtractor/SqlServerAssembler）
 ```
+
+> `sql-api` 同时通过 `SqlDialectProvider` + `SqlDialectRegistry` + `SqlDialectResolver` 支持多方言实现并存，并按实体解析出的数据源标识路由方言与 SQL 组装器；`@Table.catalog` / `@SelectSQL.dataSourceId` 为数据源标识来源（空/空白表示默认主库）。
 
 ## 快速开始
 
@@ -87,7 +90,7 @@ public class Application {
 }
 ```
 
-> 换数据库只换方言模块（`sql-oracle-impl` / `sql-postgresql-impl` / `sql-sqlserver-impl`）；若同时引入多个方言模块，各方言 `SqlDialect` Bean 带 `@ConditionalOnMissingBean`，只装配先注册的一个。
+> 换数据库只换方言模块（`sql-oracle-impl` / `sql-postgresql-impl` / `sql-sqlserver-impl`）；多个方言模块可同时引入，各自只注册一个 `SqlDialectProvider`，由基座注册表按方言名称解析；仅一个方言实现且未配置 `tbs.sql.default-dialect` 时自动选中该实现。
 
 ### 3. DSL 流式查询
 
@@ -206,7 +209,7 @@ QueryEngine.getEntityQueryWrapper(existingUser);            // 复用已有对�
 | `@OrField` | 字段 | — | 与前一条件以 OR 连接（默认 AND） |
 | `@QueryIndex` | 字段 | `index(1000)` | 条件在 WHERE 中的顺序，越小越靠前 |
 | `@QueryOrderField` | 字段 | `mappedName("")`、`order(OrderConstants.ASC)` | 排序字段；字段值为 null 时跳过 |
-| `@SelectSQL` | 类 | `value("")` | 直接指定 SELECT，命中后不再自动生成、也不要求 `@Table`（边界见"使用注意事项"） |
+| `@SelectSQL` | 类 | `value("")`、`dataSourceId("")` | 直接指定 SELECT，命中后不再自动生成、也不要求 `@Table`；`dataSourceId` 指定路由数据源（为空回退 `@Table.catalog`，边界见"使用注意事项"） |
 
 列名解析优先级（`SqlUtils.getFieldNameWithMapping`）：**`@Column` > `@QueryMapping` > 驼峰转下划线**。最后一级按自研框架规则转下划线；jkit-sql-auto 的默认推导与之不完全一致，因此实体必须显式声明 `@Column(name)`，才能确保运行期 SQL 与建表列名一致。
 
@@ -445,13 +448,7 @@ tbs:
 开启后，容器内的数据源 Bean 被 `DataSourceDecorationPostProcessor` 装饰为 `TbsDataSourceDecorator`
 （唯一候选直接装饰；多候选时仅装饰标注 `@Primary` 的；多候选且无 Primary 则跳过并告警）。
 此后每次 `getConnection` 均经连接级裁决，每个 Statement 的 execute 系方法均经执行级裁决。
-
-装饰层提供**可选路由能力点**：容器中注册 `IDataSourceRouteResolver` Bean 后，`TbsDataSourceDecorator` 会在每次
-`getConnection` 前调用 `resolve(defaultDataSourceId)` 解析本次连接的目标数据源与源标识；解析后的源标识写入
-`JdbcConnectionContext` / `JdbcExecuteContext.dataSourceId`，供拦截器、限流与 SQL 观测按真实源区分。未注册该 Bean
-（或返回 `null` / 目标数据源为 `null`，或源标识为空白）时完全回退默认数据源与默认标识，单数据源行为不变。
-路由策略、多连接池与上下文管理由外部独立功能包实现，本模块仅提供能力点；路由在每个连接获取时解析一次，
-事务内切换路由不会改变已绑定连接的物理源。
+装饰器只承担拦截与观测职责，不承担数据源路由；多数据源路由见"多数据源路由"章节。
 
 ### 自定义拦截器（SPI）
 
@@ -488,12 +485,12 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 
 1. **仅见 SQL 文本**：上下文只含最终 SQL（含 `?` 占位符），不捕获 PreparedStatement 参数值
 2. **不改写 SQL**：拦截器只能裁决放行/拒绝，框架不提供 SQL 改写能力
-3. **拦截器不做路由**：连接级钩子仅作拦截点；数据源路由由装饰层前置调用的可选 `IDataSourceRouteResolver` 完成，拦截器不参与
+3. **拦截器不做路由**：连接级钩子仅作拦截点；数据源路由由独立的 `sql-routing-impl` 路由数据源完成，拦截器不参与
 4. **覆盖全部 JDBC 流量**：含框架自身语句（连接池健康检查等），误伤时用 `tbs.sql.exclude-sql` 前缀排除
 5. **排除规则前置短路**：命中的 SQL 跳过整个拦截器链，亦是性能保护
 6. **固有开销**：每个 Connection / Statement 增加一层 JDK 动态代理；无拦截器时仅此开销
 7. **批量执行**：`executeBatch` 按 `addBatch` 记录的 SQL 逐条裁决；无记录且有预编译 SQL 时按预编译 SQL 裁决
-8. **多数据源**：装饰目标仍只取唯一候选或 `@Primary`（多候选且无 Primary 时跳过装饰并告警），不会误伤次要数据源；需要按连接选择物理源时注册 `IDataSourceRouteResolver` Bean 即可接入，未注册时保持单数据源行为
+8. **多数据源**：装饰目标仍只取唯一候选或 `@Primary`（多候选且无 Primary 时跳过装饰并告警），不会误伤次要数据源；路由模块将唯一默认数据源包装为延迟连接代理 + 路由数据源后再由装饰器包外层
 9. **观测与裁决分离**：SQL 日志、耗时与慢 SQL 告警由 `onExecutionCompleted` 回调承担，裁决拦截器无须实现观测逻辑
 
 ## 七、数据库方言
@@ -507,7 +504,80 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 | `sql-postgresql-impl` | `PostgreSqlDialect` | `PostgreSqlLimitExtractor` |
 | `sql-sqlserver-impl` | `SqlServerDialect` | `SqlServerLimitExtractor`（OFFSET/FETCH） |
 
-除分页外，SELECT/WHERE/ORDER/GROUP 由 `dialect/extractor/` 下的 `Common*Extractor` 统一处理（WHERE 提取器按方言名构造以适配标识符引用差异）。批量 INSERT 只在 Oracle 上有语法差异（`INSERT ALL`），SQL Server 仅收紧容量上限，两者各自覆写 `getInsertExtractor()`。**所有语句的 SQL 生成一律经 `SqlDialect` 的提取器产出（统一管线）**：无方言差异的 SELECT/WHERE/ORDER/GROUP/UPDATE/DELETE 由 `Common*Extractor` 统一提供、各方言默认复用不覆写（UPDATE/DELETE 语法四库一致，仅留 `getUpdateExtractor()`/`getDeleteExtractor()` 与按库覆写的扩展位）；只有出现库间差异（如分页、批量 INSERT）才引入方言专有实现。扩展新数据库：新建独立方言模块（如 `sql-xxx-impl`，依赖 `sql-impl`），实现 `SqlDialect` + 差异 Extractor，参照 `MysqlDialectAutoConfiguration` 编写 `@AutoConfiguration` 配置类并在 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 登记，方言 `SqlDialect` Bean 加 `@ConditionalOnMissingBean(SqlDialect.class)`。
+除分页外，SELECT/WHERE/ORDER/GROUP 由 `dialect/extractor/` 下的 `Common*Extractor` 统一处理（WHERE 提取器按方言名构造以适配标识符引用差异）。批量 INSERT 只在 Oracle 上有语法差异（`INSERT ALL`），SQL Server 仅收紧容量上限，两者各自覆写 `getInsertExtractor()`。**所有语句的 SQL 生成一律经当前数据源方言的提取器产出（统一管线）**：无方言差异的 SELECT/WHERE/ORDER/GROUP/UPDATE/DELETE 由 `Common*Extractor` 统一提供、各方言默认复用不覆写（UPDATE/DELETE 语法四库一致，仅留 `getUpdateExtractor()`/`getDeleteExtractor()` 与按库覆写的扩展位）；只有出现库间差异（如分页、批量 INSERT）才引入方言专有实现。扩展新数据库：新建独立方言模块（如 `sql-xxx-impl`，依赖 `sql-impl`），实现 `SqlDialect` + 差异 Extractor，注册一个 `SqlDialectProvider` Bean（提供方言名、方言实例与配套 `ISqlAssembler`），参照 `MysqlDialectAutoConfiguration` 编写 `@AutoConfiguration` 配置类并在 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 登记。
+
+## 多数据源路由（`sql-routing-impl`）
+
+独立功能包，开关 `tbs.sql.routing.enable`（默认 `false`）。开启后保留 Spring Boot 自动装配的 `spring.datasource` 作为核心默认主库（仍是容器唯一 `DataSource` Bean），通过 `BeanPostProcessor` 将 `dataSource` 单例包装为 `LazyConnectionDataSourceProxy` → `RoutingDataSource`，再交由 `TbsDataSourceDecorator` 包外层做拦截观测；不注册额外 `DataSource` BeanDefinition，MyBatis 仍为单 `SqlSessionFactory`、单默认事务管理器，`jkit-sql-auto` 启动期自动建表经该路由数据源默认落主库（副库表结构由迁移脚本维护）。
+
+### 1. 数据源标识来源（无 `@DS` 注解）
+
+- 实体：`@Table(name = "report_record", catalog = "report")`，或类级自定义查询 `@SelectSQL(value = "SELECT ...", dataSourceId = "report")`；
+- `@Table.catalog` / `@SelectSQL.dataSourceId` 为空或空白表示默认主库；`catalog` 仅用于选源，不拼入 SQL/DDL；
+- Mapper 调用由 `MapperRoutingBeanPostProcessor` 按 Mapper 泛型实体解析源标识并显式绑定 `SqlSourceContext`（含 default 方法、DSL、`FetchMapper`、`BatchUpdateExecutor` 取数执行），调用结束恢复；同一实体类只能属于一个数据源。
+
+### 2. 配置注入副源
+
+```yaml
+tbs:
+  sql:
+    routing:
+      enable: true
+      default-dialect: mysql                 # 可选，覆盖 tbs.sql.default-dialect
+      sources:
+        report:
+          dialect: mysql                     # 可选，缺省回退默认方言
+          url: jdbc:mysql://${REPORT_DB_HOST:127.0.0.1}:3306/report_db?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+          username: ${REPORT_DB_USERNAME:root}
+          password: ${REPORT_DB_PASSWORD:123456}
+          driver-class-name: com.mysql.cj.jdbc.Driver
+          hikari:
+            pool-name: report-pool
+            minimum-idle: 2
+            maximum-pool-size: 10
+            connection-timeout: 5000
+            idle-timeout: 600000
+            max-lifetime: 1800000
+            connection-test-query: SELECT 1
+```
+
+副库连接池由路由包创建并由 `RoutingDataSourceRegistry`（`DisposableBean`）统一关闭，不注册为 `DataSource` Bean。保留标识 `default` 不能作为副源 key；配置与 Bean 注册不允许重复 sourceId。
+
+### 3. Bean 注入副源
+
+```java
+@Bean
+RoutingDataSourceRegistration reportSource() {
+    return RoutingDataSourceRegistration.builder("report")
+        .dialect("mysql")
+        .dataSource(() -> {
+            HikariConfig config = new HikariConfig();
+            config.setJdbcUrl(...);
+            config.setUsername(...);
+            config.setPassword(...);
+            config.setPoolName("report-pool");
+            return new HikariDataSource(config);
+        })
+        .build();
+}
+```
+
+`RoutingDataSourceRegistration` 是普通注册描述 Bean（非 `DataSource`），支持自定义连接池创建逻辑；数据库驱动依赖需自行引入。
+
+### 4. 方言与启动校验
+
+- `RoutingSqlSourceDialectMapping` 合并路由源 `dialect` 与基座 `tbs.sql.datasource-dialects` / `tbs.sql.default-dialect`；多方言模块可同时引入，按数据源标识选中对应 `SqlDialectProvider` 的方言与组装器；
+- 启动期校验：容器只能存在默认 `dataSource` 一个 `DataSource` Bean 且必须已被路由数据源包装；默认源及所有注册副源的方言必须能解析（多方言并存未配映射时启动失败）；未知源运行时以 i18n 错误快速失败。
+
+### 5. 事务语义
+
+- 默认 `@Transactional` 事务开启阶段由 `LazyConnectionDataSourceProxy` 延迟物理取连接；进入 Mapper 路由包装器绑定源标识后，首次 SQL 执行才真正获取对应数据源连接；
+- 同一事务内首次物化连接后，后续 Mapper 请求不同数据源会通过 `RoutingTransactionSourceGuard` + i18n 错误 `sql.routing.transaction.source-mismatch` 快速失败；不支持跨源事务与跨源 JOIN；
+- 路由源使用自定义隔离级别时可能在 Mapper 包装前物化连接，非默认源会以跨源错误快速失败，保持默认事务配置使用。
+
+### 6. 观测与排查
+
+- 关键日志均为 DEBUG：`EntityMetadataExtractor`（源标识解析）、`SqlSourceContext`（上下文绑定/恢复）、`RoutingDataSource`（连接路由选择）、`MapperRoutingBeanPostProcessor`（Mapper 路由上下文）、`RoutingDataSourceRegistry`（连接池创建/关闭）、`SqlDialectResolver`（方言解析）、`QueryEngine`/`FetchMapper`（方言与 SQL 组装）；开启 `logging.level.com.tbs.sql: debug` 即可观察完整路由链路。`jkit.sql.auto.*` 只同步默认主库表结构，副库 DDL 由迁移脚本维护。
 
 ## 八、编程式事务
 
@@ -580,7 +650,7 @@ public class TenantIdProvider implements IAutoValueProvider {
 
 ### 自定义 SQL 组装器 / 方言
 
-自定义 `SqlDialect`：方言自动配置的 `sqlDialect` Bean 已带 `@ConditionalOnMissingBean`，你注册任意 `SqlDialect` Bean 即可让方言自动退避，无需 `@Primary`。自定义 `ISqlAssembler`：因各方言装配的 `@Bean` 上没有 `@ConditionalOnMissingBean`，需标注 `@Primary`，否则与方言默认组装器形成两个候选而让 `QueryEngine` 注入失败。另需留意 Oracle / SQL Server 的默认组装器各自覆写了 `getDefaultOrderSql()`，自定义时需自行保留分页所需的默认排序列。
+自定义方言推荐注册 `SqlDialectProvider` Bean（实现 `dialectName()`、`dialect()`、`assembler()`），由基座 `SqlDialectRegistry` 按名称统一管理；多方言同时存在时通过 `tbs.sql.default-dialect` 与 `tbs.sql.datasource-dialects`（或路由源配置的 `dialect`）指定映射。另需留意 Oracle / SQL Server 的默认组装器各自覆写了 `getDefaultOrderSql()`，自定义时需自行保留分页所需的默认排序列。
 
 ### 清除元数据缓存
 
@@ -588,7 +658,7 @@ public class TenantIdProvider implements IAutoValueProvider {
 
 ## 使用注意事项
 
-1. **必须引入一个方言模块**：`sql-impl` 提供引擎但不含 `SqlDialect`；`SqlDialect` Bean 来自方言模块（`sql-mysql-impl` 等）的自动配置，缺失会导致 `QueryEngine` 装配失败
+1. **必须引入一个方言模块**：`sql-impl` 提供引擎但不含方言实现；`SqlDialectProvider` 来自方言模块（`sql-mysql-impl` 等）的自动配置，缺失会导致 `SqlDialectRegistry` 无可用实现而启动/运行期断言失败
 2. **自动填充无开关**：`SqlAutoFillInterceptor` 无条件注册，实体标注 `@SqlAutoValue`/`@AutoSetDate` 即生效（不存在 `tbs.sql.enable-auto-fill-value-interceptor` 配置项）
 3. **`@SelectSQL` 只写在类上，且 SQL 内不得自带 WHERE**：`EntityMetadataExtractor.pullFromClass()` 读取类级注解，命中后只回填 `rawSql` 并跳过 `@Table` 与字段清单解析；装配器仍会在其后追加 WHERE / GROUP BY / ORDER BY / LIMIT，逻辑删除与数据权限拦截器产生的条件也会拼到该 SQL 尾部——JOIN 查询里没这个列或列名有歧义时直接报错；列投影（include/exclude）对自定义 SQL 无效；注解写在父类对子类不生效
 4. **列名解析优先级为 `@Column` > `@QueryMapping` > 驼峰转下划线**：前两者都不声明时按驼峰转下划线兜底；实体必须显式声明 `@Column(name)`，保证运行期列名与建表列名一致
@@ -599,7 +669,7 @@ public class TenantIdProvider implements IAutoValueProvider {
 9. **`QueryEngine.getInstance()` 依赖启动顺序**：静态单例在 `startUp()` 中赋值，过早调用（如其他 `IStartup` 先于本模块执行）会抛"QueryEngine尚未初始化"
 10. **`count()` 返回 `Integer`**：超大数据量计数注意溢出
 11. **`ICustomWhereProvider` 需自行防注入**：返回的 SQL 片段直接拼接进 WHERE
-12. **DataSource 装饰默认关闭**：`tbs.sql.enable-datasource-intercept` 默认 `false`；开启后仅装饰主数据源（唯一候选或标注 `@Primary` 的 Bean），多候选且无 Primary 时跳过装饰并告警；可选 `IDataSourceRouteResolver` Bean 提供连接路由能力点（未注册时保持单数据源行为）
+12. **DataSource 装饰默认关闭**：`tbs.sql.enable-datasource-intercept` 默认 `false`；开启后仅装饰主数据源（唯一候选或标注 `@Primary` 的 Bean），多候选且无 Primary 时跳过装饰并告警；多数据源路由由 `sql-routing-impl` 独立实现，开关 `tbs.sql.routing.enable` 默认 `false`
 13. **JDBC 执行拦截不拿参数值、不改写 SQL**：拦截上下文仅含 SQL 文本与命令类型推断，SQL 观测（日志/耗时/慢 SQL）经 `onExecutionCompleted` 回调输出
 14. **排除规则建议显式配置**：装饰覆盖全部 JDBC 流量，连接池健康检查、批量任务框架自身语句等应通过 `tbs.sql.exclude-sql` 前缀排除（排除同时作用于观测与裁决）
 15. **`map-underscore-to-camel-case` 必须为 true**：框架生成的 SQL 带属性名别名，不依赖它；手写 `@Select` 没有别名，靠它把下划线列名映射回驼峰属性。`SqlAutoConfiguration` 在启动期断言，漏配会直接启动失败

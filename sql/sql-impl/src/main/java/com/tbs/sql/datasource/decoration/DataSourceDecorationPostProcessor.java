@@ -1,6 +1,5 @@
 package com.tbs.sql.datasource.decoration;
 
-import com.tbs.sql.datasource.routing.IDataSourceRouteResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactoryAware;
@@ -44,11 +43,6 @@ public class DataSourceDecorationPostProcessor implements BeanPostProcessor, Bea
     private final InterceptorChain chain;
 
     /**
-     * 可选路由解析器，为 null 时保持单数据源行为
-     */
-    private final IDataSourceRouteResolver routeResolver;
-
-    /**
      * Bean 工厂，用于运行时解析 DataSource 候选
      */
     private ConfigurableListableBeanFactory beanFactory;
@@ -59,23 +53,12 @@ public class DataSourceDecorationPostProcessor implements BeanPostProcessor, Bea
     private final AtomicBoolean ambiguousWarned = new AtomicBoolean(false);
 
     /**
-     * 构造装饰后置处理器（不启用路由解析）。
+     * 构造装饰后置处理器。
      *
      * @param chain 拦截器链
      */
     public DataSourceDecorationPostProcessor(InterceptorChain chain) {
-        this(chain, null);
-    }
-
-    /**
-     * 构造装饰后置处理器。
-     *
-     * @param chain         拦截器链
-     * @param routeResolver 可选路由解析器，为 null 时不启用路由解析
-     */
-    public DataSourceDecorationPostProcessor(InterceptorChain chain, IDataSourceRouteResolver routeResolver) {
         this.chain = chain;
-        this.routeResolver = routeResolver;
     }
 
     @Override
@@ -86,7 +69,7 @@ public class DataSourceDecorationPostProcessor implements BeanPostProcessor, Bea
         if (!shouldDecorate(beanName)) {
             return bean;
         }
-        return new TbsDataSourceDecorator((DataSource) bean, chain, beanName, routeResolver);
+        return new TbsDataSourceDecorator((DataSource) bean, chain, beanName);
     }
 
     @Override

@@ -56,8 +56,7 @@ public interface JdbcExecutionInterceptor extends Ordered {
      * 连接获取阶段拦截。
      *
      * <p>默认放行。该钩子仅用于在连接建立前做准入裁决，
-     * 明确<b>不承担</b>多数据源路由职责；路由由数据源装饰层在拦截链之前调用
-     * {@link com.tbs.sql.datasource.routing.IDataSourceRouteResolver} 完成。</p>
+     * 明确<b>不承担</b>多数据源路由职责。</p>
      *
      * @param context 连接获取上下文
      * @return 裁决结果，放行返回 {@link InterceptVerdict#allow()}

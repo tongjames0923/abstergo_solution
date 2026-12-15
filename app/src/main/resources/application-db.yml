@@ -46,6 +46,24 @@ spring:
       connection-test-query: SELECT 1
 tbs:
   sql:
+    # 多数据源路由：保留 spring.datasource 为默认主库，副库在此配置或通过 RoutingDataSourceRegistration Bean 注入
+    routing:
+      enable: true
+      # 副库配置示例（按需取消注释并替换为实际库信息；实体使用 @Table(catalog="report") 或 @SelectSQL(dataSourceId="report") 绑定）
+      # sources:
+      #   report:
+      #     dialect: mysql
+      #     url: jdbc:mysql://${REPORT_DB_HOST:127.0.0.1}:${REPORT_DB_PORT:3306}/${REPORT_DB_NAME:core_report}?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&useUnicode=true
+      #     username: ${REPORT_DB_USERNAME:root}
+      #     password: ${REPORT_DB_PASSWORD:123456}
+      #     driver-class-name: com.mysql.cj.jdbc.Driver
+      #     hikari:
+      #       pool-name: report-pool
+      #       minimum-idle: 2
+      #       maximum-pool-size: 10
+      #       connection-timeout: 5000
+      #     说明：主库 jkit 自动建表沿用 jkit.sql.auto.* 并走装饰后的路由数据源落默认主库；
+      #     副库表结构由迁移脚本维护，不参与 jkit 自动建表。
     enable-datasource-intercept: true
     # SQL 执行观测（替代原 p6spy 驱动代理）：由 JDBC 装饰层统一输出 SQL、耗时与慢 SQL 告警
     # 全量 SQL 日志为 INFO 级别，生产环境可置 false，仅保留慢 SQL 告警

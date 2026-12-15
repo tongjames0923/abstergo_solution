@@ -16,6 +16,7 @@
     <modules>
         <module>sql-api</module>
         <module>sql-impl</module>
+        <module>sql-routing-impl</module>
         <module>sql-mysql-impl</module>
         <module>sql-oracle-impl</module>
         <module>sql-postgresql-impl</module>

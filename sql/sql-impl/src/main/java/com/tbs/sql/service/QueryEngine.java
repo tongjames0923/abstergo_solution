@@ -208,7 +208,17 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      */
     public String driveSql(ISqlBuildContext context, SqlDriver driver) {
         AssertUtil.notNull(driver, "查询驱动器不可为空");
-        SqlDriver.SqlQueryData data = driver.getSqlQueryData(context);
+        return driveSql(context, driver.getSqlQueryData(context));
+    }
+
+    /**
+     * 使用已提取的查询数据驱动SQL生成，避免动态查询条件重复提取。
+     *
+     * @param context SQL构建上下文
+     * @param data    已提取的查询数据
+     * @return 生成的SQL语句
+     */
+    public String driveSql(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
         String dataSourceId = resolveDataSourceId(context, data);
         ResolvedSqlDialect resolved = dialectResolver != null
             ? dialectResolver.resolve(dataSourceId)
@@ -272,11 +282,13 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
     /**
      * 解析本次查询对应的数据源标识：优先查询模型上的解析结果，其次实体元数据，最后回退当前线程上下文。
      *
+     * <p>供取数执行层在获取连接前绑定路由上下文使用。</p>
+     *
      * @param context SQL构建上下文
      * @param data    查询数据
      * @return 数据源标识，无法确定时返回 null
      */
-    private String resolveDataSourceId(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
+    public String resolveDataSourceId(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
         if (data != null && data.getSelectInfo() != null) {
             String selectSourceId = data.getSelectInfo().getDataSourceId();
             if (selectSourceId != null && !selectSourceId.trim().isEmpty()) {
