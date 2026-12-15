@@ -5,18 +5,16 @@ import com.tbs.common.i18n.I18nUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Mapper 接口与实体类型的绑定注册表。
  *
  * <p>{@link com.tbs.sql.annotation.core.SqlEntityScan} 在启动期扫描到实体后，把所有
- * {@link IFrameworkMapper} Bean 的实体泛型解析出来写入这里，并校验实体是否落在扫描范围内，
- * 配置错误在容器刷新阶段即暴露。运行期 {@link IFrameworkMapper#query()} 直接按 Mapper 接口
+ * {@link IFrameworkMapper} Bean 的实体泛型解析出来写入这里，并提示未纳入扫描范围的实体
+ * （未纳入不算错误，运行期仍可按需加载元数据，只是不参与启动期预热）。只有无法解析
+ * 实体泛型的 Mapper 才在启动期报错。运行期 {@link IFrameworkMapper#query()} 直接按 Mapper 接口
  * 查表得到实体类型，避免每次调用都反射遍历接口继承链。</p>
  *
  * <p>未启用 {@code @SqlEntityScan} 或扫描范围为空时不做校验；{@link #getOrResolve(Class)}
@@ -36,12 +34,15 @@ public final class MapperEntityBindingRegistry {
     }
 
     /**
-     * 批量绑定 Mapper 接口与实体类型，并在启用校验时验证实体是否已被扫描。
+     * 批量绑定 Mapper 接口与实体类型。
+     *
+     * <p>未纳入 {@code @SqlEntityScan} 扫描范围的实体只输出告警并照常完成绑定，不中断启动；
+     * 运行期访问该实体时仍可惰性加载元数据。只有无法解析实体泛型的 Mapper 才视为错误。</p>
      *
      * @param mapperTypes 容器内的 Mapper 接口类型
      * @param scanned     {@code @SqlEntityScan} 已扫描并校验通过的实体集合
-     * @param validate    是否执行“实体必须在扫描范围内”的校验
-     * @throws IllegalStateException 存在无法解析或未扫描的 Mapper 时抛出，汇总列出全部问题
+     * @param validate    是否对未纳入扫描范围的实体输出告警
+     * @throws IllegalStateException 存在无法解析实体泛型的 Mapper 时抛出，汇总列出全部问题
      */
     public static void bindAll(Collection<Class<?>> mapperTypes, Set<Class<?>> scanned, boolean validate) {
         BINDINGS.clear();
@@ -52,6 +53,7 @@ public final class MapperEntityBindingRegistry {
         }
 
         Map<Class<?>, String> problems = new LinkedHashMap<>();
+        List<String> unscanned = new ArrayList<>();
         for (Class<?> mapperType : mapperTypes) {
             if (mapperType == null || !IFrameworkMapper.class.isAssignableFrom(mapperType)) {
                 continue;
@@ -62,8 +64,7 @@ public final class MapperEntityBindingRegistry {
                 continue;
             }
             if (validationEnabled && !scannedEntities.contains(entityClass)) {
-                problems.put(mapperType, "实体" + entityClass.getName() + "未纳入@SqlEntityScan扫描范围");
-                continue;
+                unscanned.add(mapperType.getName() + " -> " + entityClass.getName());
             }
             BINDINGS.put(mapperType, entityClass);
         }
@@ -76,7 +77,12 @@ public final class MapperEntityBindingRegistry {
             AssertUtil.throwError(() -> new IllegalStateException(
                 I18nUtil.get("sql.mapper.entity.binding.validation.failed", problems.size(), detail.toString())));
         }
-        log.info("@SqlEntityScan 已完成 {} 个 Mapper 与实体的绑定，实体校验={}", BINDINGS.size(), validationEnabled);
+        if (!unscanned.isEmpty()) {
+            log.warn("@SqlEntityScan 有 {} 个 Mapper 的实体未纳入扫描范围，已跳过启动期预热，运行期将按需加载：{}",
+                unscanned.size(), unscanned);
+        }
+        log.info("@SqlEntityScan 已完成 {} 个 Mapper 与实体的绑定，未纳入扫描范围 {} 个",
+            BINDINGS.size(), unscanned.size());
     }
 
     /**

@@ -110,11 +110,11 @@ public class EntityTableMetadataInitializer implements SmartInitializingSingleto
     }
 
     /**
-     * 启动期把容器内所有 {@link IFrameworkMapper} 与其实体类型绑定，并校验实体是否已被扫描。
+     * 启动期把容器内所有 {@link IFrameworkMapper} 与其实体类型绑定。
      *
      * <p>先用不触发 FactoryBean 初始化的方式枚举 Bean 类型；MyBatis 的 MapperFactoryBean
-     * 在部分 Spring 版本下需要允许初始化才能被识别，此时自动回退一次。绑定失败会汇总全部
-     * 问题 Mapper 并中断启动，口径与实体元数据校验一致。</p>
+     * 在部分 Spring 版本下需要允许初始化才能被识别，此时自动回退一次。实体未纳入扫描范围时
+     * 只告警不中断启动，运行期仍可惰性加载元数据；只有无法解析实体泛型的 Mapper 才中断启动。</p>
      *
      * @param registered 已通过校验并完成元数据预热的实体类
      * @param packages   本次扫描包，用于日志定位

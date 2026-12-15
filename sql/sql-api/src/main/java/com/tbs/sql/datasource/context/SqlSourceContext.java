@@ -4,6 +4,7 @@ import com.tbs.common.error.AssertUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
 /**
@@ -119,6 +120,56 @@ public final class SqlSourceContext {
     }
 
     /**
+     * 捕获当前线程的数据源上下文并包装任务，供线程池/异步执行时恢复相同上下文。
+     *
+     * <p>捕获值为 null（默认数据源）时，包装后的任务会显式以默认数据源执行并恢复执行线程原上下文。</p>
+     *
+     * @param action 待包装任务，不能为 null
+     * @return 携带捕获上下文的 Runnable
+     */
+    public static Runnable wrap(Runnable action) {
+        AssertUtil.notNull(action, "SQL执行动作不能为空");
+        String captured = current();
+        return () -> runWithExplicit(captured, action);
+    }
+
+    /**
+     * 捕获当前线程的数据源上下文并包装供应器，供线程池/异步执行时恢复相同上下文。
+     *
+     * @param action 待包装供应器，不能为 null
+     * @param <T>    返回值类型
+     * @return 携带捕获上下文的 Supplier
+     */
+    public static <T> Supplier<T> wrap(Supplier<T> action) {
+        AssertUtil.notNull(action, "SQL执行动作不能为空");
+        String captured = current();
+        return () -> callWithExplicit(captured, action);
+    }
+
+    /**
+     * 捕获当前线程的数据源上下文并包装可返回值的异步任务。
+     *
+     * @param action 待包装任务，不能为 null
+     * @param <T>    返回值类型
+     * @return 携带捕获上下文的 Callable
+     */
+    public static <T> Callable<T> wrap(Callable<T> action) {
+        AssertUtil.notNull(action, "SQL执行动作不能为空");
+        String captured = current();
+        return () -> {
+            String previous = CURRENT.get();
+            bind(captured);
+            logBind(captured, previous, true);
+            try {
+                return action.call();
+            } finally {
+                bind(previous);
+                logRestore(captured, previous);
+            }
+        };
+    }
+
+    /**
      * 切换上下文并执行动作，结束后恢复原上下文。
      *
      * @param dataSourceId 归一化后的数据源标识，null 表示默认数据源
@@ -133,18 +184,39 @@ public final class SqlSourceContext {
         }
         String previous = CURRENT.get();
         bind(dataSourceId);
-        log.debug("绑定SQL数据源上下文：dataSourceId={}, previousDataSourceId={}, explicit={}, thread={}",
-            dataSourceId == null ? "default" : dataSourceId,
-            previous == null ? "default" : previous,
-            forceSwitch, Thread.currentThread().getName());
+        logBind(dataSourceId, previous, forceSwitch);
         try {
             return action.get();
         } finally {
             bind(previous);
-            log.debug("恢复SQL数据源上下文：dataSourceId={}, restoredDataSourceId={}, thread={}",
-                dataSourceId == null ? "default" : dataSourceId,
-                previous == null ? "default" : previous, Thread.currentThread().getName());
+            logRestore(dataSourceId, previous);
         }
+    }
+
+    /**
+     * 输出上下文绑定调试日志。
+     *
+     * @param dataSourceId 本次绑定标识，null 表示默认数据源
+     * @param previous     绑定前标识
+     * @param explicit     是否显式绑定
+     */
+    private static void logBind(String dataSourceId, String previous, boolean explicit) {
+        log.debug("绑定SQL数据源上下文：dataSourceId={}, previousDataSourceId={}, explicit={}, thread={}",
+            dataSourceId == null ? "default" : dataSourceId,
+            previous == null ? "default" : previous,
+            explicit, Thread.currentThread().getName());
+    }
+
+    /**
+     * 输出上下文恢复调试日志。
+     *
+     * @param dataSourceId 本次绑定标识，null 表示默认数据源
+     * @param previous     恢复的目标标识
+     */
+    private static void logRestore(String dataSourceId, String previous) {
+        log.debug("恢复SQL数据源上下文：dataSourceId={}, restoredDataSourceId={}, thread={}",
+            dataSourceId == null ? "default" : dataSourceId,
+            previous == null ? "default" : previous, Thread.currentThread().getName());
     }
 
     /**

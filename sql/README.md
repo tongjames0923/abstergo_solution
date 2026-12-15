@@ -579,6 +579,14 @@ RoutingDataSourceRegistration reportSource() {
 
 - 关键日志均为 DEBUG：`EntityMetadataExtractor`（源标识解析）、`SqlSourceContext`（上下文绑定/恢复）、`RoutingDataSource`（连接路由选择）、`MapperRoutingBeanPostProcessor`（Mapper 路由上下文）、`RoutingDataSourceRegistry`（连接池创建/关闭）、`SqlDialectResolver`（方言解析）、`QueryEngine`/`FetchMapper`（方言与 SQL 组装）；开启 `logging.level.com.tbs.sql: debug` 即可观察完整路由链路。`jkit.sql.auto.*` 只同步默认主库表结构，副库 DDL 由迁移脚本维护。
 
+### 7. 多线程与异步
+
+- 路由上下文基于 `ThreadLocal`，不会自动透传到线程池/`@Async` 线程；Mapper 调用与 DSL 查询的源标识优先由实体元数据（`@Table.catalog` / `@SelectSQL.dataSourceId`）解析，不依赖调用线程的残留上下文；
+- `EntityQueryBuilder` 在构建时捕获数据源标识，在 `fetch`/`fetchOne`/`count`/`toSql`/`toSqlWithParams` 执行时显式绑定并恢复上下文，因此线程 A 构建 builder、线程 B 执行查询仍按实体绑定源路由；
+- 无法由实体元数据表达的编程式上下文（如资源 SQL 无 `dataSourceId`）需要跨线程传递时，使用 `SqlSourceContext.wrap(Runnable/Supplier/Callable)` 捕获并在目标线程恢复；
+- 事务绑定在线程上，异步线程执行查询会使用独立连接，不参与调用线程事务，也不受调用线程跨源保护约束，需要自行控制事务边界；
+- `EntityQueryBuilder` 本身及 `QueryEngine` 缓存的实体模板不是并发可复用对象，不要多线程并发修改同一 builder；应在构建完成后通过线程池/`CompletableFuture` 正常发布，再在目标线程执行取数。
+
 ## 八、编程式事务
 
 `TransactionUtil`（单例，构造时注入 `PlatformTransactionManager`）：
