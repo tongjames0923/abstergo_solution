@@ -9,6 +9,7 @@ import '@/styles/index.scss' // global css
 import App from './App'
 import store from './store'
 import i18n from './i18n'
+import {setStore} from '@/utils/store-accessor'
 
 import '@/icons' // icon
 import '@/permission'
@@ -23,6 +24,9 @@ Vue.use(ElementUI, {
 })
 
 Vue.config.productionTip = false
+
+// 注入 store 供 request 拦截器延迟取用，切断 request → store → push → api/push → request 循环依赖
+setStore(store)
 
 var router = null
 

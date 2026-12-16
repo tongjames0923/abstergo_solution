@@ -1,7 +1,8 @@
 import axios from 'axios'
 import {Loading, Message, MessageBox, Notification} from 'element-ui'
-import store from '@/store'
-import {getToken} from '@/utils/auth'
+import {getStore} from '@/utils/store-accessor'
+import {getToken, hasRefreshTokenAcquired} from '@/utils/auth'
+import {isSessionExpired, markSessionExpired} from '@/utils/session-state'
 import settings from '@/settings'
 import i18n from '@/i18n'
 
@@ -17,7 +18,7 @@ service.interceptors.request.use(
   config => {
     // do something before request is sent
     // 允许调用方显式指定令牌（如第三方连通性测试）：请求头已携带令牌时不再用当前登录令牌覆盖
-    if (store.getters.token && !config.headers[settings.tokenHeader]) {
+    if (getStore().getters.token && !config.headers[settings.tokenHeader]) {
       // let each request carry token
       // ['X-Token'] is a custom headers key
       // please modify it according to the actual situation
@@ -38,6 +39,19 @@ service.interceptors.request.use(
 let isRefreshing = false
 let failedQueue = []
 let refreshLoadingInstance = null
+// 重登单飞：一次会话失效只弹一次确认框、只 reload 一次
+let noLoginPromise = null
+
+/**
+ * 构造登录态失效错误，供 push 等模块区分凭证失效与网络失败
+ * @param {Object} [res] 后端响应体
+ * @returns {Error} 带 authExpired 标记的错误
+ */
+function authExpiredError(res) {
+  const error = new Error((res && res.message) || i18n.t('login.sessionExpired'))
+  error.authExpired = true
+  return error
+}
 
 const processQueue = (error, token = null) => {
   failedQueue.forEach(prom => {
@@ -87,7 +101,7 @@ const refreshTokenHandler = async(response) => {
   })
 
   try {
-    await store.dispatch('user/refreshToken')
+    await getStore().dispatch('user/refreshToken')
     const newToken = getToken()
     // 触发刷新的请求自身也须换上新令牌重试：请求拦截器对已携带 Authorization 头的配置
     // 不覆盖，留着旧令牌重试必再回未登录码（_retry 已置位），会被误判为刷新无效而强制重登
@@ -120,23 +134,28 @@ const refreshTokenHandler = async(response) => {
 }
 
 async function noLoginFunction(res) {
-  // 刷新token失败，要求重新登录
-  await MessageBox.confirm(
-    i18n.t('login.sessionExpiredDetail') + res.message,
-    i18n.t('common.tip'),
-    {
-      confirmButtonText: i18n.t('login.relogin'),
-      showCancelButton: false,
-      type: 'warning'
-    }
-  )
-  await store.dispatch('user/resetToken')
-  location.reload()
-  const error = new Error(res.message || i18n.t('login.sessionExpired'))
-  // 登录态失效标记：push 等长连接模块据此区分“凭证失效”与“网络失败”，
-  // 停止无效重连循环，等待重登
-  error.authExpired = true
-  return Promise.reject(error)
+  // 置位并关闭推送：等待用户确认期间心跳等在途响应直接失败，不再触发刷新/重登
+  markSessionExpired()
+  // 单飞：并发失败请求复用同一确认与重载，只弹一次框、只 reload 一次
+  if (!noLoginPromise) {
+    noLoginPromise = (async() => {
+      await MessageBox.confirm(
+        i18n.t('login.sessionExpiredDetail') + res.message,
+        i18n.t('common.tip'),
+        {
+          confirmButtonText: i18n.t('login.relogin'),
+          showCancelButton: false,
+          type: 'warning'
+        }
+      ).catch(() => {
+        // 会话已判失效，用户关闭弹框也须继续重登，避免置位后无请求可用又不重载
+      })
+      await getStore().dispatch('user/resetToken')
+      location.reload()
+    })()
+  }
+  await noLoginPromise
+  return Promise.reject(authExpiredError(res))
 }
 
 // response interceptor
@@ -161,6 +180,11 @@ service.interceptors.response.use(
     // 直接返回原始响应体，由调用方自行判定 code 并展示结果
     if (response.config._skipAuthHandling) {
       return res
+    }
+
+    // 会话已判失效（等待重登确认等）：在途响应直接失败，不再刷新/重复弹框/重复 reload
+    if (isSessionExpired()) {
+      return Promise.reject(authExpiredError(res))
     }
 
     if (!res.code) {
@@ -188,16 +212,16 @@ service.interceptors.response.use(
     }
 
     // 错误响应处理
-    // 当遇到需要重新登录的错误码(405)时，直接要求重新登录
+    // 不支持无感刷新（468）：直接要求重新登录
     if (settings.refreshTokenCode.includes(res.code)) {
       return await noLoginFunction(res)
     }
 
-    // 当遇到刷新token失败的错误码(468)时，先尝试刷新token
+    // 未登录（405/401）：先尝试无感刷新，失败则要求重新登录
     if (settings.noLoginCode.includes(res.code)) {
-      // 已重试过仍返回未登录码，说明刷新后依然无效，
-      // 必须终止，否则会陷入“刷新→重试→再刷新”的死循环
-      if (response.config._retry) {
+      // 已重试过仍返回未登录码，说明刷新后依然无效，必须终止，否则会陷入“刷新→重试→再刷新”的死循环。
+      // 从未成功获取过刷新令牌（无 HttpOnly Cookie 可用）时同理，直接重登，不发无效刷新请求
+      if (response.config._retry || !hasRefreshTokenAcquired()) {
         return await noLoginFunction(res)
       }
       try {
