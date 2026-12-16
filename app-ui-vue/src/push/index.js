@@ -1,6 +1,7 @@
-import sseClient, { CONNECTION_STATUS } from './sse-client'
-import { registerRenderer, notifyMessage } from './renderer'
-import { showPushNotification } from './notify'
+import sseClient, {CONNECTION_STATUS} from './sse-client'
+import {notifyMessage, registerRenderer} from './renderer'
+import {showPushNotification} from './notify'
+import {registerPushCloseHandler} from '@/utils/session-state'
 
 /**
  * push 推送模块统一门面（业务复用唯一入口）
@@ -153,6 +154,9 @@ export function reconnectPush() {
 export function closePush() {
   sseClient.close()
 }
+
+// 会话失效时由叶子模块调停关闭，避免 request 直接依赖 push 形成循环
+registerPushCloseHandler(closePush)
 
 // 渲染器分发由拉取侧调用：通知弹窗入口（与 dispatchMessage 配对使用）
 export { notifyMessage }
