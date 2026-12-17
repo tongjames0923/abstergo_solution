@@ -68,6 +68,10 @@
     前端管理列表优先 `QuickUseManagementView` + `DynamicForm` + `DynamicTable`，请求统一走 `request.js`，响应式统一走 `ResponsiveMixin`。
     只有默认能力确实无法满足时才允许定制，且必须通过配置项、props、插槽、服务钩子或覆写后调用 `super.*` 扩展，并在 MR 中说明理由；
     **禁止复制默认实现另起一套**。能力与用法见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md)。
+18. **空安全相等比较**：比较两个对象是否相等时，**必须**使用 `Objects.equals(a, b)`，**禁止** `a.equals(b)`
+    （仅当 `a` 确定非 null 时允许直接调用，如字符串字面量/枚举常量放左侧）；
+    任一侧可能为 null（实体主键、DTO/请求参数、Map 取值、框架回调返回值）时直接 `equals` 会抛 NPE，
+    判重时「排除自身」传 null 主键是高频场景。
 
 ## AI 辅助开发使用说明
 
@@ -97,12 +101,13 @@ AI 助手在本项目中工作时：
 
 ---
 
-**版本**: 1.12.0　**最后更新**: 2026-11　**维护人**: abstergo
+**版本**: 1.13.0　**最后更新**: 2026-12　**维护人**: abstergo
 
 ## 变更记录
 
 | 版本 | 时间 | 说明 |
 |------|------|------|
+| 1.13.0 | 2026-12 | 新增铁律 18「空安全相等比较」：对象相等统一用 `Objects.equals(a, b)`，禁止对可能为 null 的对象调用 `a.equals(b)`（常量/确定非 null 对象放左侧除外）；07 分册 7.2 同步新增检查项 |
 | 1.12.0 | 2026-11 | 新增全局铁律 17「默认能力优先」：项目已提供的默认能力能使用就使用，禁止复制默认实现；后端 CRUD 走 `AbstractCrudController` + 服务模板，前端管理页走 `QuickUseManagementView` + `DynamicForm` + `DynamicTable`，扩展走配置/插槽/钩子/`super.*` 并在 MR 说明原因；细则见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md) |
 | 1.11.0 | 2026-11 | AI 交付校验边界收紧：**AI 不主动执行编译/构建/lint**（`mvn compile`/`npm run lint`/`go build`/`go test` 等），由用户自行决定是否执行，仅用户明确要求时 AI 才运行；推翻 1.7.0/1.8.0/1.10.0 中「编译由 AI 执行确认」口径，未编译时交付结论标注「编译待用户自行执行」 |
 | 1.10.0 | 2026-11 | 新增 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md) 并纳入文档索引；铁律 1 增加「独立 Go module 轻量提供者」明确例外与能力边界；AI 交付校验边界的编译通过补入 Go 侧 `go build ./...` / 既有 `go test ./...` |
