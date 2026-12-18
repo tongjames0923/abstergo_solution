@@ -5,10 +5,11 @@ import com.tbs.app.service.genericapi.ISystemGenericApiParamService;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
 import com.tbs.shared.enums.CommonFlagEnum;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
 import com.tbs.shared.mapper.SystemGenericApiParamMapper;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
@@ -17,6 +18,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
@@ -69,7 +71,8 @@ public class GenericApiParamServiceImpl extends
     }
 
     @Override
-    protected SystemGenericApiParamEntity insertNew(SystemGenericApiParamEntity entity) {
+    protected SystemGenericApiParamEntity handleInsertBeforeCommit(SystemGenericApiParamEntity entity)
+        throws FormattedRuntimeException {
         validate(entity);
         assertOrderNotDuplicated(entity, null);
         if (entity.getFlag() == null) {
@@ -78,8 +81,7 @@ public class GenericApiParamServiceImpl extends
         if (entity.getRequiredFlag() == null) {
             entity.setRequiredFlag(false);
         }
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -134,14 +136,16 @@ public class GenericApiParamServiceImpl extends
     }
 
     @CacheEvict(cacheNames = GENERIC_API_PARAM, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemGenericApiParamEntity> save(SystemGenericApiParamEntity entity) {
         return super.save(entity);
     }
 
     @CacheEvict(cacheNames = GENERIC_API_PARAM, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public SystemGenericApiParamEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 

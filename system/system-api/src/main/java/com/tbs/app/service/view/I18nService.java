@@ -1,7 +1,7 @@
 package com.tbs.app.service.view;
 
 import com.tbs.common.i18n.IMessageSource;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
 
 /**

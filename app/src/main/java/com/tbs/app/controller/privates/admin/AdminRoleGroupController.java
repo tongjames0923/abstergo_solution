@@ -7,7 +7,7 @@ import com.tbs.app.vo.SystemRoleGroupVO;
 import com.tbs.app.web.AbstractCrudController;
 import com.tbs.common.data.PageVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonSystemRoleGroupCriteria;
 import com.tbs.shared.pojo.entity.SystemRoleGroupEntity;
 import com.tbs.web.result.AjaxResult;

@@ -1,8 +1,8 @@
 package com.tbs.shared.pojo.entity;
 
-import com.tbs.shared.pojo.IBaseEntity;
-import com.tbs.shared.pojo.ICreateTimeAuditable;
-import com.tbs.shared.pojo.IUpdateTimeAuditable;
+import com.tbs.service.template.entity.IBaseEntity;
+import com.tbs.service.template.entity.ICreateTimeAuditable;
+import com.tbs.service.template.entity.IUpdateTimeAuditable;
 import com.tbs.sql.annotation.LogicDeleteEntity;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;

@@ -1,6 +1,6 @@
 package com.tbs.app.service.genericapi;
 
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
 import com.tbs.web.genric.IApiInstancePreAuth;

@@ -3,7 +3,7 @@ package com.tbs.app.service.impl.department;
 import com.tbs.app.service.department.ISystemDepartmentService;
 import com.tbs.common.provider.annotation.RoutingRef;
 import com.tbs.common.util.framework.SpringUtil;
-import com.tbs.shared.interfaces.service.AbstractTreeStructService;
+import com.tbs.service.template.AbstractTreeStructService;
 import com.tbs.shared.pojo.entity.SystemDepartmentEntity;
 import com.tbs.struct.tree.api.persistence.ITreeStore;
 

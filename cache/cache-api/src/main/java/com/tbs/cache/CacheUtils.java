@@ -6,15 +6,17 @@ import com.tbs.cache.manual.IManualCacheHandler;
 import com.tbs.common.IStartup;
 import com.tbs.common.data.ValueWrapper;
 import com.tbs.common.function.SSupplier;
+import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.helper.FeatureWrapperHelper;
 import com.tbs.lock.util.LockUtil;
+import jakarta.annotation.Resource;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.Resource;
+import java.util.List;
 
 import static com.tbs.cache.CacheNamesConstants.CACHE_UTILS_SET;
 
@@ -174,10 +176,15 @@ public class CacheUtils implements IStartup {
      *
      * @param key   缓存的键
      * @param value 要缓存的对象值
+     * @param <T>   值的类型
+     * @return 包含该值的单元素列表，value 为 null 时返回空列表
      */
     @CachePut(cacheNames = CACHE_UTILS_SET, key = "#key")
-    public <T> T cacheableSet(String key, T value) {
-        return value;
+    public <T> List<T> cacheableSet(String key, T value) {
+        if (value == null) {
+            return CollUtil.emptyList();
+        }
+        return CollUtil.singletonList(value);
     }
 
     /**
@@ -200,10 +207,11 @@ public class CacheUtils implements IStartup {
      * 根据键从缓存中获取值
      *
      * @param key 缓存的键
-     * @return 缓存中存储的对象，如果未找到则返回null
+     * @param <T> 值的类型
+     * @return 缓存中存储的值列表，如果未找到则返回null
      */
-    @Cacheable(cacheNames = CACHE_UTILS_SET, key = "#key")
-    public <T> T cacheableGet(String key) {
+    @Cacheable(cacheNames = CACHE_UTILS_SET, key = "#key", unless = "#result == null")
+    public <T> List<T> cacheableGet(String key) {
         return null;
     }
 

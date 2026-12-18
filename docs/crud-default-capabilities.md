@@ -12,7 +12,7 @@
 |------|------|----------|
 | CRUD 控制器 | 本文对 `AbstractCrudController<T, K, Q>` 的简称；仓库中没有字面命名为 `CRUDController` 的类 | `system/system-api/src/main/java/com/tbs/app/web/AbstractCrudController.java` |
 | HTTP 契约层 | 继承 CRUD 控制器的业务 Controller，负责声明路径、HTTP 方法、权限与 OpenAPI 注解 | `app/src/main/java/com/tbs/app/controller/privates/` 下的 `*Controller` |
-| 服务模板 | `IServiceTemplate<T, K>` 及 `AbstractFullFeatureServiceTemplate` 系列，承载事务、审计、增删差异、数据权限 | `shared/shared-api/src/main/java/com/tbs/shared/interfaces/service/` |
+| 服务模板 | `IServiceTemplate<T, K>` 及 `AbstractFullFeatureServiceTemplate` 系列，承载事务、审计、增删差异、数据权限 | `service-template/src/main/java/com/tbs/service/template/` |
 | 查询条件对象（Q） | 实现 `IQueryCriteria` 的 `*Criteria`，通过注解把字段映射为 SQL 条件 | `shared/shared-pojo/src/main/java/com/tbs/shared/pojo/criteria/` |
 | 响应包络 | `AjaxResult`，固定 `code` / `message` / `data` 三键，出参前由 `ResponseAjaxAspect` 摊平为 JSON | `web/src/main/java/com/tbs/web/result/` |
 | 分页包络 | `PageVO<T>{total, data}`，分页参数固定 `pageNum` / `pageSize` | `common/src/main/java/com/tbs/common/data/PageVO.java` |
