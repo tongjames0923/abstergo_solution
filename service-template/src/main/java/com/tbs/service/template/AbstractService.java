@@ -11,8 +11,8 @@ import java.util.Optional;
 /**
  * 服务抽象基类，提供查询包装器、Mapper、实体模板与审计支持钩子
  *
- * @param <E>     实体类型
- * @param <K>     主键类型
+ * @param <E>      实体类型
+ * @param <K>      主键类型
  * @param <Mapper> Mapper类型
  * @author abstergo
  */
@@ -61,6 +61,25 @@ public abstract class AbstractService<E, K, Mapper extends IFrameworkMapper<E, K
      */
     protected Optional<IAuditService<E, K, ?>> getAuditServiceSupport() {
         return Optional.empty();
+    }
+
+    /**
+     * 获取批量服务错误处理器
+     *
+     * @return 批量服务错误处理器
+     */
+    protected IBatchServiceErrorHandler<E> getBatchServiceErrorHandler() {
+        return new DefaultBatchServiceErrorHandler<>();
+    }
+
+    /**
+     * 获取批量服务错误处理器，子类返回空时回退到默认实现
+     *
+     * @return 非空的批量服务错误处理器
+     */
+    protected final IBatchServiceErrorHandler<E> getBatchServiceErrorHandlerOrDefault() {
+        var handler = getBatchServiceErrorHandler();
+        return handler == null ? new DefaultBatchServiceErrorHandler<>() : handler;
     }
 
     /**

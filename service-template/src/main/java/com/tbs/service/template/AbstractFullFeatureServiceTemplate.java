@@ -166,7 +166,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                 this.auditFunction(ValueWrapper.of(e), DELETE);
                 CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
             } catch (Exception e) {
-                log.error("deleteByIds: handleDeleteBeforeCommit error", e);
+                getBatchServiceErrorHandlerOrDefault().onDeleteError(e, v);
                 return;
             }
         });
@@ -195,22 +195,35 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
 
             var finalUpdateLs = updateLs.stream().map(v -> {
                 var oldOne = updateMap.getOrDefault(v.getId(), null);
-                AssertUtil.isTrue(Objects.isNull(oldOne)).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS)
-                    .throwIt();
-                var e = compareAndUpdateValue(v, oldOne);
-                e = handleUpdateBeforeCommit(e);
-                auditFunction(ValueWrapper.of(e), UPDATE);
-                CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
-                return e;
-            }).toList();
+                try {
+
+                    AssertUtil.isTrue(Objects.isNull(oldOne)).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS)
+                        .throwIt();
+                    var e = compareAndUpdateValue(v, oldOne);
+                    e = handleUpdateBeforeCommit(e);
+                    auditFunction(ValueWrapper.of(e), UPDATE);
+                    CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
+                    return e;
+                } catch (Exception e) {
+                    getBatchServiceErrorHandlerOrDefault().onUpdateError(e, v, oldOne);
+                    return null;
+                }
+
+            }).filter(Objects::nonNull).toList();
             getInstance().commitUpdate(finalUpdateLs);
             rs.addAll(finalUpdateLs);
         }
         if (CollUtil.isNotEmpty(insertLs)) {
             var finalInsertLs = insertLs.stream().map(v -> {
-                auditFunction(ValueWrapper.of(v), CREATE);
+                try {
+                    v = handleInsertBeforeCommit(v);
+                    auditFunction(ValueWrapper.of(v), CREATE);
+                } catch (Exception e) {
+                    getBatchServiceErrorHandlerOrDefault().onInsertError(e, v);
+                    return null;
+                }
                 return v;
-            }).toList();
+            }).filter(Objects::nonNull).toList();
             getInstance().commitInsert(finalInsertLs);
             rs.addAll(finalInsertLs);
         }
