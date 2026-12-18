@@ -180,7 +180,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                 var e = getInstance().handleDeleteBeforeCommit(v);
                 finalEntityList.add(e);
                 this.auditFunction(ValueWrapper.of(e), DELETE);
-                afterCommit(() -> afterDeleteCommited(e));
+                afterCommit(() -> afterDeleteCommitted(e));
             } catch (Exception e) {
                 getBatchServiceErrorHandlerOrDefault().onDeleteError(e, v);
                 return;
@@ -225,9 +225,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                     var e = compareAndUpdateValue(v, oldOne);
                     e = handleUpdateBeforeCommit(e);
                     auditFunction(ValueWrapper.of(e), UPDATE);
-                    String cacheKey = idCacheKey(e.getId());
                     T finalE = e;
-                    afterCommit(() -> afterUpdateCommited(finalE));
+                    afterCommit(() -> afterUpdateCommitted(finalE));
                     return e;
                 } catch (Exception e) {
                     getBatchServiceErrorHandlerOrDefault().onUpdateError(e, v, oldOne);
@@ -244,7 +243,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                     v = handleInsertBeforeCommit(v);
                     auditFunction(ValueWrapper.of(v), CREATE);
                     T finalV = v;
-                    afterCommit(() -> afterInsertCommited(finalV));
+                    afterCommit(() -> afterInsertCommitted(finalV));
                 } catch (Exception e) {
                     getBatchServiceErrorHandlerOrDefault().onInsertError(e, v);
                     return null;
@@ -400,20 +399,40 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         });
     }
 
-    protected void afterDeleteCommited(T entity) {
+    /**
+     * 删除提交后的处理，默认失效主键缓存
+     *
+     * @param entity 已删除的实体
+     */
+    protected void afterDeleteCommitted(T entity) {
+        if (entity == null || entity.getId() == null) {
+            return;
+        }
         CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
-    }
-
-    protected void afterUpdateCommited(T entity) {
-        CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
-
-    }
-
-    protected void afterInsertCommited(T entity) {
     }
 
     /**
-     * 在事务提交后执行副作用，无事务时立即执行，子类可覆写以调整调度策略
+     * 更新提交后的处理，默认失效主键缓存
+     *
+     * @param entity 已更新的实体
+     */
+    protected void afterUpdateCommitted(T entity) {
+        if (entity == null || entity.getId() == null) {
+            return;
+        }
+        CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
+    }
+
+    /**
+     * 插入提交后的处理，默认无操作
+     *
+     * @param entity 已插入的实体
+     */
+    protected void afterInsertCommitted(T entity) {
+    }
+
+    /**
+     * 在事务提交后执行副作用，无事务时立即执行
      *
      * @param action 待执行动作
      */
