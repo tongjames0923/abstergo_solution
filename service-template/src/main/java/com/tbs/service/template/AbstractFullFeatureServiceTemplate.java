@@ -178,8 +178,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         entityList.forEach(v -> {
             try {
                 var e = getInstance().handleDeleteBeforeCommit(v);
-                finalEntityList.add(e);
                 this.auditFunction(ValueWrapper.of(e), DELETE);
+                finalEntityList.add(e);
                 afterCommit(() -> afterDeleteCommitted(e));
             } catch (Exception e) {
                 getBatchServiceErrorHandlerOrDefault().onDeleteError(e, v);
