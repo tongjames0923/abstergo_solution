@@ -21,8 +21,6 @@ import com.tbs.sql.mapper.impl.ConditionBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -232,8 +230,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 按主键批量查询实体
      * <p>
-     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后回填缓存；缓存回填延迟到事务提交后执行，
-     * 避免事务回滚或未提交数据进入缓存。返回结果不保证与入参顺序一致，也不做去重。
+     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后回填缓存；缓存回填延迟到事务提交后执行， 避免事务回滚或未提交数据进入缓存。返回结果不保证与入参顺序一致，也不做去重。
      * </p>
      *
      * @param ids 主键列表，允许包含 null（会被忽略）
@@ -280,8 +277,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 绕过缓存按主键直查数据库
      * <p>
-     * 写路径（更新、删除）读取旧值必须绕开缓存，避免业务钩子原地修改缓存中的实体引用，
-     * 导致未提交数据或回滚后的脏数据残留在缓存中。
+     * 写路径（更新、删除）读取旧值必须绕开缓存，避免业务钩子原地修改缓存中的实体引用， 导致未提交数据或回滚后的脏数据残留在缓存中。
      * </p>
      *
      * @param id 主键值
@@ -303,22 +299,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      * @param entities 待写入缓存的实体列表
      */
     private void cacheAfterCommit(List<T> entities) {
-        if (CollUtil.isEmpty(entities)) {
-            return;
-        }
-        Runnable writeCache = () -> entities.forEach(
-            v -> CacheUtils.getInstance().cacheableSet(idCacheKey(v.getId()), v));
-        if (TransactionSynchronizationManager.isActualTransactionActive() &&
-            TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    writeCache.run();
-                }
-            });
-            return;
-        }
-        writeCache.run();
+        entities.forEach(v -> CacheUtils.getInstance().cacheableSet(idCacheKey(v.getId()), v));
     }
 
     /**
