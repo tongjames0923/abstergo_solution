@@ -29,6 +29,10 @@ import java.util.stream.Collectors;
 
 /**
  * 全功能服务模板类 实现了基础的CRUD操作模板，提供可扩展的业务逻辑钩子方法
+ * <p>
+ * 写入口统一使用 @Transactional 管理事务边界；批量操作逐项回调错误处理器决定整批回滚或跳过单项；
+ * 主键缓存只服务按主键查询，失效与回填在事务提交后执行。
+ * </p>
  *
  * @param <T> 实体类型（必须实现IIdentifiable接口）
  * @param <K> 主键类型
@@ -53,6 +57,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 删除逻辑处理前的准备
      *
+     * @param entity 待删除实体
+     * @return 处理后的待删除实体
      * @throws FormattedRuntimeException 删除准备失败
      */
     protected T handleDeleteBeforeCommit(T entity) throws FormattedRuntimeException {
@@ -62,9 +68,9 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 插入逻辑处理前的准备
      *
-     * @param entity
-     * @return
-     * @throws FormattedRuntimeException
+     * @param entity 待保存实体
+     * @return 处理后的待保存实体
+     * @throws FormattedRuntimeException 校验失败
      */
     protected T handleInsertBeforeCommit(T entity) throws FormattedRuntimeException {
         return entity;
@@ -87,16 +93,16 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 提交删除逻辑处理
      *
-     * @param entityList
-     * @return
+     * @param entityList 已通过前置处理的待删除实体列表
+     * @return 受影响行数
      */
     protected abstract int commitDelete(List<T> entityList);
 
     /**
      * 提交插入执行方法
      *
-     * @param entityList
-     * @return
+     * @param entityList 已通过前置处理的待插入实体列表
+     * @return 实际提交的实体列表
      */
     protected List<T> commitInsert(List<T> entityList) {
         if (CollUtil.isEmpty(entityList)) {
@@ -113,8 +119,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 提交更新执行方法
      *
-     * @param entityList
-     * @return
+     * @param entityList 已通过前置处理的待更新实体列表
+     * @return 受影响行数
      */
     protected int commitUpdate(List<T> entityList) {
         if (CollUtil.isEmpty(entityList)) {
@@ -256,12 +262,24 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         return rs;
     }
 
+    /**
+     * 保存单条实体，内部委托批量保存
+     *
+     * @param entity 待保存实体
+     * @return 实际保存的实体列表
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public List<T> save(T entity) {
         return saveBatch(CollUtil.of(entity).toList());
     }
 
+    /**
+     * 执行审计回调
+     *
+     * @param r    实体包装器，审计结果回写到包装器
+     * @param flag 操作类型：0创建、1更新、2删除
+     */
     private void auditFunction(ValueWrapper<T> r, int flag) {
         getAuditServiceSupport().ifPresent((s) -> {
             if (r.get().isPresent()) {
@@ -377,8 +395,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      * 写路径（更新、删除）读取旧值必须绕开缓存，避免业务钩子原地修改缓存中的实体引用， 导致未提交数据或回滚后的脏数据残留在缓存中。
      * </p>
      *
-     * @param id 主键值
-     * @return 数据库中的实体对象，不存在时返回 null
+     * @param ids 主键集合，允许包含 null（会被过滤）
+     * @return 数据库中的实体列表，不存在时返回空列表
      */
     private List<T> queryByIdsFromDb(Collection<K> ids) {
         if (CollUtil.isEmpty(ids)) {
