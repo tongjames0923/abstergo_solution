@@ -65,6 +65,9 @@ public abstract class AbstractService<E, K, Mapper extends IFrameworkMapper<E, K
 
     /**
      * 获取批量服务错误处理器
+     * <p>
+     * 默认原样抛出异常，子类可覆写以替换错误处理策略。
+     * </p>
      *
      * @return 批量服务错误处理器
      */
@@ -82,9 +85,11 @@ public abstract class AbstractService<E, K, Mapper extends IFrameworkMapper<E, K
         return handler == null ? new DefaultBatchServiceErrorHandler<>() : handler;
     }
 
-
     /**
      * 获取实体对象模板类
+     * <p>
+     * 仅用于读取实体类型等元信息，不承载业务状态。
+     * </p>
      *
      * @return 实体模板对象
      */
@@ -92,6 +97,9 @@ public abstract class AbstractService<E, K, Mapper extends IFrameworkMapper<E, K
         return entity;
     }
 
+    /**
+     * 初始化实体模板并绑定查询包装器
+     */
     @PostConstruct
     void init() {
         entity = newEntity();

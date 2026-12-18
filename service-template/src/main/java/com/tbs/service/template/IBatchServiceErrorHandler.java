@@ -11,26 +11,27 @@ package com.tbs.service.template;
  */
 public interface IBatchServiceErrorHandler<T> {
     /**
-     * 处理错误
+     * 处理删除项错误
      *
-     * @param throwable 异常
-     * @param entity    实体
+     * @param throwable 当前项异常
+     * @param entity    当前删除实体
      */
     void onDeleteError(Throwable throwable, T entity);
 
     /**
-     * 处理错误
+     * 处理插入项错误
      *
-     * @param throwable 异常
-     * @param entity    实体
+     * @param throwable 当前项异常
+     * @param entity    当前插入实体
      */
     void onInsertError(Throwable throwable, T entity);
 
     /**
-     * 处理错误
+     * 处理更新项错误
      *
-     * @param throwable 异常
-     * @param entity    实体
+     * @param throwable 当前项异常
+     * @param entity    当前更新实体
+     * @param oldEntity 当前项旧实体，不存在时为 null
      */
     void onUpdateError(Throwable throwable, T entity, T oldEntity);
 }
