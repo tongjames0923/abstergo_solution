@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
@@ -111,6 +112,7 @@ public class ConditionRuleServiceImpl
     @Caching(evict = {
         @CacheEvict(cacheNames = CONDITION_RULE, key = "#entity.id", condition = "#entity!=null&&#entity.id!=null"),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemConditionRuleEntity> save(SystemConditionRuleEntity entity) {
         return super.save(entity);
@@ -125,6 +127,7 @@ public class ConditionRuleServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = CONDITION_RULE, key = "#id"),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);
@@ -132,6 +135,7 @@ public class ConditionRuleServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = CONDITION_RULE, allEntries = true),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<Long> ids) {
         return super.deleteByIds(ids);

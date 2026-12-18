@@ -18,6 +18,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
@@ -135,12 +136,14 @@ public class GenericApiParamServiceImpl extends
     }
 
     @CacheEvict(cacheNames = GENERIC_API_PARAM, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemGenericApiParamEntity> save(SystemGenericApiParamEntity entity) {
         return super.save(entity);
     }
 
     @CacheEvict(cacheNames = GENERIC_API_PARAM, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);

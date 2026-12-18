@@ -113,6 +113,7 @@ public class EventActionServiceImpl
     @Caching(evict = {
         @CacheEvict(cacheNames = EVENT_ACTION, key = "#entity.id", condition = "#entity!=null&&#entity.id!=null"),
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemEventActionEntity> save(SystemEventActionEntity entity) {
         return super.save(entity);
@@ -127,6 +128,7 @@ public class EventActionServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_ACTION, key = "#id"),
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);
@@ -134,6 +136,7 @@ public class EventActionServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_ACTION, allEntries = true),
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<Long> ids) {
         return super.deleteByIds(ids);

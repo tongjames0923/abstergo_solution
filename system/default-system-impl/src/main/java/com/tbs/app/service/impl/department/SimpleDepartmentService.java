@@ -63,6 +63,7 @@ public class SimpleDepartmentService
         return super.handleDeleteBeforeCommit(entity);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         var entity = super.deleteById(id);

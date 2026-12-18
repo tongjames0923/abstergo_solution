@@ -34,6 +34,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.List;
@@ -370,6 +371,7 @@ public class SimpleRoleGroupServiceImpl
      * @param entity 权限组实体
      * @return 保存结果
      */
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemRoleGroupEntity> save(SystemRoleGroupEntity entity) {
         // 新建与更新的分界只能在落库前判断：插入会把雪花 id 回填到入参实体上

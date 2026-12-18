@@ -30,6 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -94,6 +95,7 @@ public class SimpleSystemUserServiceImpl
                 condition = "#entity!=null&&#entity.userName!=null"),
             @CacheEvict(value = USER_NAME_TO_ID, key = "#entity.userName",
                 condition = "#entity!=null&&#entity.userName!=null")})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemUserEntity> save(SystemUserEntity entity) {
         return super.save(entity);
@@ -192,6 +194,7 @@ public class SimpleSystemUserServiceImpl
     @Caching(evict = {@CacheEvict(value = SYSTEM_USER, key = "#id"),
         @CacheEvict(value = USER_NAME_ID_MAP, allEntries = true),
         @CacheEvict(value = USER_NAME_TO_ID, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);
@@ -206,6 +209,7 @@ public class SimpleSystemUserServiceImpl
     @Caching(evict = {@CacheEvict(value = SYSTEM_USER, allEntries = true),
         @CacheEvict(value = USER_NAME_ID_MAP, allEntries = true),
         @CacheEvict(value = USER_NAME_TO_ID, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(java.util.Collection<Long> ids) {
         return super.deleteByIds(ids);

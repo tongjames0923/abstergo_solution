@@ -19,6 +19,7 @@ import com.tbs.web.enums.TokenStatusEnum;
 import jakarta.annotation.Resource;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -61,6 +62,7 @@ public class DefaultSystemTokenService
     }
 
     @CacheEvict(cacheNames = TOKEN_ENTITY, key = "#entity.token")
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemTokenEntity> save(SystemTokenEntity entity) {
         return super.save(entity);

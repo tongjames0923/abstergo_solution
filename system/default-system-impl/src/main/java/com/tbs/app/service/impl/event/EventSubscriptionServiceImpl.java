@@ -109,6 +109,7 @@ public class EventSubscriptionServiceImpl
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION, key = "#entity.id", condition = "#entity!=null&&#entity.id!=null"),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_EVENT, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemEventSubscriptionEntity> save(SystemEventSubscriptionEntity entity) {
         return super.save(entity);
@@ -124,6 +125,7 @@ public class EventSubscriptionServiceImpl
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_SUBSCRIPTION, key = "#id"),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_EVENT, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);
@@ -132,6 +134,7 @@ public class EventSubscriptionServiceImpl
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_SUBSCRIPTION, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_EVENT, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<Long> ids) {
         return super.deleteByIds(ids);

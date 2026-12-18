@@ -168,12 +168,14 @@ public class GenericApiServiceImpl
     }
 
     @CacheEvict(cacheNames = GENERIC_API, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemGenericApiEntity> save(SystemGenericApiEntity entity) {
         return super.save(entity);
     }
 
     @CacheEvict(cacheNames = {GENERIC_API, GENERIC_API_PARAM}, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(Long id) {
         return super.deleteById(id);
