@@ -82,6 +82,7 @@ public abstract class AbstractService<E, K, Mapper extends IFrameworkMapper<E, K
         return handler == null ? new DefaultBatchServiceErrorHandler<>() : handler;
     }
 
+
     /**
      * 获取实体对象模板类
      *

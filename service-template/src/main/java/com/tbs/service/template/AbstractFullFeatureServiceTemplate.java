@@ -20,6 +20,8 @@ import com.tbs.sql.mapper.impl.ConditionBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.function.Function;
@@ -135,11 +137,25 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      */
     protected abstract T compareAndUpdateValue(T newOne, T oldOne);
 
+    /**
+     * 按主键删除，事务提交后失效主键缓存
+     *
+     * @param id 主键值
+     * @return 实际删除数量
+     */
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteById(K id) {
         return deleteByIds(CollUtil.of(id).toList());
     }
 
+    /**
+     * 按主键批量删除，单项失败由批量错误处理器决定是否整批回滚，缓存失效在事务提交后执行
+     *
+     * @param ids 主键集合
+     * @return 实际删除数量
+     */
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<K> ids) {
         if (CollUtil.isEmpty(ids)) {
@@ -164,7 +180,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                 var e = getInstance().handleDeleteBeforeCommit(v);
                 finalEntityList.add(e);
                 this.auditFunction(ValueWrapper.of(e), DELETE);
-                CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
+                afterCommit(() -> afterDeleteCommited(e));
             } catch (Exception e) {
                 getBatchServiceErrorHandlerOrDefault().onDeleteError(e, v);
                 return;
@@ -174,6 +190,13 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
 
     }
 
+    /**
+     * 批量保存，单项失败由批量错误处理器决定是否整批回滚，缓存失效在事务提交后执行
+     *
+     * @param entityList 待保存实体列表
+     * @return 实际保存的实体列表
+     */
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<T> saveBatch(List<T> entityList) {
         if (CollUtil.isEmpty(entityList)) {
@@ -202,7 +225,9 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                     var e = compareAndUpdateValue(v, oldOne);
                     e = handleUpdateBeforeCommit(e);
                     auditFunction(ValueWrapper.of(e), UPDATE);
-                    CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
+                    String cacheKey = idCacheKey(e.getId());
+                    T finalE = e;
+                    afterCommit(() -> afterUpdateCommited(finalE));
                     return e;
                 } catch (Exception e) {
                     getBatchServiceErrorHandlerOrDefault().onUpdateError(e, v, oldOne);
@@ -218,6 +243,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                 try {
                     v = handleInsertBeforeCommit(v);
                     auditFunction(ValueWrapper.of(v), CREATE);
+                    T finalV = v;
+                    afterCommit(() -> afterInsertCommited(finalV));
                 } catch (Exception e) {
                     getBatchServiceErrorHandlerOrDefault().onInsertError(e, v);
                     return null;
@@ -301,7 +328,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 按主键批量查询实体
      * <p>
-     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后直接回填缓存（不感知事务提交状态）。返回结果不保证与入参顺序一致，也不做去重。
+     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后回填缓存，回填通过事务同步在提交后执行（无事务时立即执行）。返回结果不保证与入参顺序一致，也不做去重。
      * </p>
      *
      * @param ids 主键列表，允许包含 null（会被忽略）
@@ -362,15 +389,45 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     }
 
     /**
-     * 回填主键缓存
-     * <p>
-     * 直接将实体列表写入主键缓存，不判断当前是否存在事务，也不会延迟到事务提交后执行。
-     * </p>
+     * 提交后回填主键缓存，无事务时立即回填
      *
      * @param entities 待写入缓存的实体列表
      */
     private void cacheAfterCommit(List<T> entities) {
-        entities.forEach(v -> CacheUtils.getInstance().cacheableSet(idCacheKey(v.getId()), v));
+        entities.forEach(v -> {
+            String cacheKey = idCacheKey(v.getId());
+            afterCommit(() -> CacheUtils.getInstance().cacheableSet(cacheKey, v));
+        });
+    }
+
+    protected void afterDeleteCommited(T entity) {
+        CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
+    }
+
+    protected void afterUpdateCommited(T entity) {
+        CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
+
+    }
+
+    protected void afterInsertCommited(T entity) {
+    }
+
+    /**
+     * 在事务提交后执行副作用，无事务时立即执行，子类可覆写以调整调度策略
+     *
+     * @param action 待执行动作
+     */
+    private void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**
