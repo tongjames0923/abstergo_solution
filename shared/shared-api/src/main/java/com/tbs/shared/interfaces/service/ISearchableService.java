@@ -38,4 +38,12 @@ public interface ISearchableService<E, K> {
      */
     E queryById(K id);
 
+    /**
+     * 根据id批量查询
+     *
+     * @param ids
+     * @return
+     */
+    List<E> queryByIds(List<K> ids);
+
 }

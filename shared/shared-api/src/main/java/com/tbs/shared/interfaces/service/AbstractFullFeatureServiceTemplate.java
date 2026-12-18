@@ -1,5 +1,6 @@
 package com.tbs.shared.interfaces.service;
 
+import com.tbs.cache.CacheUtils;
 import com.tbs.common.data.PageVO;
 import com.tbs.common.data.ValueWrapper;
 import com.tbs.common.delegate.IDelegateInvoker;
@@ -20,7 +21,10 @@ import com.tbs.sql.mapper.impl.ConditionBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -98,7 +102,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     public T deleteById(K id) {
         AssertUtil.isTrue(id == null).i18n(SharedI18nConstant.CRUD_DELETE_ID_EMPTY)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        var entity = getInstance().queryById(id);
+        var entity = queryByIdFromDb(id);
         if (getInstance().isDeleted(entity)) {
             return null;
         }
@@ -106,6 +110,8 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         var value = ValueWrapper.of(entity);
         this.auditFunction(value, DELETE);
         entity = getInstance().handleDelete(value.get().orElse(null));
+        CacheUtils.getInstance().cacheableEvict(idCacheKey(id));
+
         return entity;
     }
 
@@ -145,7 +151,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
             }
 
         } else {
-            r.set(getInstance().queryById(entity.getId()));
+            r.set(queryByIdFromDb(entity.getId()));
             AssertUtil.isTrue(r.get().isEmpty()).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS)
                 .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
             r.set(getInstance().compareAndUpdateValue(entity, r.get().get()));
@@ -155,6 +161,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
                 return Collections.EMPTY_LIST;
             } else {
                 r.set(CollUtil.of(getInstance().updateBy(r.get().get())).findFirstOrNull());
+                CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
                 return List.of(r.get().get());
             }
         }
@@ -205,9 +212,123 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         return r;
     }
 
+    /**
+     * 按主键查询单个实体
+     * <p>
+     * 入参为 null 时返回 null，否则委托批量查询走缓存与回源。
+     * </p>
+     *
+     * @param id 主键值
+     * @return 实体对象，不存在或入参为 null 时返回 null
+     */
     @Override
     public T queryById(K id) {
+        if (id == null) {
+            return null;
+        }
+        return CollUtil.getFirst(this.queryByIds(List.of(id)));
+    }
+
+    /**
+     * 按主键批量查询实体
+     * <p>
+     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后回填缓存；缓存回填延迟到事务提交后执行，
+     * 避免事务回滚或未提交数据进入缓存。返回结果不保证与入参顺序一致，也不做去重。
+     * </p>
+     *
+     * @param ids 主键列表，允许包含 null（会被忽略）
+     * @return 实体列表，入参为空或全部未命中时返回空列表
+     */
+    @Override
+    public List<T> queryByIds(List<K> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return CollUtil.emptyList();
+        }
+        List<T> r = new ArrayList<>(ids.size());
+        List<K> notCached = new ArrayList<>(ids.size());
+        for (var id : ids) {
+            if (id == null) {
+                continue;
+            }
+            List<T> cached = CacheUtils.getInstance().cacheableGet(idCacheKey(id));
+            if (cached == null) {
+                notCached.add(id);
+            } else {
+                r.addAll(cached);
+            }
+        }
+        if (CollUtil.isEmpty(notCached)) {
+            return r;
+        }
+        List<T> notCachedResult = getMapper().selectByIdList(notCached);
+        if (CollUtil.isNotEmpty(notCachedResult)) {
+            List<T> toCache = new ArrayList<>(notCachedResult.size());
+            notCachedResult.forEach((v) -> {
+                if (v == null) {
+                    return;
+                }
+                r.add(v);
+                if (v.getId() != null) {
+                    toCache.add(v);
+                }
+            });
+            cacheAfterCommit(toCache);
+        }
+        return r;
+    }
+
+    /**
+     * 绕过缓存按主键直查数据库
+     * <p>
+     * 写路径（更新、删除）读取旧值必须绕开缓存，避免业务钩子原地修改缓存中的实体引用，
+     * 导致未提交数据或回滚后的脏数据残留在缓存中。
+     * </p>
+     *
+     * @param id 主键值
+     * @return 数据库中的实体对象，不存在时返回 null
+     */
+    private T queryByIdFromDb(K id) {
+        if (id == null) {
+            return null;
+        }
         return getMapper().selectByPrimaryKey(id);
+    }
+
+    /**
+     * 回填主键缓存
+     * <p>
+     * 存在活动事务时注册事务同步，提交后再写入缓存；无事务时立即写入。
+     * </p>
+     *
+     * @param entities 待写入缓存的实体列表
+     */
+    private void cacheAfterCommit(List<T> entities) {
+        if (CollUtil.isEmpty(entities)) {
+            return;
+        }
+        Runnable writeCache = () -> entities.forEach(
+            v -> CacheUtils.getInstance().cacheableSet(idCacheKey(v.getId()), v));
+        if (TransactionSynchronizationManager.isActualTransactionActive() &&
+            TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    writeCache.run();
+                }
+            });
+            return;
+        }
+        writeCache.run();
+    }
+
+    /**
+     * 构建按主键缓存的缓存键
+     *
+     * @param id 主键值
+     * @return 缓存键
+     */
+    private String idCacheKey(K id) {
+        return getEntity().getClass().getSimpleName() + ":" + id.toString();
     }
 
     /**
