@@ -22,6 +22,7 @@ import org.springframework.aop.framework.AopContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -69,17 +70,16 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
 
     /**
      * 更新逻辑处理前的准备
+     * <p>
+     * 在 compareAndUpdateValue 合并旧值之后、提交更新之前调用，默认直接返回入参实体。
+     * </p>
      *
-     * @param entity
-     * @return
-     * @throws FormattedRuntimeException
+     * @param entity 已合并旧值的待更新实体
+     * @return 最终待更新实体
+     * @throws FormattedRuntimeException 校验失败
      */
     protected T handleUpdateBeforeCommit(T entity) throws FormattedRuntimeException {
-        var old = getInstance().queryById(entity.getId());
-        if (Objects.isNull(old)) {
-            AssertUtil.isTrue(false).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS).throwIt();
-        }
-        return compareAndUpdateValue(entity, old);
+        return entity;
     }
 
     /**
@@ -190,8 +190,15 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
         });
         List<T> rs = new LinkedList<>();
         if (CollUtil.isNotEmpty(updateLs)) {
+            Map<K, T> updateMap = queryByIdsFromDb(updateLs.stream().map(T::getId).toList()).stream()
+                .collect(Collectors.toMap(T::getId, Function.identity()));
+
             var finalUpdateLs = updateLs.stream().map(v -> {
-                var e = handleUpdateBeforeCommit(v);
+                var oldOne = updateMap.getOrDefault(v.getId(), null);
+                AssertUtil.isTrue(Objects.isNull(oldOne)).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS)
+                    .throwIt();
+                var e = compareAndUpdateValue(v, oldOne);
+                e = handleUpdateBeforeCommit(e);
                 auditFunction(ValueWrapper.of(e), UPDATE);
                 CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
                 return e;
@@ -281,7 +288,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 按主键批量查询实体
      * <p>
-     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后回填缓存；缓存回填延迟到事务提交后执行， 避免事务回滚或未提交数据进入缓存。返回结果不保证与入参顺序一致，也不做去重。
+     * 先逐个主键读缓存，未命中的主键合并为一次批量查询后直接回填缓存（不感知事务提交状态）。返回结果不保证与入参顺序一致，也不做去重。
      * </p>
      *
      * @param ids 主键列表，允许包含 null（会被忽略）
@@ -344,7 +351,7 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     /**
      * 回填主键缓存
      * <p>
-     * 存在活动事务时注册事务同步，提交后再写入缓存；无事务时立即写入。
+     * 直接将实体列表写入主键缓存，不判断当前是否存在事务，也不会延迟到事务提交后执行。
      * </p>
      *
      * @param entities 待写入缓存的实体列表
