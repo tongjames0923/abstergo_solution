@@ -18,4 +18,13 @@ public interface ISaveableService<E, K> {
      * @return 保存后的实体列表
      */
     List<E> save(E entity);
+
+    /**
+     * 批量保存
+     *
+     * @param entityList
+     * @return
+     */
+    List<E> saveBatch(List<E> entityList);
+
 }

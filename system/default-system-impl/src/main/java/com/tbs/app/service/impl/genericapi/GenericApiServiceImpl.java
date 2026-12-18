@@ -78,8 +78,8 @@ public class GenericApiServiceImpl
     }
 
     @Override
-    protected SystemGenericApiEntity insertNew(SystemGenericApiEntity entity) {
-
+    protected SystemGenericApiEntity handleInsertBeforeCommit(SystemGenericApiEntity entity)
+        throws FormattedRuntimeException {
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getApiId()))
             .i18n(com.tbs.app.constant.SystemI18nConstant.GENERIC_API_ID_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -110,8 +110,7 @@ public class GenericApiServiceImpl
         if (entity.getNeedAuth() == null) {
             entity.setNeedAuth(false);
         }
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -168,11 +167,6 @@ public class GenericApiServiceImpl
         return oldOne;
     }
 
-    @Override
-    protected void deletePending(SystemGenericApiEntity entity) throws FormattedRuntimeException {
-        // 删除前检查，可以在这里添加业务逻辑检查
-    }
-
     @CacheEvict(cacheNames = GENERIC_API, allEntries = true)
     @Override
     public List<SystemGenericApiEntity> save(SystemGenericApiEntity entity) {
@@ -181,14 +175,15 @@ public class GenericApiServiceImpl
 
     @CacheEvict(cacheNames = {GENERIC_API, GENERIC_API_PARAM}, allEntries = true)
     @Override
-    public SystemGenericApiEntity deleteById(Long id) {
-        SystemGenericApiEntity entity = super.queryById(id);
-        SystemGenericApiEntity deleted = super.deleteById(id);
-        // 主表行删除后联动清除其入参登记：否则重建同名 apiId 时会拿到上一代的参数定义
-        if (entity != null) {
-            removeParams(entity.getApiId());
-        }
-        return deleted;
+    public int deleteById(Long id) {
+        return super.deleteById(id);
+    }
+
+    @Override
+    protected SystemGenericApiEntity handleDeleteBeforeCommit(SystemGenericApiEntity entity)
+        throws FormattedRuntimeException {
+        removeParams(entity.getApiId());
+        return super.handleDeleteBeforeCommit(entity);
     }
 
     @CacheEvict(cacheNames = {GENERIC_API, GENERIC_API_PARAM}, allEntries = true)

@@ -10,6 +10,7 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
@@ -67,7 +68,7 @@ public class SimpleSystemUserServiceImpl
     }
 
     @Override
-    protected SystemUserEntity insertNew(SystemUserEntity entity) {
+    protected SystemUserEntity handleInsertBeforeCommit(SystemUserEntity entity) throws FormattedRuntimeException {
         if (featureFlagService.isEnableValue(UserServiceFeatureFlagConstants.USER_NAME_PASSWORD_VALIDATOR,
             UserServiceFeatureFlagConstants.USER_NAME_PASSWORD_VALIDATOR_ENABLE_VALUE)) {
             AssertUtil.isTrue(!userNamePasswordValidator.validateUserName(entity.getUserName()))
@@ -84,8 +85,7 @@ public class SimpleSystemUserServiceImpl
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setPassword(encrypt.encrypt(entity.getPassword()));
         entity.setFlag(SystemUserStatusEnum.LOCKED.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Caching(
@@ -193,7 +193,7 @@ public class SimpleSystemUserServiceImpl
         @CacheEvict(value = USER_NAME_ID_MAP, allEntries = true),
         @CacheEvict(value = USER_NAME_TO_ID, allEntries = true)})
     @Override
-    public SystemUserEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 

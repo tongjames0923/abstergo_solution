@@ -6,6 +6,7 @@ import com.tbs.app.service.version.IAppPackageService;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
 import com.tbs.service.template.IAuditService;
@@ -60,7 +61,7 @@ public class AppPackageServiceImpl
     }
 
     @Override
-    protected AppPackageEntity insertNew(AppPackageEntity entity) {
+    protected AppPackageEntity handleInsertBeforeCommit(AppPackageEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(entity.getVersionId() == null)
             .i18n(com.tbs.app.constant.SystemI18nConstant.PACKAGE_VERSION_ID_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -70,8 +71,7 @@ public class AppPackageServiceImpl
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         validateVersionExists(entity.getVersionId());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override

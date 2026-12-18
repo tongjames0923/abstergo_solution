@@ -7,6 +7,7 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
@@ -45,7 +46,7 @@ public class DefaultSystemTokenService
     }
 
     @Override
-    protected SystemTokenEntity insertNew(SystemTokenEntity entity) {
+    protected SystemTokenEntity handleInsertBeforeCommit(SystemTokenEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getUserName())).message("用户名不能为空")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getToken())).message("token不能为空")
@@ -56,8 +57,7 @@ public class DefaultSystemTokenService
         AssertUtil.isTrue(old != null).message("token已存在").errorLevel(ErrorLevelEnum.SYSTEM_ERROR).throwIt();
         entity.setFlag(TokenStatusEnum.ACTIVE.getCode());
         entity.setCreateTime(new Date());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @CacheEvict(cacheNames = TOKEN_ENTITY, key = "#entity.token")

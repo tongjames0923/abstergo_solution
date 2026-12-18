@@ -1,12 +1,12 @@
 package com.tbs.service.template;
 
-import com.tbs.common.error.AssertUtil;
-import com.tbs.common.error.ErrorLevelEnum;
-import com.tbs.service.template.constant.SharedI18nConstant;
+import com.tbs.common.exception.FormattedRuntimeException;
+import com.tbs.common.util.base.CollUtil;
 import com.tbs.service.template.entity.IFlagable;
 import com.tbs.service.template.entity.IIdentifiable;
 import com.tbs.sql.mapper.IFrameworkMapper;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -28,12 +28,20 @@ public abstract class AbstractLogicDeleteFullFeatureServiceTemplate<T extends II
     protected abstract Integer getFlagDeleted();
 
     @Override
-    protected T handleDelete(T disableEntity) {
-        AssertUtil.isTrue(disableEntity == null).i18n(SharedI18nConstant.CRUD_DELETE_ENTITY_NOT_EXISTS)
-            .params(disableEntity).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
-        disableEntity.setFlag(getFlagDeleted());
-        getInstance().updateBy(disableEntity);
-        return disableEntity;
+    protected T handleDeleteBeforeCommit(T entity) throws FormattedRuntimeException {
+        if (entity == null) {
+            return entity;
+        }
+        entity.setFlag(getFlagDeleted());
+        return entity;
+    }
+
+    @Override
+    protected int commitDelete(List<T> entityList) {
+        if (CollUtil.isEmpty(entityList)) {
+            return 0;
+        }
+        return getMapper().updateByPrimaryKeyList(entityList);
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
@@ -38,8 +39,8 @@ import static com.tbs.app.service.impl.CacheNamesConstants.EVENT_ACTION_EVENT;
  * @author abstergo
  */
 @Slf4j
-public class EventActionServiceImpl extends
-    AbstractLogicDeleteFullFeatureServiceTemplate<SystemEventActionEntity, Long, EventActionMapper>
+public class EventActionServiceImpl
+    extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemEventActionEntity, Long, EventActionMapper>
     implements IEventActionService {
 
     /**
@@ -70,8 +71,7 @@ public class EventActionServiceImpl extends
     /**
      * 审计服务
      */
-    private static final IAuditService<SystemEventActionEntity, Long, Long> AUDIT_SERVICE =
-        new DefaultAuditService<>();
+    private static final IAuditService<SystemEventActionEntity, Long, Long> AUDIT_SERVICE = new DefaultAuditService<>();
 
     /**
      * 动作绑定 Mapper
@@ -128,7 +128,7 @@ public class EventActionServiceImpl extends
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_ACTION, key = "#id"),
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
     @Override
-    public SystemEventActionEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 
@@ -140,15 +140,13 @@ public class EventActionServiceImpl extends
     }
 
     @Override
-    protected SystemEventActionEntity insertNew(SystemEventActionEntity entity) {
+    protected SystemEventActionEntity handleInsertBeforeCommit(SystemEventActionEntity entity)
+        throws FormattedRuntimeException {
         validateForSave(entity);
         normalize(entity);
         entity.setEnabled(entity.getEnabled() == null ? ENABLED : entity.getEnabled());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        log.info("事件动作绑定创建完成, reporterId={}, eventCode={}, actionId={}", entity.getReporterId(),
-            entity.getEventCode(), entity.getActionId());
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -252,7 +250,8 @@ public class EventActionServiceImpl extends
         for (SystemEventActionEntity stale : existing.values()) {
             getInstance().deleteById(stale.getId());
         }
-        log.info("事件动作绑定整体替换完成, reporterId={}, eventCode={}, 动作数量={}", reporter, event, incoming.size());
+        log.info("事件动作绑定整体替换完成, reporterId={}, eventCode={}, 动作数量={}", reporter, event,
+            incoming.size());
         return queryByEvent(reporter, event, false);
     }
 
@@ -260,11 +259,11 @@ public class EventActionServiceImpl extends
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
     @Override
     public void setEnabled(Long id, boolean enabled) {
-        AssertUtil.isTrue(id == null).i18n("event.action.id.required")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(id == null).i18n("event.action.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         SystemEventActionEntity entity = getInstance().queryById(id);
-        AssertUtil.isTrue(entity == null).i18n("event.action.not.exists")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(entity == null).i18n("event.action.not.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         entity.setEnabled(enabled ? ENABLED : DISABLED);
         getMapper().updateByPrimaryKey(entity);
         log.info("事件动作绑定状态变更, id={}, actionId={}, enabled={}", id, entity.getActionId(), enabled);
@@ -299,8 +298,8 @@ public class EventActionServiceImpl extends
      * @param entity 动作绑定实体
      */
     private void validateForSave(SystemEventActionEntity entity) {
-        AssertUtil.isTrue(entity == null).i18n("event.action.required")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(entity == null).i18n("event.action.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         AssertUtil.isTrue(StrUtil.isBlank(entity.getReporterId())).i18n("event.action.reporter.required")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         AssertUtil.isTrue(StrUtil.isBlank(entity.getEventCode())).i18n("event.action.event.required")
@@ -381,8 +380,8 @@ public class EventActionServiceImpl extends
         if (sortOrder == null) {
             return;
         }
-        AssertUtil.isTrue(sortOrder < 0).i18n("event.action.order.invalid")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(sortOrder < 0).i18n("event.action.order.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
     }
 
     /**
@@ -394,7 +393,7 @@ public class EventActionServiceImpl extends
         if (enabled == null) {
             return;
         }
-        AssertUtil.isTrue(!ENABLED.equals(enabled) && !DISABLED.equals(enabled))
-            .i18n("event.action.enabled.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(!ENABLED.equals(enabled) && !DISABLED.equals(enabled)).i18n("event.action.enabled.invalid")
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 }

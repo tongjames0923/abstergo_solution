@@ -9,7 +9,7 @@ import com.tbs.common.IStartup;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
-import com.tbs.common.util.base.CollUtil;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -55,17 +56,15 @@ public class SimpleCompanyService
     private SystemCompanyMapper mapper;
 
     @Override
-    public SystemCompanyEntity deleteById(Long id) {
+    protected SystemCompanyEntity handleDeleteBeforeCommit(SystemCompanyEntity entity)
+        throws FormattedRuntimeException {
         CommonSystemDepartmentQueryCriteria criteria = new CommonSystemDepartmentQueryCriteria();
-        criteria.setEqualsCompanyId(id);
+        criteria.setEqualsCompanyId(entity.getId());
         var ls = departmentService.query(criteria, null);
-        AssertUtil.isTrueBusinessError(CollUtil.isNotEmpty(ls))
-            .i18n(com.tbs.app.constant.SystemI18nConstant.COMPANY_HAS_DEPARTMENTS_NOT_DELETE).throwIt();
-        var entity = super.deleteById(id);
-        boolean deleted = companyTreeStructService.deleteLeaf(id);
+        boolean deleted = companyTreeStructService.deleteLeaf(entity.getId());
         AssertUtil.isTrueBusinessError(!deleted).i18n(com.tbs.app.constant.SystemI18nConstant.COMPANY_DELETE_FAILED)
             .throwIt();
-        return entity;
+        return super.handleDeleteBeforeCommit(entity);
     }
 
     @Override
@@ -74,7 +73,8 @@ public class SimpleCompanyService
     }
 
     @Override
-    protected SystemCompanyEntity insertNew(SystemCompanyEntity entity) {
+    protected SystemCompanyEntity handleInsertBeforeCommit(SystemCompanyEntity entity)
+        throws FormattedRuntimeException {
         AssertUtil.isTrue(entity == null).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .i18n(com.tbs.app.constant.SystemI18nConstant.COMPANY_EMPTY).throwIt();
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getCompanyName()))
@@ -88,9 +88,16 @@ public class SimpleCompanyService
             .throwIt();
 
         entity.setFlag(SystemCompanyFlagEnum.DISABLED.getCode());
-        getMapper().insert(entity);
-        companyTreeStructService.setToTree(entity.getId(), null);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
+    }
+
+    @Override
+    protected List<SystemCompanyEntity> commitInsert(List<SystemCompanyEntity> entityList) {
+        var l = super.commitInsert(entityList);
+        for (var entity : l) {
+            companyTreeStructService.setToTree(entity.getId(), null);
+        }
+        return l;
     }
 
     @Override

@@ -10,6 +10,7 @@ import com.tbs.app.vo.AppVersionUpdateCheckVO;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.function.EnumUtil;
@@ -72,23 +73,28 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
     }
 
     @Override
-    protected AppVersionCompatibilityPolicyEntity insertNew(AppVersionCompatibilityPolicyEntity entity) {
-        AssertUtil.isTrue(StrUtil.isEmpty(entity.getSourceAppKey())).i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_SOURCE_APP_KEY_REQUIRED)
+    protected AppVersionCompatibilityPolicyEntity handleInsertBeforeCommit(AppVersionCompatibilityPolicyEntity entity)
+        throws FormattedRuntimeException {
+        AssertUtil.isTrue(StrUtil.isEmpty(entity.getSourceAppKey()))
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_SOURCE_APP_KEY_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        AssertUtil.isTrue(StrUtil.isEmpty(entity.getTargetAppKey())).i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_TARGET_APP_KEY_REQUIRED)
+        AssertUtil.isTrue(StrUtil.isEmpty(entity.getTargetAppKey()))
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_TARGET_APP_KEY_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        AssertUtil.isTrue(entity.getMinCompatVersion() == null).i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_MIN_COMPAT_VERSION_REQUIRED)
+        AssertUtil.isTrue(entity.getMinCompatVersion() == null)
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_MIN_COMPAT_VERSION_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        AssertUtil.isTrue(entity.getAction() == null).i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_REQUIRED)
+        AssertUtil.isTrue(entity.getAction() == null)
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         AssertUtil.isTrue(!EnumUtil.isValidCode(AppVersionCompatibilityActionEnum.class, entity.getAction()))
-            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_INVALID).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            .i18n(com.tbs.app.constant.SystemI18nConstant.POLICY_ACTION_INVALID)
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         validateAppRegistered(entity.getSourceAppKey(), "policy.source.app.not.exists");
         validateAppRegistered(entity.getTargetAppKey(), "policy.target.app.not.exists");
         validateNotDuplicate(entity, null);
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override

@@ -17,7 +17,7 @@ public interface IDeleteableService<E, K> {
      * @param id 主键值
      * @return 被删除的实体
      */
-    E deleteById(K id);
+    int deleteById(K id);
 
     /**
      * 批量删除

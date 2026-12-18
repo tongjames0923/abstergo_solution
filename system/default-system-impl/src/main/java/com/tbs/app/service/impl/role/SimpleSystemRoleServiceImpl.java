@@ -70,8 +70,7 @@ public class SimpleSystemRoleServiceImpl
     }
 
     @Override
-    protected SystemRoleEntity insertNew(SystemRoleEntity entity) {
-
+    protected SystemRoleEntity handleInsertBeforeCommit(SystemRoleEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(entity.getType() == null).i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_TYPE_EMPTY)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
 
@@ -87,8 +86,7 @@ public class SimpleSystemRoleServiceImpl
         AssertUtil.isTrue(old != null).i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_CODE_EXISTS)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(SystemRoleFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Caching(evict = {
@@ -148,23 +146,8 @@ public class SimpleSystemRoleServiceImpl
         return oldOne;
     }
 
-    @Override
-    protected void deletePending(SystemRoleEntity entity) throws FormattedRuntimeException {
-        AssertUtil.isTrue(SystemRoleFlagEnum.SYSTEMED.getCode().equals(entity.getFlag()))
-            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_SYSTEM_NOT_DELETE).throwIt();
-        AssertUtil.isTrue(SpringUtil.getBean(ISystemRoleGroupService.class).isRoleInGroupAnyGroup(entity.getId()))
-            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_IN_USE_NOT_DELETE).throwIt();
-    }
-
     @Caching(evict = {@CacheEvict(cacheNames = SYSTEM_ROLE, key = "#id"),
         @CacheEvict(cacheNames = SYSTEM_ROLE_NAME, allEntries = true)})
-
-    @Override
-    public SystemRoleEntity deleteById(Long id) {
-        return super.deleteById(id);
-    }
 
     @Cacheable(cacheNames = SYSTEM_ROLE, key = "#id", unless = "#result==null")
     @ExpireOn(cacheNames = SYSTEM_ROLE, value = 10, timeUnit = java.util.concurrent.TimeUnit.MINUTES)

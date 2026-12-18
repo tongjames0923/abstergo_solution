@@ -5,6 +5,7 @@ import com.tbs.app.service.genericapi.ISystemGenericApiParamService;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
@@ -69,7 +70,8 @@ public class GenericApiParamServiceImpl extends
     }
 
     @Override
-    protected SystemGenericApiParamEntity insertNew(SystemGenericApiParamEntity entity) {
+    protected SystemGenericApiParamEntity handleInsertBeforeCommit(SystemGenericApiParamEntity entity)
+        throws FormattedRuntimeException {
         validate(entity);
         assertOrderNotDuplicated(entity, null);
         if (entity.getFlag() == null) {
@@ -78,8 +80,7 @@ public class GenericApiParamServiceImpl extends
         if (entity.getRequiredFlag() == null) {
             entity.setRequiredFlag(false);
         }
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -141,7 +142,7 @@ public class GenericApiParamServiceImpl extends
 
     @CacheEvict(cacheNames = GENERIC_API_PARAM, allEntries = true)
     @Override
-    public SystemGenericApiParamEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 

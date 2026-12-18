@@ -9,6 +9,7 @@ import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.i18n.I18nUtil;
+import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
 import com.tbs.lock.ILock;
@@ -75,7 +76,7 @@ public class AppVersionServiceImpl
     }
 
     @Override
-    protected AppVersionEntity insertNew(AppVersionEntity entity) {
+    protected AppVersionEntity handleInsertBeforeCommit(AppVersionEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getAppKey()))
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_APP_KEY_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -95,15 +96,22 @@ public class AppVersionServiceImpl
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_PLATFORM_REQUIRED)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
 
-        ILock lock = acquireVersionCodeLock(entity.getAppKey(), entity.getPlatform(), entity.getVersionCode());
-        try {
+        return super.handleInsertBeforeCommit(entity);
+    }
+
+    @Override
+    protected List<AppVersionEntity> commitInsert(List<AppVersionEntity> entityList) {
+        return entityList.stream().map(entity -> {
+            ILock lock = acquireVersionCodeLock(entity.getAppKey(), entity.getPlatform(), entity.getVersionCode());
             validateDuplicateVersionCode(entity.getAppKey(), entity.getVersionCode(), entity.getPlatform(), null);
-            entity.setFlag(AppVersionFlagEnum.DRAFT.getCode());
-            getMapper().insert(entity);
-        } finally {
-            lock.unLock();
-        }
-        return entity;
+            try {
+                entity.setFlag(AppVersionFlagEnum.DRAFT.getCode());
+                getMapper().insert(entity);
+            } finally {
+                lock.unLock();
+            }
+            return entity;
+        }).collect(Collectors.toList());
     }
 
     @Override
@@ -147,10 +155,11 @@ public class AppVersionServiceImpl
     }
 
     @Override
-    protected void deletePending(AppVersionEntity entity) {
+    protected AppVersionEntity handleDeleteBeforeCommit(AppVersionEntity entity) {
         AssertUtil.isTrue(!AppVersionFlagEnum.DRAFT.getCode().equals(entity.getFlag()))
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_ONLY_DRAFT_CAN_DELETE)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
+        return super.handleDeleteBeforeCommit(entity);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -231,11 +240,11 @@ public class AppVersionServiceImpl
         var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
         qb.where().equal(AppVersionEntity::getAppKey, current.getAppKey())
             .equal(AppVersionEntity::getPlatform, current.getPlatform())
-            .lessThan(AppVersionEntity::getVersionCode, current.getVersionCode())
-            .in(AppVersionEntity::getFlag, Arrays.asList(AppVersionFlagEnum.RELEASE.getCode(),
-                AppVersionFlagEnum.OFFLINE.getCode(), AppVersionFlagEnum.ROLLED_BACK.getCode()))
-            .andInclude(sub -> sub.equal(AppVersionEntity::getVersionType, AppVersionTypeEnum.RELEASE.getCode())
-                .or().isNull(AppVersionEntity::getVersionType)).pour();
+            .lessThan(AppVersionEntity::getVersionCode, current.getVersionCode()).in(AppVersionEntity::getFlag,
+                Arrays.asList(AppVersionFlagEnum.RELEASE.getCode(), AppVersionFlagEnum.OFFLINE.getCode(),
+                    AppVersionFlagEnum.ROLLED_BACK.getCode())).andInclude(
+                sub -> sub.equal(AppVersionEntity::getVersionType, AppVersionTypeEnum.RELEASE.getCode()).or()
+                    .isNull(AppVersionEntity::getVersionType)).pour();
         qb.getOrderSupport().ifPresent(order -> order.orderByDesc(AppVersionEntity::getVersionCode));
         AppVersionEntity previous = qb.fetchOne();
         AssertUtil.isTrue(previous == null).i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_ROLLBACK_NO_PREVIOUS)
@@ -267,10 +276,9 @@ public class AppVersionServiceImpl
     public AppVersionEntity queryLatestReleased(String appKey, String platform) {
         var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
         qb.where().equal(AppVersionEntity::getAppKey, appKey).equal(AppVersionEntity::getPlatform, platform)
-            .equal(AppVersionEntity::getFlag, AppVersionFlagEnum.RELEASE.getCode())
-            .andInclude(sub -> sub
-                .equal(AppVersionEntity::getVersionType, AppVersionTypeEnum.RELEASE.getCode())
-                .or().isNull(AppVersionEntity::getVersionType)).pour();
+            .equal(AppVersionEntity::getFlag, AppVersionFlagEnum.RELEASE.getCode()).andInclude(
+                sub -> sub.equal(AppVersionEntity::getVersionType, AppVersionTypeEnum.RELEASE.getCode()).or()
+                    .isNull(AppVersionEntity::getVersionType)).pour();
         qb.getOrderSupport().ifPresent(order -> order.orderByDesc(AppVersionEntity::getVersionCode));
         return qb.fetchOne();
     }
@@ -286,8 +294,7 @@ public class AppVersionServiceImpl
     /**
      * 基于已有版本复制新建
      * <p>
-     * OSS 远程复制不在数据库事务内执行：先落库新版本取得 ID，再逐个复制对象并落库安装包；
-     * 任一步失败时按「安装包记录 → OSS 对象 → 新版本记录」顺序补偿，保证不留半成品。
+     * OSS 远程复制不在数据库事务内执行：先落库新版本取得 ID，再逐个复制对象并落库安装包； 任一步失败时按「安装包记录 → OSS 对象 → 新版本记录」顺序补偿，保证不留半成品。
      *
      * @param sourceId     来源版本ID
      * @param override     新版本字段覆盖值
@@ -303,10 +310,10 @@ public class AppVersionServiceImpl
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         override.setId(null);
         override.setFlag(AppVersionFlagEnum.DRAFT.getCode());
-        List<AppVersionEntity> saved = save(override);
+        List<AppVersionEntity> saved = getInstance().save(override);
         AssertUtil.isTrue(saved.isEmpty()).i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_NOT_EXISTS)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
-        AppVersionEntity target = saved.get(0);
+        AppVersionEntity target = CollUtil.getFirst(saved);
         if (!copyPackages) {
             return target;
         }
@@ -330,17 +337,17 @@ public class AppVersionServiceImpl
                     copiedObjects.put(targetKey, pkg.getBucketName());
                     copy.setObjectName(targetKey);
                 }
-                List<AppPackageEntity> savedPkg = appPackageService.save(copy);
-                if (!savedPkg.isEmpty() && savedPkg.get(0) != null) {
-                    savedPackageIds.add(savedPkg.get(0).getId());
+                AppPackageEntity savedPkg = CollUtil.getFirst(appPackageService.save(copy));
+                if (savedPkg != null) {
+                    savedPackageIds.add(savedPkg.getId());
                 }
             }
         } catch (RuntimeException e) {
             log.error("复制安装包文件失败，sourceId={}, targetId={}", sourceId, target.getId(), e);
             cleanupFailedClone(target.getId(), savedPackageIds, copiedObjects);
             AssertUtil.throwError(() -> new FormattedRuntimeException(e,
-                I18nUtil.get(com.tbs.app.constant.SystemI18nConstant.VERSION_CLONE_OSS_COPY_FAILED))
-                .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR));
+                I18nUtil.get(com.tbs.app.constant.SystemI18nConstant.VERSION_CLONE_OSS_COPY_FAILED)).errorLevel(
+                ErrorLevelEnum.BUSINESS_LOGIC_ERROR));
             return null;
         }
         return target;
@@ -349,9 +356,9 @@ public class AppVersionServiceImpl
     /**
      * 复制失败时按依赖顺序清理半成品：安装包记录、OSS 对象、新版本记录
      *
-     * @param targetId       新版本ID
-     * @param packageIds     已落库的安装包ID
-     * @param copiedObjects  已复制的 OSS 对象（key → bucket）
+     * @param targetId      新版本ID
+     * @param packageIds    已落库的安装包ID
+     * @param copiedObjects 已复制的 OSS 对象（key → bucket）
      */
     private void cleanupFailedClone(Long targetId, List<Long> packageIds, Map<String, String> copiedObjects) {
         packageIds.forEach(packageId -> {
@@ -407,15 +414,14 @@ public class AppVersionServiceImpl
     /**
      * 发布新版本时，将同应用同平台下其他已发布版本置为下线
      *
-     * @param appKey        应用标识
-     * @param platform      平台标识
-     * @param excludeId     当前发布版本ID（排除自身）
-     * @param offlineTime   下线时间
+     * @param appKey      应用标识
+     * @param platform    平台标识
+     * @param excludeId   当前发布版本ID（排除自身）
+     * @param offlineTime 下线时间
      */
     private void offlineOtherReleasedVersions(String appKey, String platform, Long excludeId, Date offlineTime) {
         var qb = QueryEngine.getEntityQueryWrapper(new AppVersionEntity()).query();
-        qb.where().equal(AppVersionEntity::getAppKey, appKey)
-            .equal(AppVersionEntity::getPlatform, platform)
+        qb.where().equal(AppVersionEntity::getAppKey, appKey).equal(AppVersionEntity::getPlatform, platform)
             .equal(AppVersionEntity::getFlag, AppVersionFlagEnum.RELEASE.getCode())
             .notEqual(AppVersionEntity::getId, excludeId).pour();
         for (AppVersionEntity released : qb.fetch()) {

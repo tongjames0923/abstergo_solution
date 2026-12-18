@@ -5,7 +5,6 @@ import com.tbs.common.data.PageVO;
 import com.tbs.common.data.ValueWrapper;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
-import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.PageUtil;
@@ -22,11 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 全功能服务模板类 实现了基础的CRUD操作模板，提供可扩展的业务逻辑钩子方法
@@ -56,35 +52,78 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      *
      * @throws FormattedRuntimeException 删除准备失败
      */
-    protected void deletePending(T entity) throws FormattedRuntimeException {
-
+    protected T handleDeleteBeforeCommit(T entity) throws FormattedRuntimeException {
+        return entity;
     }
 
     /**
-     * 删除逻辑处理
+     * 插入逻辑处理前的准备
      *
-     * @param entity 待删除实体
-     * @return 删除后的实体
+     * @param entity
+     * @return
+     * @throws FormattedRuntimeException
      */
-    protected abstract T handleDelete(T entity);
+    protected T handleInsertBeforeCommit(T entity) throws FormattedRuntimeException {
+        return entity;
+    }
 
     /**
-     * 新增逻辑处理
+     * 更新逻辑处理前的准备
      *
-     * @param entity 待新增实体
-     * @return 新增后的实体
+     * @param entity
+     * @return
+     * @throws FormattedRuntimeException
      */
-    protected abstract T insertNew(T entity);
+    protected T handleUpdateBeforeCommit(T entity) throws FormattedRuntimeException {
+        var old = getInstance().queryById(entity.getId());
+        if (Objects.isNull(old)) {
+            AssertUtil.isTrue(false).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS).throwIt();
+        }
+        return compareAndUpdateValue(entity, old);
+    }
 
     /**
-     * 更新逻辑处理
+     * 提交删除逻辑处理
      *
-     * @param entity 待更新实体
-     * @return 更新后的实体列表
+     * @param entityList
+     * @return
      */
-    protected List<T> updateBy(T entity) {
-        getMapper().updateByPrimaryKey(entity);
-        return List.of(entity);
+    protected abstract int commitDelete(List<T> entityList);
+
+    /**
+     * 提交插入执行方法
+     *
+     * @param entityList
+     * @return
+     */
+    protected List<T> commitInsert(List<T> entityList) {
+        if (CollUtil.isEmpty(entityList)) {
+            return CollUtil.emptyList();
+        }
+        var r = entityList.stream().filter(Objects::nonNull).collect(Collectors.toList());
+        if (CollUtil.isEmpty(r)) {
+            return CollUtil.emptyList();
+        }
+        getMapper().insertBatch(r);
+        return entityList;
+    }
+
+    /**
+     * 提交更新执行方法
+     *
+     * @param entityList
+     * @return
+     */
+    protected int commitUpdate(List<T> entityList) {
+        if (CollUtil.isEmpty(entityList)) {
+            return 0;
+        }
+        var r = entityList.stream().filter(Objects::nonNull).collect(Collectors.toList());
+        if (CollUtil.isEmpty(r)) {
+            return 0;
+        }
+
+        return getMapper().updateByPrimaryKeyList(r);
     }
 
     /**
@@ -96,74 +135,85 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      */
     protected abstract T compareAndUpdateValue(T newOne, T oldOne);
 
-    @Transactional(rollbackFor = Exception.class)
     @Override
-    public T deleteById(K id) {
-        AssertUtil.isTrue(id == null).i18n(SharedI18nConstant.CRUD_DELETE_ID_EMPTY)
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        var entity = queryByIdFromDb(id);
-        if (getInstance().isDeleted(entity)) {
-            return null;
-        }
-        getInstance().deletePending(entity);
-        var value = ValueWrapper.of(entity);
-        this.auditFunction(value, DELETE);
-        entity = getInstance().handleDelete(value.get().orElse(null));
-        CacheUtils.getInstance().cacheableEvict(idCacheKey(id));
-
-        return entity;
+    public int deleteById(K id) {
+        return deleteByIds(CollUtil.of(id).toList());
     }
 
-    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<K> ids) {
         if (CollUtil.isEmpty(ids)) {
+            log.debug("deleteByIds: ids is empty");
             return 0;
         }
-        AtomicInteger atomicInteger = new AtomicInteger();
-        ids.stream().forEach(id -> {
-            getInstance().deleteById(id);
-            atomicInteger.incrementAndGet();
+        var entityList = queryByIdsFromDb(ids);
+        if (CollUtil.isEmpty(entityList)) {
+            log.debug("deleteByIds: entityList is empty");
+            return 0;
+        }
+        entityList = entityList.stream().filter(v -> {
+            return !getInstance().isDeleted(v);
+        }).toList();
+        if (CollUtil.isEmpty(entityList)) {
+            log.debug("deleteByIds: entityList are all deleted");
+            return 0;
+        }
+        List<T> finalEntityList = new ArrayList<>(entityList.size());
+        entityList.forEach(v -> {
+            try {
+                var e = getInstance().handleDeleteBeforeCommit(v);
+                finalEntityList.add(e);
+                this.auditFunction(ValueWrapper.of(e), DELETE);
+                CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
+            } catch (Exception e) {
+                log.error("deleteByIds: handleDeleteBeforeCommit error", e);
+                return;
+            }
         });
+        return getInstance().commitDelete(finalEntityList);
 
-        return atomicInteger.get();
+    }
+
+    @Override
+    public List<T> saveBatch(List<T> entityList) {
+        if (CollUtil.isEmpty(entityList)) {
+            return CollUtil.emptyList();
+        }
+        final List<T> updateLs = new ArrayList<>(entityList.size());
+        final List<T> insertLs = new ArrayList<>(entityList.size());
+        entityList.stream().filter(Objects::nonNull).forEach(v -> {
+            if (v.getId() == null) {
+                insertLs.add(v);
+            } else {
+                updateLs.add(v);
+            }
+        });
+        List<T> rs = new LinkedList<>();
+        if (CollUtil.isNotEmpty(updateLs)) {
+            var finalUpdateLs = updateLs.stream().map(v -> {
+                var e = handleUpdateBeforeCommit(v);
+                auditFunction(ValueWrapper.of(e), UPDATE);
+                CacheUtils.getInstance().cacheableEvict(idCacheKey(e.getId()));
+                return e;
+            }).toList();
+            getInstance().commitUpdate(finalUpdateLs);
+            rs.addAll(finalUpdateLs);
+        }
+        if (CollUtil.isNotEmpty(insertLs)) {
+            var finalInsertLs = insertLs.stream().map(v -> {
+                auditFunction(ValueWrapper.of(v), CREATE);
+                return v;
+            }).toList();
+            getInstance().commitInsert(finalInsertLs);
+            rs.addAll(finalInsertLs);
+        }
+        return rs;
     }
 
     @Transactional(rollbackFor = Exception.class)
     @Override
     public List<T> save(T entity) {
-        AssertUtil.isTrue(entity == null).i18n(SharedI18nConstant.CRUD_SAVE_ENTITY_EMPTY)
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        var r = ValueWrapper.of(entity);
-        if (entity.getId() == null) {
-            auditFunction(r, CREATE);
-            if (r.get().isPresent()) {
-                r.set(getInstance().insertNew(r.get().get()));
-            } else {
-                log.warn(I18nUtil.get(SharedI18nConstant.CRUD_SAVE_ENTITY_NOT_EXISTS));
-            }
-            if (r.get().isEmpty()) {
-                log.warn(I18nUtil.get(SharedI18nConstant.CRUD_SAVE_ENTITY_NOT_EXISTS));
-                return Collections.EMPTY_LIST;
-            } else {
-                return List.of(r.get().orElse(null));
-            }
-
-        } else {
-            r.set(queryByIdFromDb(entity.getId()));
-            AssertUtil.isTrue(r.get().isEmpty()).i18n(SharedI18nConstant.CRUD_UPDATE_ENTITY_NOT_EXISTS)
-                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-            r.set(getInstance().compareAndUpdateValue(entity, r.get().get()));
-            auditFunction(r, UPDATE);
-            if (r.get().isEmpty()) {
-                log.warn(I18nUtil.get(SharedI18nConstant.CRUD_SAVE_ENTITY_NOT_EXISTS));
-                return Collections.EMPTY_LIST;
-            } else {
-                r.set(CollUtil.of(getInstance().updateBy(r.get().get())).findFirstOrNull());
-                CacheUtils.getInstance().cacheableEvict(idCacheKey(entity.getId()));
-                return List.of(r.get().get());
-            }
-        }
+        return saveBatch(CollUtil.of(entity).toList());
     }
 
     private void auditFunction(ValueWrapper<T> r, int flag) {
@@ -284,11 +334,11 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
      * @param id 主键值
      * @return 数据库中的实体对象，不存在时返回 null
      */
-    private T queryByIdFromDb(K id) {
-        if (id == null) {
-            return null;
+    private List<T> queryByIdsFromDb(Collection<K> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return CollUtil.emptyList();
         }
-        return getMapper().selectByPrimaryKey(id);
+        return getMapper().selectByIdList(ids.stream().filter(Objects::nonNull).toList());
     }
 
     /**

@@ -7,6 +7,7 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
@@ -37,8 +38,8 @@ import static com.tbs.app.service.impl.CacheNamesConstants.*;
  * @author abstergo
  */
 @Slf4j
-public class EventSubscriptionServiceImpl extends
-    AbstractLogicDeleteFullFeatureServiceTemplate<SystemEventSubscriptionEntity, Long, EventSubscriptionMapper>
+public class EventSubscriptionServiceImpl
+    extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemEventSubscriptionEntity, Long, EventSubscriptionMapper>
     implements IEventSubscriptionService {
 
     /**
@@ -124,7 +125,7 @@ public class EventSubscriptionServiceImpl extends
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_EVENT, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
     @Override
-    public SystemEventSubscriptionEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 
@@ -137,7 +138,8 @@ public class EventSubscriptionServiceImpl extends
     }
 
     @Override
-    protected SystemEventSubscriptionEntity insertNew(SystemEventSubscriptionEntity entity) {
+    protected SystemEventSubscriptionEntity handleInsertBeforeCommit(SystemEventSubscriptionEntity entity)
+        throws FormattedRuntimeException {
         validateForSave(entity);
         normalize(entity);
         if (StrUtil.isEmpty(entity.getRuleCode())) {
@@ -145,10 +147,7 @@ public class EventSubscriptionServiceImpl extends
         }
         entity.setEnabled(entity.getEnabled() == null ? ENABLED : entity.getEnabled());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        log.info("事件订阅创建完成, reporterId={}, eventCode={}, triggerId={}, ruleCode={}", entity.getReporterId(),
-            entity.getEventCode(), entity.getTriggerId(), entity.getRuleCode());
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -249,8 +248,8 @@ public class EventSubscriptionServiceImpl extends
         }
 
         Map<String, SystemEventSubscriptionEntity> existing = new LinkedHashMap<>();
-        queryByEvent(reporter, event, false)
-            .forEach(subscription -> existing.put(subscription.getTriggerId(), subscription));
+        queryByEvent(reporter, event, false).forEach(
+            subscription -> existing.put(subscription.getTriggerId(), subscription));
 
         for (SystemEventSubscriptionEntity subscription : incoming.values()) {
             SystemEventSubscriptionEntity current = existing.remove(subscription.getTriggerId());
@@ -277,8 +276,8 @@ public class EventSubscriptionServiceImpl extends
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
     @Override
     public void setEnabled(Long id, boolean enabled) {
-        AssertUtil.isTrue(id == null).i18n("event.subscription.id.required")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(id == null).i18n("event.subscription.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         SystemEventSubscriptionEntity entity = getInstance().queryById(id);
         AssertUtil.isTrue(entity == null).i18n("event.subscription.not.exists")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -290,13 +289,12 @@ public class EventSubscriptionServiceImpl extends
     /**
      * 按事件查询订阅，可选只返回启用中的记录。
      *
-     * @param reporterId 事件上报器ID
-     * @param eventCode  事件编码
+     * @param reporterId  事件上报器ID
+     * @param eventCode   事件编码
      * @param onlyEnabled 是否只返回启用中的记录
      * @return 按顺序升序的订阅列表
      */
-    private List<SystemEventSubscriptionEntity> queryByEvent(String reporterId, String eventCode,
-        boolean onlyEnabled) {
+    private List<SystemEventSubscriptionEntity> queryByEvent(String reporterId, String eventCode, boolean onlyEnabled) {
         IWhereClause<SystemEventSubscriptionEntity> where =
             QueryEngine.getEntityQueryWrapper(SystemEventSubscriptionEntity.class).query().where()
                 .equal(SystemEventSubscriptionEntity::getReporterId, reporterId)
@@ -367,8 +365,8 @@ public class EventSubscriptionServiceImpl extends
         if (StrUtil.isEmpty(ruleCode)) {
             return;
         }
-        AssertUtil.isTrue(ruleCode.trim().length() > MAX_RULE_CODE_LENGTH)
-            .i18n("event.subscription.rule.code.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(ruleCode.trim().length() > MAX_RULE_CODE_LENGTH).i18n("event.subscription.rule.code.invalid")
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
     /**

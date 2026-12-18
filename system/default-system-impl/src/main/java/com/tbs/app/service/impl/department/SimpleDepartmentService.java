@@ -52,17 +52,19 @@ public class SimpleDepartmentService
     private ISystemCompanyService companyService;
 
     @Override
-    protected void deletePending(SystemDepartmentEntity entity) throws FormattedRuntimeException {
+    protected SystemDepartmentEntity handleDeleteBeforeCommit(SystemDepartmentEntity entity)
+        throws FormattedRuntimeException {
         AssertUtil.isTrue(CollUtil.isNotEmpty(departmentUserRelationService.queryDepartmentUsers(entity.getId())))
             .i18n(com.tbs.app.constant.SystemI18nConstant.DEPARTMENT_HAS_USERS_NOT_DELETE).throwIt();
         AssertUtil.isTrue(!departmentTreeStructService.isLeaf(entity.getId()))
             .i18n(com.tbs.app.constant.SystemI18nConstant.DEPARTMENT_HAS_CHILDREN_NOT_DELETE)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
-        super.deletePending(entity);
+
+        return super.handleDeleteBeforeCommit(entity);
     }
 
     @Override
-    public SystemDepartmentEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         var entity = super.deleteById(id);
         boolean deleted = departmentTreeStructService.deleteLeaf(id);
         AssertUtil.isTrue(!deleted).i18n(com.tbs.app.constant.SystemI18nConstant.DEPARTMENT_DELETE_FAILED).throwIt();
@@ -75,7 +77,8 @@ public class SimpleDepartmentService
     }
 
     @Override
-    protected SystemDepartmentEntity insertNew(SystemDepartmentEntity entity) {
+    protected SystemDepartmentEntity handleInsertBeforeCommit(SystemDepartmentEntity entity)
+        throws FormattedRuntimeException {
 
         AssertUtil.isTrueUserInputError(entity == null).i18n(com.tbs.app.constant.SystemI18nConstant.DEPARTMENT_EMPTY)
             .throwIt();
@@ -90,9 +93,18 @@ public class SimpleDepartmentService
             .throwIt();
 
         entity.setFlag(SystemDepartmentFlagEnum.DISABLED.getCode());
-        getMapper().insert(entity);
-        departmentTreeStructService.setToTree(entity.getId(), null);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
+    }
+
+    @Override
+    protected List<SystemDepartmentEntity> commitInsert(List<SystemDepartmentEntity> entityList) {
+        var result = super.commitInsert(entityList);
+        if (CollUtil.isNotEmpty(result)) {
+            for (var entity : result) {
+                departmentTreeStructService.setToTree(entity.getId(), null);
+            }
+        }
+        return result;
     }
 
     @Override
