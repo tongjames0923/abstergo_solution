@@ -1,6 +1,6 @@
 package com.tbs.app.service.token;
 
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemTokenEntity;
 
 import java.util.List;

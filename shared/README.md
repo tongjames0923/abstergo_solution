@@ -2,12 +2,12 @@
 
 ## 模块概述
 
-Shared 模块（`com.tbs:shared`）是平台的核心共享组件库（Java 21），提供系统级实体、枚举、CRUD 服务模板、审计体系、逻辑删除、校验框架等跨模块复用组件。模块本身**不含业务逻辑**，业务模块（system/logging/dic/view-route 等）的实体与 Mapper 均落地于此。
+Shared 模块（`com.tbs:shared`）是平台的核心共享组件库（Java 21），提供系统级实体、枚举、查询条件、校验框架与 Mapper 契约。模块本身**不含业务逻辑**，业务模块（system/logging/dic/view-route 等）的实体与 Mapper 均落地于此。通用服务模板、实体契约接口、树服务契约与 CRUD i18n 已迁至 `com.tbs:service-template`。
 
 | 子模块 | 职责 | 核心依赖 |
 |--------|------|----------|
-| `shared-pojo` | 数据契约层：POJO 接口、实体、枚举、查询条件、序列化器、SQL 拦截器（68 个源文件） | `com.tbs:sql` |
-| `shared-api` | 服务模板层：CRUD 服务模板、审计、树结构服务、校验框架、全部 Mapper（47 个源文件） | `shared-pojo`、`com.tbs:tree-api`（树服务） |
+| `shared-pojo` | 数据契约层：系统实体、枚举、查询条件、序列化器、SQL 拦截器（实现 service-template 的实体契约） | `com.tbs:sql-api`、`com.tbs:service-template` |
+| `shared-api` | Mapper 契约、校验注解与共享自动装配 | `shared-pojo`、`com.tbs:tree-api` |
 
 父 POM 统一引入 `spring-boot-starter-validation`（校验框架基础）。
 
@@ -20,7 +20,7 @@ shared/
 │       ├── annotations/        # @LogicDeleteEntity（包名为复数 annotations）
 │       ├── constant/           # CommonConstant
 │       ├── enums/              # 12 个业务枚举
-│       ├── pojo/               # 契约接口（IBaseEntity / 审计 / 数据权限 / 部门）
+│       ├── pojo/               # 实体契约实现与部门归属接口（实体契约本身已迁至 service-template）
 │       │   ├── criteria/       # 9 个查询条件类
 │       │   ├── entity/         # 系统实体（12）+ entity.version（3）+ entity.view（5）
 │       │   └── model/          # ClassBaseQueryCriteria + view 视图模型
@@ -30,13 +30,12 @@ shared/
     └── com.tbs.shared/
         ├── annotation/         # @EnableSharedLibBean
         ├── config/             # SharedAutoRegister / SharedEntityConfig
-        ├── constant/           # SharedI18nConstant
+        ├── constant/           # CommonConstant 等共享常量
         ├── interfaces/
         │   ├── annoation/      # @UserNameValid / @PasswordValid（包名拼写如此）
-        │   ├── constraint/     # 校验器契约与实现
-        │   └── service/        # CRUD 服务模板体系（12 个类）
+        │   └── constraint/     # 校验器契约与实现
         ├── mapper/             # 19 个 Mapper + mapper.version（3）+ mapper.view（5）
-        └── resources/          # messages-shared*.properties（中英文）
+        └── resources/          # messages-shared*.properties（通用 CRUD key 已迁至 service-template）
 ```
 
 ## 启用方式
@@ -48,7 +47,7 @@ public class Application { ... }
 ```
 
 - `SharedAutoRegister`：扫描 `com.tbs.shared` 包，注册 `Feature.SHARED`；
-- `SharedEntityConfig`：`@MapperScan("com.tbs.shared.mapper")`（含 version/view 子包）+ 注册 `messages-shared` i18n 资源提供者；实体包由各服务的 `jkit.sql.auto.packages` 配置。
+- `SharedEntityConfig`：`@MapperScan("com.tbs.shared.mapper")`（含 version/view 子包）+ 注册 `messages-shared` i18n 资源提供者；通用 CRUD 文案已迁至 service-template 的 `messages-service-template`，实体包由各服务的 `jkit.sql.auto.packages` 配置。
 
 > 注意：`entity.version` 包（App 版本三实体）原先**不在**默认实体扫描范围内，现已在 app 的 `jkit.sql.auto.packages` 中补齐；`shared-api` 无 `spring.factories`，必须注解启用。
 
@@ -56,17 +55,7 @@ public class Application { ... }
 
 ### 契约接口体系
 
-```
-IIdentifiable<K>（getId/setId）──┐
-IFlagable（getFlag/setFlag）────┴─▶ IBaseEntity<K>（+ Serializable）
-ICreateTimeAuditable（createTime）        IUpdateTimeAuditable（updateTime）
-ICreateTimeAuditable + createBy ─▶ ICommonCreateAuditable<UK>
-IUpdateTimeAuditable + updateBy ─▶ ICommonUpdateAuditable<UK>
-IDeleteTimeAuditable（deleteTime + deleteBy）─▶ ICommonDeleteAuditable<UK>
-IBaseEntity + 创建审计 + 更新审计 ─▶ ICommonAuditableEntity<K>
-ICustomDataScopeEntity（dataScopeType/dataScopeValue：数据权限范围）
-IDeptBelongEntity<K>（deptId：部门归属）
-```
+`IIdentifiable`、`IFlagable`、`IBaseEntity`、审计接口与 `ICustomDataScopeEntity` 已迁至 `com.tbs:service-template` 的 `com.tbs.service.template.entity` 包；`shared-pojo` 中的系统实体改为实现这些接口。`IDeptBelongEntity<K>`（deptId：部门归属）仍保留在本模块。
 
 **要点**：`IBaseEntity` 仅含 id 与 flag，**不含时间审计字段**——审计字段按需实现对应接口（如 `SystemUserEntity` 实现 `ICommonCreateAuditable` + `ICommonUpdateAuditable`）。实体间共享行为一律用接口表达，**不得引入带字段的实体基类**（历史上的 `BaseEntity` 已删除；DSL 无法引用继承字段，详见 03 分册 3.2 第 9 条）。
 
@@ -115,51 +104,9 @@ IDeptBelongEntity<K>（deptId：部门归属）
 
 针对 sql 模块排序模型 `OrderedModel` 的 Jackson 双向转换：序列化为小写排序名（如 `desc`）；反序列化兼容纯字符串（`"DESC"`）与对象（`{"ordered":"DESC"}` / `{"order":"DESC"}`）两种形态。`OrderedModelSerializer` 为 `@Component`，反序列化器需宿主按需注册到 ObjectMapper。
 
-## shared-api：服务模板体系
+## shared-api：Mapper 与校验能力
 
-### 服务接口层次
-
-```
-IServiceTemplate<E,K> = ISaveableService（save→List<E>）
-                      + IDeleteableService（deleteById / deleteByIds / isDeleted）
-                      + ISearchableService（queryAndPage / query / queryById）
-                      + useDataScope()（默认 false，数据权限开关）
-```
-
-### AbstractFullFeatureServiceTemplate - 全功能 CRUD 模板
-
-继承 `AbstractService`（注入 sql 模块 `IEntityQueryWrapper`，`@PostConstruct` 用 `newEntity()` 初始化查询模板），实现 `IServiceTemplate`。**必须实现的抽象方法**：
-
-| 方法 | 职责 |
-|------|------|
-| `getMapper()` / `newEntity()` | Mapper 与实体模板 |
-| `pageVoBuildType()` | 分页构建用的代理执行器类型（common 代理模式，`PageUtil.build` 异步并行分页） |
-| `insertNew(T)` | 新增落地 |
-| `updateBy(T)` | 更新落地（返回更新结果列表） |
-| `handleDelete(K)` | 删除落地（逻辑删除/物理删除二选一继承） |
-| `compareAndUpdateValue(newOne, oldOne)` | 合并新旧值（典型：新值非空字段覆盖旧值） |
-
-**模板行为**：
-
-- `deleteById`：空 ID 校验（i18n）→ 查实体 → `isDeleted` 已删返回 null → `deletePending` 钩子 → 审计 `onDelete` → `handleDelete`；全程 `@Transactional`；
-- `save`：id 为空走新增（审计 `onCreate` → `insertNew`），否则查旧值 → 不存在抛 i18n 异常 → `compareAndUpdateValue` → 审计 `onUpdate` → `updateBy`；
-- `queryAndPage`：`ConditionBuilder.buildSqlContext(qo)` 构建条件 → `useDataScope()` 时回调 `inUseDataScope(context)` 注入数据权限 → `PageUtil.build(pageVoBuildType(), 查询, 计数)` 异步并行分页；
-- **代理自调用**：模板内部经 `AopContext.currentProxy()`（`getInstance()`）调用自身以让事务生效——**宿主必须开启 `@EnableAspectJAutoProxy(exposeProxy = true)`**，否则运行时抛异常。
-
-### 删除策略二选一
-
-| 模板 | handleDelete | isDeleted |
-|------|--------------|-----------|
-| `AbstractLogicDeleteFullFeatureServiceTemplate` | 置 `getFlagDeleted()` 标志后更新（`BUSINESS_LOGIC_ERROR` 级"实体不存在"校验） | `flag == getFlagDeleted()` |
-| `AbstractPhysicDeleteFullFeatureServiceTemplate` | `deleteByPrimaryKey` 物理删除 | `entity == null` |
-
-### 审计体系
-
-`AbstractAuditService` 按 `instanceof` 自动填充：创建时 `createTime` + `createBy`；更新时 `updateTime` + `updateBy`；删除时 `deleteTime` + `deleteBy`。`IAuditService.getCurrentUserId()` 由业务实现（system 模块提供基于登录态的实现）。服务模板经 `getAuditServiceSupport()`（默认 `Optional.empty()`）接入。
-
-### 树结构服务（依赖 tree-api）
-
-`ITreeStructService`（getChildren / getNode / deleteLeaf / isLeaf / isRoot / setToTree）+ `AbstractTreeStructService`：经 `ITreeStore<Long>`（tree-struct 模块闭包表）按分组管理实体树；`setToTree` 自动补建缺失的父节点；`rebuildTree()` 重建结构。
+服务模板、实体契约接口、树结构服务契约与 CRUD i18n 常量已迁至 `com.tbs:service-template`，使用方式见 `service-template/README.md`。本模块现在保留 Mapper 契约与校验能力。
 
 ### Mapper 清单（29 个）
 
@@ -265,8 +212,8 @@ public class DemoAuditService extends AbstractAuditService<DemoEntity, Long, Lon
 
 ## 使用注意事项
 
-1. **宿主必须开启 AOP 代理暴露**：服务模板经 `AopContext.currentProxy()` 自调用以保证事务生效，启动类需 `@EnableAspectJAutoProxy(exposeProxy = true)`（平台各服务已默认开启）
-2. **`IBaseEntity` 不含审计字段**：需要审计的实体请实现 `ICommonAuditableEntity` / `ICommonDeleteAuditable` 等；共享行为用接口，不抽带字段的实体基类
+1. **宿主必须开启 AOP 代理暴露**：service-template 的服务模板经 `AopContext.currentProxy()` 自调用以保证事务生效，启动类需 `@EnableAspectJAutoProxy(exposeProxy = true)`（平台各服务已默认开启）
+2. **`IBaseEntity` 不含审计字段**：该接口已迁至 service-template；需要审计的实体请实现 `ICommonAuditableEntity` / `ICommonDeleteAuditable` 等；共享行为用接口，不抽带字段的实体基类
 3. **两套 flag 语义不一致**：通用 `CommonFlagEnum`（DELETED=0）与用户状态 `SystemUserStatusEnum`（DELETE=-1）相反，跨实体比较 flag 时以实体 `@LogicDeleteEntity` 注解为准
 4. **`entity.version` 原先未被默认实体扫描覆盖**：现已在 app 的 `jkit.sql.auto.packages` 中补齐；其它宿主服务如需管理 App 版本三实体，同样把该包加入自己的 `jkit.sql.auto.packages`
 5. **包名拼写**：`shared-pojo` 的注解包为 `annotations`（复数），`shared-api` 校验注解包为 `interfaces.annoation`（拼写如此），import 时注意

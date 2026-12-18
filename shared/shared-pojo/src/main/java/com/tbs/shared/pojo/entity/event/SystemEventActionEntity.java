@@ -1,21 +1,13 @@
 package com.tbs.shared.pojo.entity.event;
 
-import com.tbs.shared.pojo.IBaseEntity;
-import com.tbs.shared.pojo.ICommonCreateAuditable;
-import com.tbs.shared.pojo.ICommonUpdateAuditable;
+import com.tbs.service.template.entity.IBaseEntity;
+import com.tbs.service.template.entity.ICommonCreateAuditable;
+import com.tbs.service.template.entity.ICommonUpdateAuditable;
 import com.tbs.sql.annotation.LogicDeleteEntity;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
+import jakarta.persistence.*;
+import lombok.*;
 
 import java.util.Date;
 

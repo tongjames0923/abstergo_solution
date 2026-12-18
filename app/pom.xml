@@ -38,6 +38,10 @@
         </dependency>
         <dependency>
             <groupId>com.tbs</groupId>
+            <artifactId>service-template</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.tbs</groupId>
             <artifactId>async</artifactId>
         </dependency>
 

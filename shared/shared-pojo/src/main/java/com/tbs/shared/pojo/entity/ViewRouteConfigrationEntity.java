@@ -1,6 +1,6 @@
 package com.tbs.shared.pojo.entity;
 
-import com.tbs.shared.pojo.IBaseEntity;
+import com.tbs.service.template.entity.IBaseEntity;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;
 import jakarta.persistence.Column;
