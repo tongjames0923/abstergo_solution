@@ -7,6 +7,7 @@ import com.tbs.sql.builder.ISqlBuildContext;
 import com.tbs.sql.builder.SqlDriver;
 import com.tbs.sql.datasource.context.SqlSourceContext;
 import com.tbs.sql.mapper.IRawSqlSelectMapper;
+import com.tbs.sql.model.query.SqlQueryData;
 import com.tbs.sql.service.QueryEngine;
 import jakarta.annotation.Resource;
 
@@ -55,7 +56,7 @@ public class FetchMapper {
      * @return 查询结果列表
      */
     public <T> List<T> fetch(ISqlBuildContext context, SqlDriver driver, Class<T> tClass) {
-        SqlDriver.SqlQueryData data = driver.getSqlQueryData(context);
+        SqlQueryData data = driver.getSqlQueryData(context);
         String dataSourceId = QueryEngine.getInstance().resolveDataSourceId(context, data);
         return SqlSourceContext.callWithExplicit(dataSourceId, () -> {
             List<Map<String, Object>> val = mapper.fetch(QueryEngine.getInstance().driveSql(context, data),
@@ -79,7 +80,7 @@ public class FetchMapper {
      * @return 记录数
      */
     public <T> Integer count(ISqlBuildContext context, SqlDriver driver) {
-        SqlDriver.SqlQueryData data = driver.getSqlQueryData(context);
+        SqlQueryData data = driver.getSqlQueryData(context);
         String dataSourceId = QueryEngine.getInstance().resolveDataSourceId(context, data);
         return SqlSourceContext.callWithExplicit(dataSourceId,
             () -> mapper.count(QueryEngine.getInstance().driveSql(context, data), context.getSqlParams()));

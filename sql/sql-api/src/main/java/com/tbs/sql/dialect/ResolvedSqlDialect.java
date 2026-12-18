@@ -1,6 +1,7 @@
 package com.tbs.sql.dialect;
 
 import com.tbs.sql.assembler.ISqlAssembler;
+import lombok.Getter;
 
 /**
  * 方言解析结果：方言名称、方言实例与配套 SQL 组装器。
@@ -13,20 +14,36 @@ import com.tbs.sql.assembler.ISqlAssembler;
  * @see SqlDialectRegistry
  * @see SqlDialectResolver
  */
+@Getter
 public final class ResolvedSqlDialect {
 
     /**
      * 方言名称
+     * -- GETTER --
+     *  获取方言名称。
+     *
+     * @return 方言名称
+
      */
     private final String dialectName;
 
     /**
      * SQL 方言实例
+     * -- GETTER --
+     *  获取 SQL 方言实例。
+     *
+     * @return SQL 方言实例
+
      */
     private final SqlDialect dialect;
 
     /**
      * SQL 组装器
+     * -- GETTER --
+     *  获取 SQL 组装器。
+     *
+     * @return SQL 组装器
+
      */
     private final ISqlAssembler assembler;
 
@@ -43,30 +60,4 @@ public final class ResolvedSqlDialect {
         this.assembler = assembler;
     }
 
-    /**
-     * 获取方言名称。
-     *
-     * @return 方言名称
-     */
-    public String getDialectName() {
-        return dialectName;
-    }
-
-    /**
-     * 获取 SQL 方言实例。
-     *
-     * @return SQL 方言实例
-     */
-    public SqlDialect getDialect() {
-        return dialect;
-    }
-
-    /**
-     * 获取 SQL 组装器。
-     *
-     * @return SQL 组装器
-     */
-    public ISqlAssembler getAssembler() {
-        return assembler;
-    }
 }

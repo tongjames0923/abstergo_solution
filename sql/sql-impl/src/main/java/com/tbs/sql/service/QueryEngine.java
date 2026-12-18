@@ -25,6 +25,7 @@ import com.tbs.sql.mapper.impl.FetchMapper;
 import com.tbs.sql.metadata.EntityMetadataExtractor;
 import com.tbs.sql.model.limit.LimitModel;
 import com.tbs.sql.model.order.OrderInfo;
+import com.tbs.sql.model.query.SqlQueryData;
 import com.tbs.sql.model.where.WhereCompose;
 import com.tbs.sql.properties.SqlProperty;
 import lombok.Getter;
@@ -218,7 +219,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      * @param data    已提取的查询数据
      * @return 生成的SQL语句
      */
-    public String driveSql(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
+    public String driveSql(ISqlBuildContext context, SqlQueryData data) {
         String dataSourceId = resolveDataSourceId(context, data);
         ResolvedSqlDialect resolved = dialectResolver != null
             ? dialectResolver.resolve(dataSourceId)
@@ -245,7 +246,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      */
     public String driveSql(SqlDialect dialect, ISqlAssembler assembler, ISqlBuildContext context, SqlDriver queryDriver) {
         AssertUtil.notNull(queryDriver, "查询驱动器不可为空");
-        SqlDriver.SqlQueryData data = queryDriver.getSqlQueryData(context);
+        SqlQueryData data = queryDriver.getSqlQueryData(context);
         String dataSourceId = resolveDataSourceId(context, data);
         log.debug("SQL查询显式方言路由：entityClass={}, dataSourceId={}, dialect={}, assembler={}",
             context == null || context.getEntityClass() == null ? null : context.getEntityClass().getName(),
@@ -266,7 +267,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      * @return 生成的SQL语句
      */
     private String assembleSelectSql(SqlDialect dialect, ISqlAssembler assembler, ISqlBuildContext context,
-                                     SqlDriver.SqlQueryData data) {
+                                     SqlQueryData data) {
         String selectSql = dialect.getSelectExtractor().extract(data.getSelectInfo());
         String whereSql = dialect.getWhereExtractor().extract(intercept(data.getSqlWhereInfo(), context),
             context.getSqlParams());
@@ -288,7 +289,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
      * @param data    查询数据
      * @return 数据源标识，无法确定时返回 null
      */
-    public String resolveDataSourceId(ISqlBuildContext context, SqlDriver.SqlQueryData data) {
+    public String resolveDataSourceId(ISqlBuildContext context, SqlQueryData data) {
         if (data != null && data.getSelectInfo() != null) {
             String selectSourceId = data.getSelectInfo().getDataSourceId();
             if (selectSourceId != null && !selectSourceId.trim().isEmpty()) {

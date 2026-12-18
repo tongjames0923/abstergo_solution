@@ -561,6 +561,12 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 - 拒绝只需返回 `InterceptVerdict.deny(i18nKey, params...)`，框架统一经 `AssertUtil` 抛 i18n 异常（`messages-sql.properties` / `messages-sql_en_US.properties`）
 - 内置参考实现 `FullTableUpdateBlockInterceptor`（`enable-full-table-update-block=true` 启用）：拒绝无 WHERE 的 UPDATE / DELETE
 
+### 替换数据源装饰器
+
+- 数据源包装逻辑由 `IDatasourceProxyDecorator`（`sql-api`）承载，多个装饰器 Bean 按 `@Order` 顺序串联，前一个输出作为下一个输入；返回 `null` 视为配置错误直接失败
+- 容器未提供任何装饰器时自动注册内置的 `TbsDataSourceDecorator`（保留 JDBC 拦截与观测）；自定义装饰器 Bean 存在时默认实现自动让位（`@ConditionalOnMissingBean`）
+- 装饰器入参可能是携带 Bean 名称的 `DataSourceDecorationPostProcessor.NamedDataSource`，可用 `getBeanName()` 取目标 Bean 名；解包真实目标走 `DelegatingDataSource#getTargetDataSource()`
+
 ### 能力边界（重要）
 
 1. **仅见 SQL 文本**：上下文只含最终 SQL（含 `?` 占位符），不捕获 PreparedStatement 参数值
@@ -568,7 +574,7 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 3. **拦截器不做路由**：连接级钩子仅作拦截点；数据源路由由独立的 `sql-routing-impl` 路由数据源完成，拦截器不参与
 4. **覆盖全部 JDBC 流量**：含框架自身语句（连接池健康检查等），误伤时用 `tbs.sql.exclude-sql` 前缀排除
 5. **排除规则前置短路**：命中的 SQL 跳过整个拦截器链，亦是性能保护
-6. **固有开销**：每个 Connection / Statement 增加一层 JDK 动态代理；无拦截器时仅此开销
+6. **固有开销**：Connection 使用手写包装类逐方法委托，Statement 增加一层 JDK 动态代理；无拦截器时仅此开销
 7. **批量执行**：`executeBatch` 按 `addBatch` 记录的 SQL 逐条裁决；无记录且有预编译 SQL 时按预编译 SQL 裁决
 8. **多数据源**：装饰目标仍只取唯一候选或 `@Primary`（多候选且无 Primary 时跳过装饰并告警），不会误伤次要数据源；路由模块将唯一默认数据源包装为延迟连接代理 + 路由数据源后再由装饰器包外层
 9. **观测与裁决分离**：SQL 日志、耗时与慢 SQL 告警由 `onExecutionCompleted` 回调承担，裁决拦截器无须实现观测逻辑

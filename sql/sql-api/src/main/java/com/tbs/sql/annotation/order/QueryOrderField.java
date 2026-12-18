@@ -23,7 +23,7 @@ import java.lang.annotation.*;
  *     // 按创建时间升序排序
  *     @QueryOrderField(mappedName = "create_time", order = OrderConstants.ASC)
  *     private Boolean orderByCreateTime;
- *     
+ *
  *     // 按更新时间降序排序
  *     @QueryOrderField(mappedName = "update_time", order = OrderConstants.DESC)
  *     private Boolean orderByUpdateTime;
@@ -44,14 +44,25 @@ import java.lang.annotation.*;
  * </ul>
  *
  * @author abstergo
- * @since 1.0.0
  * @see OrderConstants
  * @see com.tbs.sql.order.IQueryOrderBy
+ * @since 1.0.0
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.FIELD, ElementType.ANNOTATION_TYPE})
 @Documented
 public @interface QueryOrderField {
+    /**
+     * 映射名称。
+     *
+     * @return 映射名称
+     */
     String mappedName() default "";
+
+    /**
+     * 排序方向。
+     *
+     * @return 排序方向
+     */
     String order() default OrderConstants.ASC;
 }

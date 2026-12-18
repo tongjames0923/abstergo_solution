@@ -79,9 +79,10 @@ tbs:
     # 连接准入限流（ConnectionAdmissionLimiter）：职责已收窄为「只做一个 Hikari 给不了的闸门——在途数上限 + 秒拒」。
     # 连接数上限交给 Hikari maximum-pool-size，获取连接的等待超时交给 Hikari connection-timeout。
     conn-limit:
-      # 同时在途（已放行、尚未归还）的连接请求数上限，超过则立即快速拒绝（负载 shedding，0 等待）。
+      # 单个数据源同时在途（已放行、尚未归还）的连接请求数上限，超过则立即快速拒绝（负载 shedding，0 等待）。
+      # 多数据源按 ID 独立计数，全局总量上限约为「数据源数量 × 该值」；非正数表示关闭该闸门（全部放行、不计数）。
       # 语义 ≈ Hikari 正在服务(≈pool-size) + 允许排在 Hikari 获取队列里的总量；建议 pool-size + 一定余量。
-      # 例：pool=20 → 100 表示最多允许 100 个连接请求同时"在途"，第 101 个直接秒拒。
+      # 例：pool=20 → 100 表示单个数据源最多允许 100 个连接请求同时"在途"，第 101 个直接秒拒。
       max-waiters: 150
 mybatis:
   configuration:
