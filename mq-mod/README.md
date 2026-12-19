@@ -39,11 +39,12 @@
 
 ## 子模块说明
 
-`mq-mod` 为 `packaging=pom` 的聚合 POM（**不可作为依赖引入**），其下仅一个子模块：
+`mq-mod` 为 `packaging=pom` 的聚合 POM（**不可作为依赖引入**），其下有两个子模块：
 
 | 子模块 | artifactId | 说明 |
 | --- | --- | --- |
 | mq-api | `mq-api` | v2 契约层：收发/记录/抢占/路由/转换全部接口 + 内存基本实现 |
+| mq-db | `mq-db` | v2 记录器 DB 实现：`com.tbs.mq.db.DbMqRecorder`（主记录 + 消费台账 + 发送记录三表，记录会话 commit 映射 Spring 本地事务；引入即自动装配） |
 
 依赖坐标：
 
@@ -157,6 +158,8 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 
 生产级 Redis 落地已在 `redis-mod` 提供：`com.tbs.redis.mq.RedisMqRecorder`（主记录 + 台账 + 失败留痕 + 发送记录落 Redis）与 `com.tbs.redis.mq.RedisMqMessageMonopolizer`（Redisson 带租约分布式单飞），装配后契约层与各段代码零改动（见 [redis-mod README 第 9 节](../redis-mod/README.md)）。`IConsumerRegistry` 存的是本地消费者实例，不支持也无必要 Redis 化。
 
+DB 版记录器已由 `mq-mod/mq-db` 提供：`com.tbs.mq.db.DbMqRecorder`（记录器ID 10003），主记录表 `mq_message_record`、消费台账表 `mq_consume_record`、发送记录表 `mq_send_record`；记录会话 `commit` 通过 `TransactionUtil` 开启 Spring 本地事务一次性提交登记操作，`rollback` 丢弃未提交操作；payload/headers 采用 JDK 序列化 + Base64 文本落库，异常转字符串摘要。使用方式：宿主引入 `mq-db` 依赖即自动装配（无需开关配置），把 `com.tbs.mq.db.entity` 加入 `jkit.sql.auto.packages`（或执行 `etc/sql_file/mq_record.sql` 建表），上下文 `getRecorderId()` 声明 10003 即可；按约定不提供管理/列表/扫描查询接口。
+
 ## 快速开始
 
 以下装配形态与 `app` 模块 `CdcV2ConsumerConfig`（CDC 消费链路）一致：协作者全部 `@Bean` 集中装配（实现类本身不加 `@Component`，装配选择权留给使用方；app 的 CDC/广播链路与 logging 服务的日志链路记录器/抢占器均为 Redis 实现）。上下文必须声明 `getRecorderId()`，且容器内存在记录器ID匹配的 `IMqRecorder` Bean，否则上下文启动阶段解析记录器失败即启动失败。
@@ -263,13 +266,13 @@ public void publish(MyEvent event) {
 ## 扩展指南
 
 1. **接入新 MQ 厂商**：继承 `AbstractMqContext<R,T>` 实现 `ackMessage`/`nakMessage`（确认语义唯一厂商相关点）与 `getMessageType`；按厂商容器提供接收入口；再落地绑定 `<R,T>` 的 `IMqMessageReceiver` / `IMqMessageProcessor` 子类与 `IMqMessageProducer` 实现。参照 `rabbitmq-mod` 的 `com.tbs.rabbitmq.v2` 包（现成范本）。
-2. **生产级存储**：实现 `IMqRecorder`（DB 主记录 + 台账两张表）、`IMqMessageMonopolizer`（分布式单飞，如 Redis）、`IConsumerRegistry`，替换内存 Bean 即可，契约层代码零改动。DB 版可在 `openSession` 返回的会话内用 Spring 事务（`@Transactional` 不适用跨方法编排，建议 `TransactionTemplate`/`TransactionUtil` 包住 commit/rollback）承载“台账落库 + 状态推进”的原子提交。Redis 版记录器与分布式单飞已由 `redis-mod` 提供（`com.tbs.redis.mq`），DB 版仍待落地；表结构与重试扫描/回灌组件尚未落地（见设计大纲 §7.2 待闭环清单）。
+2. **生产级存储**：实现 `IMqRecorder`（DB 主记录 + 台账 + 发送记录三张表）、`IMqMessageMonopolizer`（分布式单飞，如 Redis）、`IConsumerRegistry`，替换内存 Bean 即可，契约层代码零改动。DB 版可在 `openSession` 返回的会话内用 Spring 事务（`@Transactional` 不适用跨方法编排，建议 `TransactionTemplate`/`TransactionUtil` 包住 commit/rollback）承载“台账落库 + 状态推进”的原子提交。Redis 版记录器与分布式单飞已由 `redis-mod` 提供（`com.tbs.redis.mq`），DB 版已由 `mq-mod/mq-db` 提供（`com.tbs.mq.db.DbMqRecorder`，记录器ID 10003）；表结构已同步 `etc/sql_file/mq_record.sql`，重试扫描/回灌组件尚未落地（见设计大纲 §7.2 待闭环清单）。
 3. **新负载格式**：注册 `IMqMessagePayloadConverter` Bean（声明新 `payloadFormat()`），`MqPayloadConverterRegistry` 自动汇集接管。
 
 ## 注意事项
 
 1. **消费者必须幂等**：台账为事后记录，分发中途崩溃恢复依赖整体重放，重复投递是设计内行为。
-2. **协作层 Bean 需自行装配**：契约层无启用注解、无自动配置；内存实现适合单机/开发，生产环境应换用 `redis-mod` 的 Redis 实现（或后续 DB 实现），否则进程重启记录即丢、v2 可靠性承诺不成立。
+2. **协作层 Bean 需自行装配**：契约层无启用注解、无自动配置；内存实现适合单机/开发，生产环境应换用 `redis-mod` 的 Redis 实现或 `mq-mod/mq-db` 的 DB 实现，否则进程重启记录即丢、v2 可靠性承诺不成立。
 3. **记录器必须显式声明**：上下文通过 `getRecorderId()` 声明所需记录器ID，注册表（`IMqRecorderRegistry`）按ID解析容器内 `IMqRecorder` Bean；未注册即启动失败（不再静默回落内存记录器），因此宿主必须声明记录器 Bean 且记录器ID匹配；发送装饰器要求容器内 `IMqRecorder` Bean 唯一。
 4. **重试扫描与回灌尚未落地**：FAILED/FAIL 记录的自动重放是规划中的独立组件（不内嵌于记录层），当前版本消费失败仅留痕。
 5. **发送记录仅留痕**：无补发、无扫描枚举接口，SENT 不代表 broker 确认；补发/对账组件接入前，发送失败需由业务侧自行处理。

@@ -191,8 +191,8 @@ RECEIVED ──(分发级异常/无消费者，errorFlag)──▶ FAILED
 
 | # | 类型 | 事项 |
 |---|------|------|
-| 1 | 落地 | 存储/协作实现与装配：`IMqRecorder`（DB 主记录+台账+发送记录）、`IMqMessageMonopolizer`（分布式单飞）、`IConsumerRegistry`（消费者路由表）及 `tbs.mq.v2.enable` 开关与自动配置（填 `config/`）。内存基本实现已在 `com.tbs.mq.v2.impl` 落地（可作单机/开发默认 Bean，但需显式声明 Bean 并在上下文 `getRecorderId()` 中声明其记录器ID）；**Redis 版记录器与分布式单飞已落地**（`redis-mod` 的 `com.tbs.redis.mq.RedisMqRecorder` / `RedisMqMessageMonopolizer`，app 的 CDC/广播链路与 logging 的日志链路已切换）；DB 版记录器、消费者路由表与 enable 开关/自动配置待落地。RabbitMQ 传输层适配器已在 `com.tbs.rabbitmq.v2` 落地 |
-| 2 | 落地 | 主记录/台账两张表的实体与建表（表名、索引、`consumeId` 分配可入 `constants/`） |
+| 1 | 落地 | 存储/协作实现与装配：`IMqRecorder`（DB 主记录+台账+发送记录）、`IMqMessageMonopolizer`（分布式单飞）、`IConsumerRegistry`（消费者路由表）及 `tbs.mq.v2.enable` 开关与自动配置（填 `config/`）。内存基本实现已在 `com.tbs.mq.v2.impl` 落地（可作单机/开发默认 Bean，但需显式声明 Bean 并在上下文 `getRecorderId()` 中声明其记录器ID）；**Redis 版记录器与分布式单飞已落地**（`redis-mod` 的 `com.tbs.redis.mq.RedisMqRecorder` / `RedisMqMessageMonopolizer`，app 的 CDC/广播链路与 logging 的日志链路已切换）；**DB 版记录器已落地**（`mq-mod/mq-db` 的 `com.tbs.mq.db.DbMqRecorder`，记录器ID 10003，引入依赖即自动装配，记录会话 commit 映射 Spring 本地事务）；消费者路由表与统一 enable 开关/自动配置待落地。RabbitMQ 传输层适配器已在 `com.tbs.rabbitmq.v2` 落地 |
+| 2 | 落地 | 主记录/台账/发送记录三表的实体与建表：已由 `mq-mod/mq-db` 落地（`mq_message_record` / `mq_consume_record` / `mq_send_record`，建表脚本 `etc/sql_file/mq_record.sql`）；仅按契约需要的点查/判存/更新建普通索引，不提供管理列表/扫描查询 |
 | 3 | 落地 | 重试扫描 + 回灌入口：独立组件消费台账 FAIL 行与主记录 FAILED，`IMqRecorder.get` 回查后按 messageId(+consumeId) 重放；重试上限与死信终态在此层裁决 |
 | 4 | 正确性 | `retryFlag` 落地：处理器把异常存入台账 `exception`，回灌需从异常读取 `retryFlag`/重试次数，与 #5 落库序列化一并定 |
 | 5 | 正确性 | 台账/建档 `exception` 字段为 `Exception` 对象，DB 落库需转字符串（message + stack 摘要）或契约层改为 `String` |
