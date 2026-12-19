@@ -3,6 +3,7 @@ package com.tbs.logging.v2;
 import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
+import com.tbs.redis.mq.RedisMqRecorder;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -13,9 +14,9 @@ import lombok.extern.slf4j.Slf4j;
  * payloadType/payloadFormat/contentType 头，接收段走 v2 原生负载转换器精确反序列化。
  * </p>
  * <p>
- * 非 Spring 注解类，由日志模块 config 以 {@code @Bean} 装配；父类的协作 Bean（receiver/processor/recorder/
- * monopolizer）与传输层依赖（ConnectionFactory/AmqpAdmin）按类型注入。记录器与单飞抢占器采用 Redis 协作实现， 主记录/台账跨实例共享且重启不丢，与 CDC、广播链路共用同一套 MQ v2
- * 协作件。
+ * 非 Spring 注解类，由日志模块 config 以 {@code @Bean} 装配；父类的协作 Bean（receiver/processor/记录器注册表/
+ * monopolizer）与传输层依赖（ConnectionFactory/AmqpAdmin）按类型注入。记录器采用 Redis 实现，
+ * 上下文通过 {@link #getRecorderId()} 声明使用 {@link RedisMqRecorder#RECORDER_ID}，主记录/台账跨实例共享且重启不丢。
  * </p>
  *
  * @author tongj
@@ -62,6 +63,16 @@ public class LoggingRecordRabbitMqContext extends RabbitMqContext<LoggingRecordF
     @Override
     public Long getContextId() {
         return CONTEXT_ID;
+    }
+
+    /**
+     * 上下文声明使用的记录器ID：日志链路使用 Redis 记录器，缺失即启动失败
+     *
+     * @return 记录器ID
+     */
+    @Override
+    public Long getRecorderId() {
+        return RedisMqRecorder.RECORDER_ID;
     }
 
     /**

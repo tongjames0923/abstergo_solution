@@ -118,6 +118,16 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
         return property.getContextId();
     }
 
+    /**
+     * 上下文声明使用的记录器ID，记录器注册表按此解析对应记录器，缺失即启动失败
+     *
+     * @return 配置中的记录器ID
+     */
+    @Override
+    public Long getRecorderId() {
+        return property.getRecorderId();
+    }
+
     @Override
     public String businessId() {
         return "broadcast";

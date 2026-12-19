@@ -13,7 +13,8 @@ import org.springframework.amqp.core.Message;
  * businessId（缺失时回落队列名）解析业务标识，均由父类完成——日志生产者未写 businessId 头时，业务标识自动回落为 v2 队列名，非空即可通过建档校验，无需本类覆盖任何钩子。
  * </p>
  * <p>
- * 非 Spring 注解类，由日志模块 config 以 {@code @Bean} 装配（recorder 经构造器传入），保持与协作实现一致的 "注册交 config 层"约定。
+ * 非 Spring 注解类，由日志模块 config 以 {@code @Bean} 装配；记录器按上下文声明的记录器ID从注册表解析，
+ * 保持与协作实现一致的 "注册交 config 层"约定。
  * </p>
  *
  * @author tongj
@@ -21,12 +22,4 @@ import org.springframework.amqp.core.Message;
  */
 @Slf4j
 public class LoggingRecordMessageReceiver extends RabbitMqMessageReceiver<LoggingRecordForm> {
-
-    /**
-     * 构造日志记录消息接收器
-     *
-     * @param recorder 消息记录器，接收段建档的执行方（Redis 实现由 config 注入）
-     */
-    public LoggingRecordMessageReceiver() {
-    }
 }

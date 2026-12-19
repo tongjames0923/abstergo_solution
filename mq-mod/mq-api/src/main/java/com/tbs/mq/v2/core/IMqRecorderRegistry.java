@@ -2,6 +2,13 @@ package com.tbs.mq.v2.core;
 
 /**
  * 消息记录器注册中心
+ * <p>
+ * 上下文通过 {@link IMqContext#getRecorderId()} 声明期望的记录器ID，注册中心按ID解析容器内对应的
+ * {@link IMqRecorder} Bean；未注册时直接抛出断言异常，不做静默回落。
+ * </p>
+ *
+ * @author tongj
+ * @since 2.0.0
  */
 public interface IMqRecorderRegistry {
 
@@ -20,27 +27,15 @@ public interface IMqRecorderRegistry {
     void unregister(IMqRecorder recorder);
 
     /**
-     * 绑定上下文ID与消息记录器
+     * 按记录器ID获取消息记录器
+     * <p>
+     * 记录器ID由上下文通过 {@link IMqContext#getRecorderId()} 声明；未找到时抛出断言异常（启动期失败），
+     * 不回落任何默认实现。
+     * </p>
      *
-     * @param contextId 上下文ID
-     * @param recorder  消息记录器
+     * @param recorderId 记录器ID
+     * @return 消息记录器，不为空
      */
-    void bindRecorder(Long contextId, Long recorder);
-
-    /**
-     * 解绑上下文ID与消息记录器
-     *
-     * @param contextId 上下文ID
-     */
-    void unbindRecorder(Long contextId);
-
-    /**
-     * 获取消息记录器
-     *
-     * @param contextId 上下文ID
-     * @return 消息记录器
-     */
-    IMqRecorder getRecorder(Long contextId);
-
+    IMqRecorder getRecorder(Long recorderId);
 
 }

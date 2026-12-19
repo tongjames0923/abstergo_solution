@@ -43,6 +43,11 @@ public class RabbitMqProperty {
     private Long contextId = 20010L;
 
     /**
+     * v2记录器ID：广播上下文声明使用的记录器，需与容器内 IMqRecorder Bean 的记录器ID一致
+     */
+    private Long recorderId = 10002L;
+
+    /**
      * 消息TTL（毫秒），默认60秒
      */
     private long messageTtl = 60000;

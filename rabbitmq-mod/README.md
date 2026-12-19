@@ -38,7 +38,7 @@ public class Application {
 | 装配类 | 提供内容 |
 |--------|----------|
 | `TbsRabbitMqConfig` | 基础设施四件套：`ConnectionFactory` / `RabbitTemplate` / `AmqpAdmin` / `MessageConverter`（厂商原生 `SerializerMessageConverter`，仅作 v1 旧链路兜底，v2 负载序列化不经过它） |
-| `RabbitMqV2SupportConfig` | v2 生产段：`JdkMqPayloadConverter`（默认格式 `jdk`）、`MqPayloadConverterRegistry`、`RabbitMqMessageProducer`（`IMqMessageProducer` 实现） |
+| `RabbitMqV2SupportConfig` | v2 生产段：`JdkMqPayloadConverter`（默认格式 `jdk`）、`MqPayloadConverterRegistry`、`RecordingMqMessageProducer`（包装 `RabbitMqMessageProducer`，发送记录装饰器）、`SimpleMqRecorderRegistry`（记录器注册中心） |
 | `RabbitMqMessageSourceProvider` | 模块 i18n 资源（`mq` 相关文案 key）注册 |
 
 > 消费段协作者（`IMqRecorder` / `IMqMessageMonopolizer` / `IConsumerRegistry`）与上下文 Bean **不在本模块自动装配**：存储选择（内存 / DB / Redis）是使用方决策，按 mq-mod README 快速开始的形式以 `@Bean` 集中装配（现成参照：`app` 模块 `CdcV2ConsumerConfig`、logging-impl `LoggingServiceConfig`）。
@@ -81,7 +81,7 @@ public void listenBatch(List<Message> messages, Channel channel) {
 
 ### 4. RabbitMqMessageReceiver&lt;T&gt; / RabbitMqMessageProcessor&lt;T&gt; - 接收/分发段薄壳
 
-- 接收器：`getPayload` 经容器 `MessageConverter` 反序列化负载、`genMessageId` 优先复用厂商 messageId、`resolveBusinessId` 读消息头 `businessId` 回落 messageId；构造注入 `IMqRecorder<Message,T>`；
+- 接收器：`getPayload` 经容器 `MessageConverter` 反序列化负载、`genMessageId` 优先复用厂商 messageId、`resolveBusinessId` 读消息头 `businessId` 回落 messageId；记录器在接收段经 `context.getRecorder()` 按上下文声明的记录器ID从注册表解析；
 - 分发器：仅绑定 `<Message,T>` 使泛型可注入，广播逻辑厂商无关（父类 `AbstractMqMessageProcessor` 承担）；
 - 业务侧通常无需覆写，各建一个泛型固定子类（或匿名内部类）即可（见上文装配示例）。
 
@@ -117,7 +117,6 @@ public void listenBatch(List<Message> messages, Channel channel) {
 ```java
 // 接收/分发段薄壳：固定 <Message, MyEvent> 泛型
 static class MyMessageReceiver extends RabbitMqMessageReceiver<MyEvent> {
-    MyMessageReceiver(IMqRecorder<Message, MyEvent> recorder) { super(recorder); }
 }
 
 static class MyMessageProcessor extends RabbitMqMessageProcessor<MyEvent> {
@@ -129,7 +128,10 @@ static class MyRabbitMqContext extends RabbitMqContext<MyEvent> {
     public Class<MyEvent> getMessagePayloadType() { return MyEvent.class; }
 
     @Override
-    public Long getContextId() { return 9L; }   // 队列级作用域身份，全局唯一规划
+    public Long getContextId() { return 20099L; }   // 队列级作用域身份，全局唯一规划（20000 段）
+
+    @Override
+    public Long getRecorderId() { return 10001L; }   // 声明使用的记录器ID，须与容器内 IMqRecorder Bean 一致
 
     @Override
     protected MqConsumerProperties getMqConsumerProperties() {
@@ -170,7 +172,7 @@ mqMessageProducer.send(envelope);
 
 ## 扩展指南
 
-1. **新增一条 v2 消费链路**：四个 Bean——记录器/抢占器/注册表（或复用既有）、接收/分发薄壳各一、`RabbitMqContext<T>` 子类（或 `@RabbitListener` 接入）、`IMqConsumer<T>` 注册进注册表；`@DependsOn` 保证消费者注册先于上下文启动。
+1. **新增一条 v2 消费链路**：记录器/抢占器/消费者注册表（或复用既有，记录器 Bean 须与上下文 `getRecorderId()` 匹配，缺失即启动失败）、接收/分发薄壳各一、`RabbitMqContext<T>` 子类（或 `@RabbitListener` 接入）、`IMqConsumer<T>` 注册进注册表；`@DependsOn` 保证消费者注册先于上下文启动。
 2. **换负载序列化格式**：注册自定义 `IMqMessagePayloadConverter` Bean（新 `payloadFormat()` 标识），收发两端自动接管；注意与仍在运行的 v1 旧消费者之间的 contentType 兜底兼容性。
 3. **生产级记录存储**：以 DB/Redis 实现的 `IMqRecorder`/`IMqMessageMonopolizer` Bean 覆盖内存实现即可（本模块无内置存储实现）。
 
@@ -179,5 +181,6 @@ mqMessageProducer.send(envelope);
 1. **确认模式只能 MANUAL**：v2 的可靠性基石是"建档成功才 ack"；任何自动确认（容器 AUTO、`@RabbitListener` 默认工厂）都会架空该语义。
 2. **nak 不 requeue**：建档失败即拒收，依赖厂商背压重投队列恢复；持续建档失败表现为消费侧背压，而非消息丢失到死信。
 3. **上下文记录层不落库即无重试**：当前版本重试扫描/回灌组件尚未落地（mq-mod README 注意事项 3），`IMqRecorder` 内存实现重启即清空——生产部署必须配持久化记录实现。
-4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用：广播链路 1，日志链路 2，CDC 链路 3）。
+4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用 20000 段：日志链路 20002，CDC 链路 20003，广播链路默认 20010）。
 5. **批量建档仍逐条 ack**：`consumerBatchEnabled` 只合并建档写入，确认粒度不变。
+6. **发送记录需唯一记录器 Bean**：`RecordingMqMessageProducer` 注入容器内唯一 `IMqRecorder` Bean，缺失或多个候选时启动失败；发送记录当前仅留痕，无补发/扫描枚举接口。

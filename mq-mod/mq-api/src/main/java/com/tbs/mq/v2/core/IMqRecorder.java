@@ -1,8 +1,6 @@
 package com.tbs.mq.v2.core;
 
-import com.tbs.mq.v2.enums.MqMessageStatusEnum;
 import com.tbs.mq.v2.enums.MqSendStatusEnum;
-import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
@@ -13,12 +11,16 @@ import java.util.List;
 /**
  * 消息记录器接口（v2 记录驱动模型 · 可靠性真源）
  * <p>
- * 统一承载三层记录：消息主记录（{@link #record}/{@link #updateFlag}/{@link #errorFlag}/{@link #get}）
- * 管“消息有没有进体系”，消费台账（{@link #recordConsume}）管“每个消费者有没有消费成功”，
- * 发送记录（{@link #recordSend}/{@link #updateSend}/{@link #getSend}）管“生产端有没有投递成功”；
+ * 统一承载三层记录：消息主记录（接收建档 {@link #record}、按ID回查 {@link #get}、处理段经
+ * {@link #openSession} 打开的 {@link IMqRecordSession} 推进状态与失败留痕）、消费台账（会话内
+ * {@link IMqRecordSession#recordConsume}）、发送记录（{@link #recordSend}/{@link #updateSend}/{@link #getSend}）；
  * 所有重试、恢复均以该接口的落库记录为准，不依赖厂商死信/重投能力。
- * {@link #beginTransaction(IMqContext)}/{@link #endTransaction(IMqContext, int)} 供处理线程把“状态推进 + 台账落库 + 终态留痕”纳入同一事务。
- * 消费侧方法均以 {@link IMqContext} 为首参按上下文（队列/环境）隔离归属；发送记录按全局唯一 messageId 寻址，
+ * </p>
+ * <p>
+ * 处理段写操作统一经记录会话进行：一条消息的处理尝试对应一个会话，状态推进、失败留痕与台账落库在
+ * {@link IMqRecordSession#commit()} 内按实现方存储能力一次性提交（DB 实现可映射 Spring 事务，Redis/内存按各自
+ * 一致性语义），契约层不暴露事务管理器与事务ID。
+ * 消费侧方法以 {@link IMqContext} 为首参按上下文（队列/环境）隔离归属；发送记录按全局唯一 messageId 寻址，
  * 与消费侧主记录同 ID 关联，供对账“已发送未消费”；实现类仅保留存取能力，不得内嵌调度/重投逻辑。
  * </p>
  *
@@ -51,56 +53,17 @@ public interface IMqRecorder<R, T extends Serializable> {
     List<MqRecordVO<T>> record(IMqContext<R, T> context, List<MqMessageIncomeVO<R, T>> messages);
 
     /**
-     * 开始事务
-     *
-     * @param context 当前上下文
-     * @return 事务ID
-     */
-    default int beginTransaction(IMqContext<R, T> context) {
-        return 0;
-    }
-
-    /**
-     * 结束事务
-     *
-     * @param context       当前上下文
-     * @param transactionId 事务ID
-     */
-    default void endTransaction(IMqContext<R, T> context, int transactionId) {
-        return;
-    }
-
-
-    /**
-     * 更新消息主记录状态
-     *
-     * @param context   当前上下文
-     * @param messageId 消息ID
-     * @param flag      目标状态
-     */
-    void updateFlag(IMqContext<R, T> context, String messageId, MqMessageStatusEnum flag);
-
-    /**
-     * 更新消息状态为错误，并留痕失败原因供重试扫描与人工排查
-     *
-     * @param context   当前上下文
-     * @param messageId 消息ID
-     * @param e         失败原因异常
-     */
-    void errorFlag(IMqContext<R, T> context, String messageId, Exception e);
-
-    /**
-     * 批量记录消费台账
+     * 打开记录会话
      * <p>
-     * 一次分发后同一消息下各消费者的结果批处理落库，支持成否混合（SUCCESS/FAIL 同行表不互斥）。
+     * 会话绑定当前上下文作用域，覆盖一条消息的完整处理尝试（业务分发 → 台账/终态或 FAILED 留痕；处理中语义由
+     * 单飞锁表达，主记录不落中间态）；写入方法只登记操作，commit 前实现方不得向存储发出写入或占用存储事务/连接，
+     * 提交由 {@link IMqRecordSession#commit()} 按实现方存储能力完成。
      * </p>
      *
-     * @param context 当前上下文
-     * @param record  消费台账批次，不为空
-     * @return 落库成功的行数
+     * @param context 会话归属的消费上下文（队列级作用域）
+     * @return 记录会话，不为空
      */
-    int recordConsume(IMqContext<R, T> context, List<MqConsumeVO<T>> record);
-
+    IMqRecordSession<R, T> openSession(IMqContext<R, T> context);
 
     /**
      * 按消息ID回查消息主记录
@@ -117,17 +80,20 @@ public interface IMqRecorder<R, T extends Serializable> {
     /**
      * 建档发送记录
      * <p>
-     * 以 messageId 为键幂等建档，重复建档保留首条；发送前调用，未建档成功不得投递。
+     * 以 messageId 为键幂等建档，重复建档保留首条并返回 false；发送前调用，未建档成功不得投递。
+     * 发送记录当前仅作留痕：无补发、无扫描枚举能力，超期记录按实现方保留策略淘汰。
      * </p>
      *
      * @param record 发送记录，不为空且 messageId 非空
+     * @return true=新建建档成功，false=同 messageId 已存在（保留首条）
      */
-    void recordSend(MqSendRecordVO<T> record);
+    boolean recordSend(MqSendRecordVO<T> record);
 
     /**
      * 推进发送记录状态
      * <p>
      * 厂商客户端返回后更新为 SENT，异常时更新为 SEND_FAILED 并留异常摘要；记录不存在时忽略。
+     * 实现方须保证读改写原子性，避免并发推进丢更新。
      * </p>
      *
      * @param messageId 消息ID

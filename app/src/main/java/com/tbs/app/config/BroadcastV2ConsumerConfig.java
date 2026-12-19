@@ -3,7 +3,6 @@ package com.tbs.app.config;
 import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
 import org.springframework.amqp.core.Message;
@@ -14,8 +13,8 @@ import org.springframework.context.annotation.Configuration;
  * 分布式广播 v2 消费协作装配（配合 {@code SimpleRabbitMqSupport} 的 v2 上下文形态）
  * <p>
  * {@code AbstractRabbitMqSupport} 已迁移为 v2 {@code RabbitMqContext}：监听容器与接收→建档→分发 全链路由其父类自装配，本 config
- * 仅补广播负载类型所需的记录器/接收器/分发器协作 Bean； 单飞抢占器（Redis 实现）与消费者注册表（内存实现）复用 {@link CdcV2ConsumerConfig} 的单例 （按
- * contextId/负载类型天然隔离）。
+ * 仅补广播负载类型所需的接收器/分发器协作 Bean（记录器由上下文声明记录器ID并从注册表解析）； 单飞抢占器（Redis 实现）与消费者注册表（内存实现）复用
+ * {@link CdcV2ConsumerConfig} 的单例（按 contextId/负载类型天然隔离）。
  * </p>
  *
  * @author tongj
@@ -25,14 +24,12 @@ import org.springframework.context.annotation.Configuration;
 public class BroadcastV2ConsumerConfig {
 
     /**
-     * 广播消息接收器（接收段），绑定 Redis 记录器
+     * 广播消息接收器（接收段），记录器按上下文声明的记录器ID从注册表解析
      *
-     * @param broadcastRecordRecorder 广播记录器
      * @return 接收器
      */
     @Bean
-    public IMqMessageReceiver<Message, SimpleDistributedAcceptedPublishResult> broadcastRecordReceiver(
-        IMqRecorder<Message, SimpleDistributedAcceptedPublishResult> broadcastRecordRecorder) {
+    public IMqMessageReceiver<Message, SimpleDistributedAcceptedPublishResult> broadcastRecordReceiver() {
         return new BroadcastMessageReceiver();
     }
 

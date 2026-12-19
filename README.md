@@ -116,7 +116,7 @@ flowchart LR
 
 | 模块 | 契约 | 文档 |
 |------|------|------|
-| [mq-mod](mq-mod/README.md) | `mq-api`：厂商无关 MQ v2 契约（记录驱动消费：接收/分发/双层记录/单飞/路由/负载转换 + 内存实现） | [README](mq-mod/README.md) |
+| [mq-mod](mq-mod/README.md) | `mq-api`：厂商无关 MQ v2 契约（记录驱动消费：接收/分发/三层记录（主记录+消费台账+发送记录）/单飞/路由/负载转换 + 内存实现） | [README](mq-mod/README.md) |
 | [cache](cache/README.md) | `cache-api`：TTL 缓存、多级缓存、`@ExpireOn` 过期、`@CacheTransform` 序列化 | [README](cache/README.md) |
 | [shared](shared/README.md) | `shared-api`/`shared-pojo`：全功能 Service 模板、30 个实体（含 view/version/form 子包）、30 个 Mapper、逻辑删除、校验框架 | [README](shared/README.md) |
 | [tree-struct](tree-struct/README.md) | `tree-api`：内存多叉树 + 闭包表持久化契约 | [README](tree-struct/README.md) |

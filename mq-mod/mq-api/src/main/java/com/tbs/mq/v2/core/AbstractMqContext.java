@@ -23,17 +23,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     <li>接收：{@link #messageReceived} 委托 {@link IMqMessageReceiver} 按批次建档，逐条结果按 messageId 配对：
  *     成功者进内存待处理队列并 {@link #ackMessage} 结清厂商投递；失败与结果缺席者 {@link #nakMessage} 拒收（每条至多一次），
  *     由厂商重投兜底——这是全链路唯一依赖厂商能力的位置；</li>
- *     <li>处理：独立处理线程按序取队列消息，经 {@link IMqMessageMonopolizer} 单飞抢占后，在记录层事务内
- *     推进主状态机 RECEIVED → PROCESSING → PROCESSED/FAILED；{@link IMqMessageProcessor#process} 对当前负载类型
- *     注册的全部消费者广播执行，每个消费者的成败与耗时经 {@link IMqRecorder#recordConsume} 写入消费台账——
+ *     <li>处理：独立处理线程按序取队列消息，经 {@link IMqMessageMonopolizer} 单飞抢占（处理中语义由该独占锁表达，
+ *     带租约且崩溃自动释放，主记录不落中间态），为本次处理尝试打开一个记录会话（{@link IMqRecordSession}）：
+ *     会话内登记 {@link IMqMessageProcessor#process} 对当前负载类型注册的全部消费者广播执行（业务消费在 commit
+ *     之前发生，但写入仅在 commit 时提交，会话打开期间不占用存储事务/连接）的消费台账与终态 PROCESSED
+ *     （业务异常时改登记 FAILED 留痕），最后 commit 一次提交——
  *     单消费者失败只留 FAIL 台账，不中断其他消费者，也不改变主记录终态（PROCESSED 指分发完成，不等于全员成功）；</li>
  *     <li>重试：完全基于记录层（主记录状态 + 消费台账状态 + 错误信息）由外部扫描组件回灌，
  *     不依赖厂商死信/重投能力。</li>
  * </ol>
- * 子类职责：实现 {@link #getMessageType}/{@link #getMessagePayloadType}
+ * 子类职责：实现 {@link #getMessageType}/{@link #getMessagePayloadType}、{@code getContextId()}/{@code getRecorderId()}
  * 与 ackMessage/nakMessage 对接具体厂商的确认语义，并在厂商监听回调中将原始消息交给 {@link #messageReceived}；
- * 业务消费由注册到 {@code IConsumerRegistry} 的 {@code IMqConsumer} 承担。一个上下文实例对应一个队列/一个环境，
- * 多队列扩容通过注册多个上下文实例实现。
+ * 业务消费由注册到 {@code IConsumerRegistry} 的 {@code IMqConsumer} 承担。记录器按上下文声明的记录器ID从注册表解析，
+ * 上下文启动时解析并缓存，记录器缺失即启动失败。一个上下文实例对应一个队列/一个环境，多队列扩容通过注册多个上下文实例实现。
  * </p>
  * <p>
  * 实现拆分：接收段（组装/建档/配对/确认）由 {@link AbstractMqMessageReceiver} 编排，
@@ -85,6 +87,17 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
     private IMqMessageMonopolizer mqMessageMonopolizer;
 
     /**
+     * 记录器注册表，按上下文声明的记录器ID解析记录器
+     */
+    @Resource
+    private IMqRecorderRegistry mqRecorderRegistry;
+
+    /**
+     * 解析并缓存的记录器，启动阶段解析一次，热路径直接复用
+     */
+    private volatile IMqRecorder<R, T> recorder;
+
+    /**
      * 消息分发器，分发段（广播消费/构建台账）协作类
      */
     @Autowired
@@ -119,6 +132,22 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
     @Override
     public Integer getQueueSize() {
         return messageQueue.size();
+    }
+
+    /**
+     * 按上下文声明的记录器ID解析记录器并缓存，解析失败即抛出注册表断言异常
+     *
+     * @return 记录器，不为空
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public IMqRecorder<R, T> getRecorder() {
+        IMqRecorder<R, T> current = recorder;
+        if (current == null) {
+            current = (IMqRecorder<R, T>)mqRecorderRegistry.getRecorder(getRecorderId());
+            recorder = current;
+        }
+        return current;
     }
 
     /**
@@ -162,8 +191,6 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
             log.debug("[MQ-v2] poll message, contextId={}, messageId={}, queueSize={}", contextId,
                 message.getMessageId(), messageQueue.size());
             boolean monopolized = false;
-            Integer transactionId = null;
-            var recorder = getRecorder();
             try {
                 monopolized = mqMessageMonopolizer.monopolize(this, message);
                 if (!monopolized) {
@@ -173,39 +200,70 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
                 }
 
                 log.debug("[MQ-v2] monopolize success, contextId={}, messageId={}", contextId, message.getMessageId());
-                transactionId = recorder.beginTransaction(this);
-                log.debug("[MQ-v2] begin transaction, contextId={}, messageId={}, transactionId={}", contextId,
-                    message.getMessageId(), transactionId);
-                recorder.updateFlag(this, message.getMessageId(), MqMessageStatusEnum.PROCESSING);
-                log.debug("[MQ-v2] update flag PROCESSING, contextId={}, messageId={}", contextId,
-                    message.getMessageId());
-                var consumeResult = processor.process(this, message);
-                log.debug("[MQ-v2] dispatched message, contextId={}, messageId={}, consumeRows={}", contextId,
-                    message.getMessageId(), consumeResult == null ? 0 : consumeResult.size());
-                int ledgerRows = recorder.recordConsume(this, consumeResult);
-                log.debug("[MQ-v2] record consume ledger, contextId={}, messageId={}, persistedRows={}", contextId,
-                    message.getMessageId(), ledgerRows);
-                recorder.updateFlag(this, message.getMessageId(), MqMessageStatusEnum.PROCESSED);
-                log.debug("[MQ-v2] update flag PROCESSED, contextId={}, messageId={}", contextId,
-                    message.getMessageId());
-            } catch (Exception e) {
-                log.warn("[MQ-v2] handle message error, mark FAILED, contextId={}, messageId={}", contextId,
-                    message.getMessageId(), e);
-                recorder.errorFlag(this, message.getMessageId(), e);
+                processMessage(message);
             } finally {
                 if (monopolized) {
                     mqMessageMonopolizer.release(this, message);
                     log.debug("[MQ-v2] release monopoly, contextId={}, messageId={}", contextId,
                         message.getMessageId());
                 }
-                if (transactionId != null) {
-                    recorder.endTransaction(this, transactionId);
-                    log.debug("[MQ-v2] end transaction, contextId={}, messageId={}, transactionId={}", contextId,
-                        message.getMessageId(), transactionId);
-                }
             }
         }
         log.info("[MQ-v2] message handler thread stopped, contextId={}", contextId);
+    }
+
+    /**
+     * 以单个记录会话处理一条消息：业务分发、台账与终态在同一会话内登记并提交一次
+     * <p>
+     * 处理中的独占语义由单飞锁承担，会话只登记终态与台账，不再写入中间状态；业务分发异常时改为登记 FAILED 留痕后照常提交；
+     * 提交本身失败时记录器状态由滞留扫描与重放兜底，此处仅回滚并记日志，不中断处理线程。
+     * </p>
+     *
+     * @param message 已被单飞抢占的消息
+     */
+    private void processMessage(MqMessageIncomeVO<R, T> message) {
+        Long contextId = getContextId();
+        String messageId = message.getMessageId();
+        IMqRecordSession<R, T> session = null;
+        int ledgerRows = 0;
+        boolean failed = false;
+        try {
+            session = getRecorder().openSession(this);
+            try {
+                var consumeResult = processor.process(this, message);
+                log.debug("[MQ-v2] dispatched message, contextId={}, messageId={}, consumeRows={}", contextId,
+                    messageId, consumeResult == null ? 0 : consumeResult.size());
+                ledgerRows = session.recordConsume(consumeResult);
+                session.updateFlag(messageId, MqMessageStatusEnum.PROCESSED);
+            } catch (Exception e) {
+                log.warn("[MQ-v2] handle message error, mark FAILED, contextId={}, messageId={}", contextId, messageId,
+                    e);
+                failed = true;
+                session.errorFlag(messageId, e);
+            }
+            session.commit();
+            log.debug("[MQ-v2] commit record session, contextId={}, messageId={}, failed={}, ledgerRows={}", contextId,
+                messageId, failed, ledgerRows);
+        } catch (Exception e) {
+            log.error("[MQ-v2] record session commit failed, contextId={}, messageId={}", contextId, messageId, e);
+            rollbackQuietly(session);
+        }
+    }
+
+    /**
+     * 静默回滚并关闭会话：已提交的会话由实现方忽略该调用
+     *
+     * @param session 记录会话，可为空
+     */
+    private void rollbackQuietly(IMqRecordSession<R, T> session) {
+        if (session == null) {
+            return;
+        }
+        try {
+            session.rollback();
+        } catch (Exception e) {
+            log.warn("[MQ-v2] rollback record session error, contextId={}", getContextId(), e);
+        }
     }
 
     /**
@@ -219,11 +277,12 @@ public abstract class AbstractMqContext<R, T extends Serializable> implements IM
      */
     @Override
     public void afterPropertiesSet() throws Exception {
+        getRecorder();
         started.set(true);
         handlerThread = new Thread(this::loop);
         handlerThread.start();
-        log.info("[MQ-v2] context initialized, handler thread launched, contextId={}, payloadType={}", getContextId(),
-            getMessagePayloadType().getName());
+        log.info("[MQ-v2] context initialized, handler thread launched, contextId={}, recorderId={}, payloadType={}",
+            getContextId(), getRecorderId(), getMessagePayloadType().getName());
     }
 
 }

@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 日志记录消费者（MQ v2 记录驱动模型 · 承载缓冲+批量入库的业务消费单元）
  * <p>
- * 实现 {@link IMqConsumer}，由日志 v2 上下文在其处理线程内、单飞保护与 PROCESSING 状态下调用 {@link #consume}。
+ * 实现 {@link IMqConsumer}，由日志 v2 上下文在其处理线程内、单飞保护下调用 {@link #consume}。
  * 沿用原 v1 日志写入器的高吞吐范式：本地缓冲队列 + 满批/刷新信号触发批量入库，
  * 单条失败降级逐条写入，不因个别异常阻断整体（日志链路容忍丢失）。消费只面向负载 {@link LoggingRecordForm}，
  * 不感知厂商通道、不做任何 ack/nak（确认由框架在接收段完成）。

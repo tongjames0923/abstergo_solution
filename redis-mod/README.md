@@ -193,8 +193,10 @@ mq-api v2 记录驱动模型的两个协作契约的 Redis 落地，均**不加 
 
 | 实现 | 契约 | 存储/机制 |
 |------|------|-----------|
-| `RedisMqRecorder<R,T>` | `IMqRecorder` | 主记录 Hash `mq:recorder:{recorderId}:{contextId}:main`、失败留痕 Hash `...:error`、消费台账 List `...:ledger`、完成归档 Hash `...:done:{yyyyMMddHH}`；`record` 以 `HSETNX` 幂等建档；PROCESSED 时记录迁入完成层并随桶 3 天过期，其余层不设 TTL |
+| `RedisMqRecorder<R,T>` | `IMqRecorder` | 主记录 Hash `mq:recorder:{recorderId}:{contextId}:main`、失败留痕 Hash `...:error`、消费台账 List `...:ledger`、完成归档 Hash `...:done:{yyyyMMddHH}`、发送记录单键 `mq:recorder:{recorderId}:send:{messageId}`（更新锁 `...:send-lock:{messageId}`）；`record` 以 `HSETNX` 幂等建档，`recordSend` 以 `setIfAbsent` 幂等建档（重复返回 false）；PROCESSED 时记录迁入完成层并随桶 3 天过期，其余消费层不设 TTL，发送记录按状态设 TTL（PENDING/SEND_FAILED 7 天、SENT 3 天，`updateSend` 在分布式锁内原子推进）；发送记录当前仅留痕，无补发与扫描枚举能力 |
 | `RedisMqMessageMonopolizer` | `IMqMessageMonopolizer` | 经 `ILockProvider` 取锁，键 `mq:monopoly:{contextId}:{messageId}`，`tryLock(Duration.ZERO)` 不等待抢占；锁实现由宿主 `tbs.lock.lock-provider-type` 决定（本模块配套 `RedissonLockProvider`） |
+
+> 记录器 Bean 的记录器ID默认为 `RedisMqRecorder.RECORDER_ID`（10002）；消费上下文通过 `getRecorderId()` 声明所需记录器ID，由 `mq-api` 的 `IMqRecorderRegistry`（`SimpleMqRecorderRegistry`）按ID解析，未注册即启动失败（不再静默回落内存记录器）。发送记录装饰器 `RecordingMqMessageProducer` 需要容器内唯一的 `IMqRecorder` Bean。
 
 ```java
 @Bean
@@ -212,9 +214,9 @@ public IMqMessageMonopolizer myMonopolizer() {
 
 - **序列化偏离模块常规 JSON**：键用 `StringCodec`（冒号分层可巡检），值用 `SerializationCodec`（JDK 序列化）。原因是契约层 VO 已强制 `Serializable`，且台账行携带 `Exception` 对象——JSON 无法无损往返异常实例。
 - **厂商原始消息不落库**：建档前剥离 `rawMessage`（如 Spring AMQP `Message` 不保证可序列化且体积大），`get` 回查得到的是 `payload`/`headers`/`flag` 可用的副本，重试回灌据此还原。
-- **过期策略**：`updateFlag(PROCESSED)` 时先把记录写入按小时分桶的完成层（`...:done:{yyyyMMddHH}`）并设 3 天 TTL，再从主记录层删除；主记录层因此只留 RECEIVED/PROCESSING/FAILED，失败留痕 `...:error` 与台账 `...:ledger` 永不主动过期。`get` 只读主记录层，不回查完成层。
+- **过期策略**：会话内 `updateFlag(PROCESSED)` 提交时先把记录写入按小时分桶的完成层（`...:done:{yyyyMMddHH}`）并设 3 天 TTL，再从主记录层删除；主记录层因此只留 RECEIVED/FAILED（处理中语义由单飞锁表达，不落中间态），失败留痕 `...:error` 与台账 `...:ledger` 永不主动过期。`get` 只读主记录层，不回查完成层。
 - **单飞按线程持有**：锁可重入，`monopolize`/`release` 必须同线程配对（`AbstractMqContext` 处理循环已保证）；抢占器不做 Redisson 直连，统一走 `ILockProvider`，锁生命周期由 provider 决定（Redisson 看门狗续期、进程崩溃自动释放）。
-- **事务方法沿用默认 no-op**：Redis 无跨命令事务，崩溃恢复依赖主记录 `PROCESSING` 滞留扫描 + 整体重放（消费者必须幂等）。
+- **记录会话按序提交**：`openSession` 返回的 `IMqRecordSession` 在会话内暂存写入，`commit` 时按登记顺序逐条落库；Redis 无跨键事务，commit 中途失败时已执行部分无法回滚，会话立即关闭并抛异常，恢复依赖主记录滞留 `RECEIVED`（未落终态）扫描 + 整体重放（消费者必须幂等）；`rollback` 丢弃未提交写入并关闭会话。
 
 ## 装配途径说明
 

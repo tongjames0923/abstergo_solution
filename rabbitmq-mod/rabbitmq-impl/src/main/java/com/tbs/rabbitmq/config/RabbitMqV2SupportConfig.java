@@ -1,11 +1,11 @@
 package com.tbs.rabbitmq.config;
 
+import com.tbs.common.error.AssertUtil;
 import com.tbs.mq.v2.core.IMqMessagePayloadConverter;
 import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.core.IMqRecorderRegistry;
 import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import com.tbs.mq.v2.core.impl.SimpleMqRecorderRegistry;
-import com.tbs.mq.v2.impl.InMemoryMqRecorder;
 import com.tbs.mq.v2.impl.JdkMqPayloadConverter;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProducer;
@@ -73,7 +73,7 @@ public class RabbitMqV2SupportConfig {
     }
 
     /**
-     * v2 消息发送实现：厂商生产者外包发送记录装饰器，记录器缺失时回落内存实现
+     * v2 消息发送实现：厂商生产者外包发送记录装饰器，容器内须存在唯一 IMqRecorder Bean，缺失即启动失败
      *
      * @param rabbitTemplate    RabbitMQ 发送模板
      * @param converterRegistry 负载转换器注册表
@@ -84,7 +84,8 @@ public class RabbitMqV2SupportConfig {
     @ConditionalOnMissingBean(IMqMessageProducer.class)
     public IMqMessageProducer mqMessageProducer(RabbitTemplate rabbitTemplate,
         MqPayloadConverterRegistry converterRegistry, ObjectProvider<IMqRecorder> recorderProvider) {
-        IMqRecorder recorder = recorderProvider.getIfAvailable(InMemoryMqRecorder::new);
+        IMqRecorder recorder = recorderProvider.getIfAvailable();
+        AssertUtil.isTrueSystemError(recorder == null).i18n("mq.v2.send.recorder.required").throwIt();
         return new RecordingMqMessageProducer(new RabbitMqMessageProducer(rabbitTemplate, converterRegistry), recorder);
     }
 }

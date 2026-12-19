@@ -19,7 +19,9 @@ import java.time.LocalDateTime;
  * 包裹任一厂商生产者，在投递前以 messageId 建 PENDING 记录，投递正常返回后置 SENT，
  * 抛异常置 SEND_FAILED 并原样重抛；messageId 为空时先发号并写回信封，确保记录与厂商消息同 ID。
  * 未建档成功不投递，避免发出无记录的消息；投递后的状态更新失败只记日志，不改变投递结果。
- * 当前状态仅反映厂商客户端调用结果，broker 确认（publisher confirm）尚未接入。
+ * 重复 messageId 语义：至少一次投递，允许重发，状态以最后一次投递结果为准（已有记录保留首条建档信息）并告警；
+ * 发送记录当前仅作留痕，补发与对账组件尚未接入。当前状态仅反映厂商客户端调用结果，broker 确认
+ * （publisher confirm）尚未接入。
  * </p>
  *
  * @param <T> 业务负载类型
@@ -63,11 +65,14 @@ public class RecordingMqMessageProducer<T extends Serializable> implements IMqMe
         if (StrUtil.isEmpty(envelope.getMessageId())) {
             envelope.setMessageId(UuidUtil.getInstance().getUuidString());
         }
-        recorder.recordSend(MqSendRecordVO.<T>builder().messageId(envelope.getMessageId())
+        boolean created = recorder.recordSend(MqSendRecordVO.<T>builder().messageId(envelope.getMessageId())
             .businessId(envelope.getBusinessId()).topic(envelope.getTopic()).routeKey(envelope.getRouteKey())
             .payloadFormat(envelope.getPayloadFormat()).payloadType(envelope.getPayloadType())
             .payload(envelope.getPayload()).headers(envelope.getHeaders()).status(MqSendStatusEnum.PENDING)
             .createTime(LocalDateTime.now()).build());
+        if (!created) {
+            log.warn("[MQ-v2] duplicate send record, resend with same messageId={}", envelope.getMessageId());
+        }
         try {
             delegate.send(envelope);
         } catch (Exception e) {

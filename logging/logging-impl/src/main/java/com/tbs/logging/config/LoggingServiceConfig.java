@@ -18,6 +18,7 @@ import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
 import com.tbs.mq.v2.impl.InMemoryConsumerRegistry;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
+import com.tbs.redis.mq.RedisMqRecorder;
 import com.tbs.shared.mapper.SystemOperateMapper;
 import org.apache.dubbo.config.annotation.DubboService;
 import org.springframework.amqp.core.Message;
@@ -61,8 +62,21 @@ public class LoggingServiceConfig {
 
     // ==================== MQ v2 记录驱动模型 · 日志消费链路（v1 DbLogWriter 已下线，v2 全面接管） ====================
     // 说明：以下协作者刻意不加 @Component，集中由本 config 装配，避免与框架侧扫描注册重复；
-    // 记录器与单飞抢占器选用 Redis 实现（主记录/台账跨实例共享、单飞跨实例互斥），重启不丢消息；
-    // 消费者注册表仍为进程内实现（注册的是宿主消费者对象，无法跨实例序列化）。
+    // 记录器选用 Redis 实现（主记录/台账跨实例共享、重启不丢），由上下文声明记录器ID后从注册表解析；
+    // 单飞抢占器选用 Redis 实现（跨实例互斥）；消费者注册表仍为进程内实现（注册的是宿主消费者对象，无法跨实例序列化）。
+
+    /**
+     * 日志 v2 记录器（Redis 实现，主记录/台账/失败留痕/发送记录跨实例共享）
+     * <p>
+     * 记录器ID为 {@link RedisMqRecorder#RECORDER_ID}，上下文通过 {@code getRecorderId()} 声明后由注册表解析。
+     * </p>
+     *
+     * @return 日志记录器
+     */
+    @Bean
+    public RedisMqRecorder loggingRecordRecorder() {
+        return new RedisMqRecorder();
+    }
 
     /**
      * 日志 v2 消息单飞抢占器（Redis 实现，保证同一消息在集群内不被并行重处理）
@@ -85,9 +99,8 @@ public class LoggingServiceConfig {
     }
 
     /**
-     * 日志 v2 消息接收器（接收段），绑定 Redis 记录器
+     * 日志 v2 消息接收器（接收段），记录器按上下文声明的记录器ID从注册表解析
      *
-     * @param loggingRecordRecorder 日志记录器
      * @return 接收器
      */
     @Bean
