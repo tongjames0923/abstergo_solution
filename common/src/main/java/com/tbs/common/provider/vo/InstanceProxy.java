@@ -38,13 +38,4 @@ public class InstanceProxy {
      * 接口全限定名
      */
     private String interfaceFullName;
-
-    /**
-     * 坐标是否已由注册贡献者解析
-     * <p>
-     * 远端来源已从提供者 URL 的 group/version 写入坐标时置为 true，枚举阶段据此跳过
-     * {@link com.tbs.common.provider.IRouteMeta#getMeta()} 调用，避免对远端实例发起元信息 RPC。
-     * </p>
-     */
-    private boolean coordinatesResolved;
 }

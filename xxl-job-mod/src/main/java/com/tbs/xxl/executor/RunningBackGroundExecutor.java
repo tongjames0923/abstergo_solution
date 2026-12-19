@@ -185,9 +185,10 @@ public class RunningBackGroundExecutor implements DisposableBean {
     }
 
     /**
-     * 将任务加入去重集合，同名任务保留先命中项（本地优先）并告警
+     * 将任务加入去重集合，同任务名 + 同坐标保留先命中项（本地优先）并告警；
+     * 不同坐标视为不同实例/业务的任务副本，均保留执行
      *
-     * @param jobs       任务集合，按任务名索引
+     * @param jobs       任务集合，按任务名 + 坐标索引
      * @param job        后台任务
      * @param source     来源标识
      * @param business   业务线坐标，可空
@@ -199,7 +200,8 @@ public class RunningBackGroundExecutor implements DisposableBean {
         String name = job.name();
         String taskName = StrUtil.isBlank(name) ? targetType : name;
         JobEntry entry = new JobEntry(job, taskName, source, business, version, targetType);
-        JobEntry existing = jobs.putIfAbsent(taskName, entry);
+        String jobKey = taskName + "@" + coordinateOf(business, version);
+        JobEntry existing = jobs.putIfAbsent(jobKey, entry);
         if (existing == null) {
             return;
         }

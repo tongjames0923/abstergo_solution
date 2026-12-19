@@ -1,11 +1,8 @@
 package com.tbs.broadcast.rabbitmq.property;
 
-import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.Data;
-import org.springframework.amqp.core.Message;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.UUID;
@@ -22,65 +19,65 @@ import java.util.UUID;
 @ConfigurationProperties("tbs.rabbitmq")
 @Data
 public class RabbitMqProperty {
-	/**
-	 * 交换机名称
-	 */
-	private String exchangeName = "tbs.broadcast.fanout.exchange";
+    /**
+     * 交换机名称
+     */
+    private String exchangeName = "tbs.broadcast.fanout.exchange";
 
-	/**
-	 * 队列名称
-	 */
-	private String queueName = "tbs.broadcast.queue";
+    /**
+     * 队列名称
+     */
+    private String queueName = "tbs.broadcast.queue";
 
-	/**
-	 * 路由键
-	 */
-	private String routingKey = "tbs.broadcast.routing.key";
+    /**
+     * 路由键
+     */
+    private String routingKey = "tbs.broadcast.routing.key";
 
-	/**
+    /**
 	 * 交换机类型：广播链路使用扇出交换机，每个实例绑定独立队列
 	 */
 	private MqConsumerProperties.ExchangeType exchangeType = MqConsumerProperties.ExchangeType.FANOUT;
 
 	/**
-	 * 节点ID，为空时启动时自动生成UUID
-	 */
-	private String nodeId;
+     * 节点ID，为空时启动时自动生成UUID
+     */
+    private String nodeId;
 
-	/**
-	 * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例时必须各不相同
-	 */
-	private Long contextId = 1L;
+    /**
+     * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例时必须各不相同
+     */
+    private Long contextId = 20010L;
 
-	/**
-	 * 广播消息记录器实现类，需实现IMqRecorder且提供public无参构造；为空时使用InMemoryMqRecorder
-	 */
-	private Class<? extends IMqRecorder<Message, SimpleDistributedAcceptedPublishResult>> recorderImpl;
+    /**
+     * v2记录器ID：广播上下文声明使用的记录器，默认 DB 记录器ID 10003，需与容器内 IMqRecorder Bean 的记录器ID一致
+     */
+    private Long recorderId = 10003L;
 
-	/**
-	 * 消息TTL（毫秒），默认60秒
-	 */
-	private long messageTtl = 60000;
+    /**
+     * 消息TTL（毫秒），默认60秒
+     */
+    private long messageTtl = 60000;
 
-	/**
-	 * 消费者最大重试次数，超过后消息将被丢弃或路由到死信队列
-	 */
-	private int maxRetryCount = 3;
+    /**
+     * 消费者最大重试次数，超过后消息将被丢弃或路由到死信队列
+     */
+    private int maxRetryCount = 3;
 
-	/**
-	 * 消费者并发度，格式："min-max"，如 "1-5"，默认 "1-1"
-	 */
-	private String consumerConcurrency = "1-1";
+    /**
+     * 消费者并发度，格式："min-max"，如 "1-5"，默认 "1-1"
+     */
+    private String consumerConcurrency = "1-1";
 
-	/**
-	 * 死信交换机名称，为空则不启用死信队列
-	 */
-	private String deadLetterExchange;
+    /**
+     * 死信交换机名称，为空则不启用死信队列
+     */
+    private String deadLetterExchange;
 
-	/**
-	 * 死信队列名称
-	 */
-	private String deadLetterQueue;
+    /**
+     * 死信队列名称
+     */
+    private String deadLetterQueue;
 
 	/**
 	 * 节点ID缺省时生成UUID，保证每个实例拥有独立的广播队列名

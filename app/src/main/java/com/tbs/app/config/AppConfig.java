@@ -35,14 +35,13 @@ public class AppConfig {
     /**
      * 数据库连接准入限流器：把同时在途（已放行、尚未归还）的连接请求数硬上限锁定为 {@code maxWaiters}。
      * <p>
-     * 阈值由 {@code tbs.sql.conn-limit.max-waiters} 配置（构造入参为启动初始值）；运行期热更新
-     * 交由 sql 侧字段上的 {@code @DynamicConfig} 注解与 common 的 DynamicConfigBinder 统一完成，无需重启。
-     * 返回具名类型以便压测接口按拒绝原因读取计数。
+     * 阈值由 {@code tbs.sql.conn-limit.max-waiters} 配置（构造入参为启动初始值）；运行期热更新 交由 sql 侧字段上的 {@code @DynamicConfig} 注解与 common 的
+     * DynamicConfigBinder 统一完成，无需重启。 返回具名类型以便压测接口按拒绝原因读取计数。
      * </p>
      */
     @Bean
     public ConnectionAdmissionLimiter connectionAllowInterceptor(
-            @Value("${tbs.sql.conn-limit.max-waiters:100}") int maxWaiters) {
+        @Value("${tbs.sql.conn-limit.max-waiters:100}") int maxWaiters) {
         // 只保留「在途数上限 + 秒拒」这一个 Hikari 给不了的闸门；
         // 连接数与获取超时交回 Hikari（maximum-pool-size / connection-timeout）
         return new ConnectionAdmissionLimiter(maxWaiters);

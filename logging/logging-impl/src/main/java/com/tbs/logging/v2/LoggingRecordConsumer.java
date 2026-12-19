@@ -16,13 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * 日志记录消费者（MQ v2 记录驱动模型 · 承载缓冲+批量入库的业务消费单元）
  * <p>
- * 实现 {@link IMqConsumer}，由日志 v2 上下文在其处理线程内、单飞保护与 PROCESSING 状态下调用 {@link #consume}。 沿用原 v1 日志写入器的高吞吐范式：本地缓冲队列 +
- * 满批/刷新信号触发批量入库， 单条失败降级逐条写入，不因个别异常阻断整体（日志链路容忍丢失）。消费只面向负载 {@link LoggingRecordForm}， 不感知厂商通道、不做任何 ack/nak（确认由框架在接收段完成）。
+ * 实现 {@link IMqConsumer}，由日志 v2 上下文在其处理线程内、单飞保护下调用 {@link #consume}。 沿用原 v1 日志写入器的高吞吐范式：本地缓冲队列 + 满批/刷新信号触发批量入库，
+ * 单条失败降级逐条写入，不因个别异常阻断整体（日志链路容忍丢失）。未满批记录由独立 {@code LoggingRecordFlushBackgroundJob}（实现 {@code IBackgroundJob}）桥接外部调度触发
+ * {@link #flushBuffer()}， 本类不持有定时线程。消费只面向负载 {@link LoggingRecordForm}，不感知厂商通道、不做任何 ack/nak （确认由框架在接收段完成）。
  * </p>
  * <p>
  * 接入模型为 v2：本类是注册进 {@code IConsumerRegistry} 的 v2 消费者，可与其他消费者按负载类型广播共存。 非 Spring 注解类，由 config 装配并注册。
@@ -80,26 +80,12 @@ public class LoggingRecordConsumer implements IMqConsumer<LoggingRecordForm> {
     private final BlockingQueue<SystemOperateRecordEntity> bufferQueue = new LinkedBlockingQueue<>(BUFFER_CAPACITY);
 
     /**
-     * 定时刷库调度器：单守护线程，固定间隔触发 {@link #flushBuffer}，避免未满批记录无限滞留
-     */
-    private ScheduledExecutorService flushScheduler;
-
-    /**
      * 构造日志记录消费者
      *
      * @param mapper 日志记录数据访问，不为空
      */
     public LoggingRecordConsumer(SystemOperateMapper mapper) {
         this.mapper = mapper;
-    }
-
-    /**
-     * 停止定时刷库调度器，并尽力刷尽残留
-     */
-    @PreDestroy
-    public void stopFlushScheduler() {
-        flushBufferQuietly();
-        log.debug("[MQ-v2][log] flush scheduler stopped");
     }
 
     /**
@@ -167,12 +153,12 @@ public class LoggingRecordConsumer implements IMqConsumer<LoggingRecordForm> {
     }
 
     /**
-     * 刷新缓冲区，批量写入数据库；批写失败降级为逐条写入。
+     * 刷新缓冲区，批量写入数据库；批写失败降级为逐条写入；供满批、flush 信号与后台调度任务调用。
      *
      * <p>本方法<b>有意不加事务</b>：{@code insertList} 按方言上限分批执行、不构成原子操作，而操作日志链路
      * 容忍部分丢失。若把整批纳入事务，一条脏数据会连带回滚已成功的批次，把失败半径放大到整批日志； 故保留「批写失败即降级逐条、单条失败仅记日志」的尽力写入语义（见 03 分册 3.3.2 第 2 条例外口径）。</p>
      */
-    private void flushBuffer() {
+    public void flushBuffer() {
         if (bufferQueue.isEmpty()) {
             log.debug("[MQ-v2][log] flush skip, buffer empty");
             return;
@@ -186,7 +172,7 @@ public class LoggingRecordConsumer implements IMqConsumer<LoggingRecordForm> {
         log.debug("[MQ-v2][log] flush drained {} record(s), remainingBufferSize={}", drained, bufferQueue.size());
         try {
             mapper.insertList(batch);
-            log.debug("[MQ-v2][log] flush batch inserted, size={}", batch.size());
+            log.debug("[MQ-v2][log] batch inserted, size={}", batch.size());
         } catch (Exception e) {
             log.error("批量写入日志记录失败，降级逐条写入，数量: {}", batch.size(), e);
             for (SystemOperateRecordEntity entity : batch) {
@@ -197,6 +183,13 @@ public class LoggingRecordConsumer implements IMqConsumer<LoggingRecordForm> {
                 }
             }
         }
+    }
+
+    @PreDestroy
+    public void destroy() {
+        log.info("[MQ-v2][log] destroy, flush buffer");
+        flushBuffer();
+        log.info("[MQ-v2][log] destroy, done");
     }
 
     /**

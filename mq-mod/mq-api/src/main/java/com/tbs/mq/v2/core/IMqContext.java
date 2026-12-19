@@ -9,10 +9,9 @@ import java.util.List;
 /**
  * MQ消费上下文接口
  * <p>
- * 一个上下文实例对应一个队列/一个消费环境，职责详见 {@link AbstractMqContext} 的链路说明。
- * 上下文负责建档、分发与台账推进；业务消费由注册到 {@code IConsumerRegistry} 的 {@code IMqConsumer} 承担。
- * 上下文同时作为作用域身份（{@link #getContextId()}）传入接收/记录/抢占层，使这些协作 Bean 可按队列隔离归属；
- * 业务消费者仍不感知上下文（{@code consume} 只接收负载）。
+ * 一个上下文实例对应一个队列/一个消费环境，职责详见 {@link AbstractMqContext} 的链路说明。 上下文负责建档、分发与台账推进；业务消费由注册到 {@code IConsumerRegistry} 的
+ * {@code IMqConsumer} 承担。 上下文同时作为作用域身份（{@link #getContextId()}）传入接收/记录/抢占层，使这些协作 Bean 可按队列隔离归属，并通过
+ * {@link #getRecorderId()} 声明所用记录器；业务消费者仍不感知上下文（{@code consume} 只接收负载）。
  * </p>
  *
  * @param <R> 厂商原始消息类型（传输层）
@@ -23,8 +22,7 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
     /**
      * 获取上下文ID
      * <p>
-     * 上下文（队列/消费环境）的身份标识；记录层以此隔离不同队列的消息与台账归属，
-     * 使同一组协作 Bean 可服务多个上下文而不串数据。
+     * 上下文（队列/消费环境）的身份标识；记录层以此隔离不同队列的消息与台账归属， 使同一组协作 Bean 可服务多个上下文而不串数据。
      * </p>
      *
      * @return 上下文ID，全局唯一
@@ -85,5 +83,25 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
      */
     Integer getQueueSize();
 
+    /**
+     * 获取期望使用的记录器ID
+     * <p>
+     * 上下文显式声明自己归属的记录器（{@link IMqRecorder#getRecorderId()}）；记录器注册表按该ID解析，
+     * 未注册时在上下文启动阶段即失败，不做静默回落，避免记录落错存储。
+     * </p>
+     *
+     * @return 记录器ID，全局唯一，不为空
+     */
+    Long getRecorderId();
+
+    /**
+     * 获取记录器
+     * <p>
+     * 按 {@link #getRecorderId()} 解析并缓存的记录器实例，解析失败由记录器注册表抛出断言异常。
+     * </p>
+     *
+     * @return 记录器，不为空
+     */
+    IMqRecorder<R, T> getRecorder();
 
 }

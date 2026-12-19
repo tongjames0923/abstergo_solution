@@ -34,11 +34,6 @@ import java.util.Map;
 public abstract class AbstractMqMessageReceiver<R, T extends Serializable> implements IMqMessageReceiver<R, T> {
 
     /**
-     * 消息主记录器，建档落库的执行方
-     */
-    private final IMqRecorder<R, T> recorder;
-
-    /**
      * 生成消息ID
      * <p>
      * 消息身份由框架自行生成而非取自厂商投递元数据，后续记录、抢占、重试均以该ID为主键。 子类可覆盖以接入自定义发号策略（如雪花ID、业务前缀）。
@@ -61,9 +56,10 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
      * @return 初始状态的消息主记录VO，不为空
      */
     protected MqMessageIncomeVO<R, T> assembleMessageVO(R message) {
-        MqMessageIncomeVO<R, T> messageVo = MqMessageIncomeVO.<R, T>builder().messageId(genMessageId(message))
-            .businessId(resolveBusinessId(message)).flag(MqMessageStatusEnum.RECEIVED.getCode()).rawMessage(message)
-            .payload(getPayload(message)).headers(resolveHeaders(message)).build();
+        MqMessageIncomeVO<R, T> messageVo =
+            MqMessageIncomeVO.<R, T>builder().messageId(genMessageId(message)).businessId(resolveBusinessId(message))
+                .flag(MqMessageStatusEnum.RECEIVED.getCode()).rawMessage(message).payload(getPayload(message))
+                .headers(resolveHeaders(message)).build();
         log.debug("[MQ-v2] assemble vo, messageId={}, businessId={}", messageVo.getMessageId(),
             messageVo.getBusinessId());
         return messageVo;
@@ -95,8 +91,7 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
     /**
      * 解析消息头
      * <p>
-     * 消息头是携带操作人等自定义属性的通道，基类不感知厂商消息结构，由子类提取为字符串键值；
-     * 默认不携带。
+     * 消息头是携带操作人等自定义属性的通道，基类不感知厂商消息结构，由子类提取为字符串键值； 默认不携带。
      * </p>
      *
      * @param message 厂商原始消息
@@ -122,15 +117,6 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
     }
 
     /**
-     * 构造消息接收器
-     *
-     * @param recorder 消息主记录器，不能为空
-     */
-    public AbstractMqMessageReceiver(IMqRecorder<R, T> recorder) {
-        this.recorder = recorder;
-    }
-
-    /**
      * 接收并建档一批厂商消息
      * <p>
      * 逐条组装校验后批量建档，建档成功项进结果集并回调 onInqueueSuccess，组装异常/建档失败/结果缺席均回调 onInqueueFail。
@@ -143,8 +129,8 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
      * @return 建档成功、可进入处理链路的消息主记录VO列表
      */
     @Override
-    public List<MqMessageIncomeVO<R, T>> receive(IMqContext<R, T> context, List<R> messages, SConsumer<R> onInqueueSuccess,
-        SConsumer<R> onInqueueFail) {
+    public List<MqMessageIncomeVO<R, T>> receive(IMqContext<R, T> context, List<R> messages,
+        SConsumer<R> onInqueueSuccess, SConsumer<R> onInqueueFail) {
         Long contextId = context == null ? null : context.getContextId();
         List<MqMessageIncomeVO<R, T>> result = new LinkedList<>();
         if (CollUtil.isEmpty(messages)) {
@@ -172,6 +158,7 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
         log.debug("[MQ-v2] assembled vo done, contextId={}, pending={}, nak={}", contextId, pendingVos.size(),
             nakMsgs.size());
         if (!CollUtil.isEmpty(pendingVos)) {
+            var recorder = context.getRecorder();
             var recordResult = recorder.record(context, pendingVos);
             log.debug("[MQ-v2] recorder.record done, contextId={}, pending={}, recordResults={}", contextId,
                 pendingVos.size(), recordResult == null ? 0 : recordResult.size());
