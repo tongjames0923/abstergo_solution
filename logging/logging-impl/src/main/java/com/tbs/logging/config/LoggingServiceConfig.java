@@ -18,7 +18,6 @@ import com.tbs.redis.mq.RedisMqMessageMonopolizer;
 import com.tbs.shared.mapper.SystemOperateMapper;
 import org.apache.dubbo.config.annotation.DubboService;
 import org.springframework.amqp.core.Message;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
@@ -126,21 +125,11 @@ public class LoggingServiceConfig {
      * @return 刷库后台任务
      */
     @Bean
+    @DubboService
+    @DependsOn("loggingRecordConsumer")
     public LoggingRecordFlushBackgroundJob loggingRecordFlushBackgroundJob(
         LoggingRecordConsumer loggingRecordConsumer) {
         return new LoggingRecordFlushBackgroundJob(loggingRecordConsumer);
-    }
-
-    /**
-     * 本地后台任务触发器：日志服务未接入 xxl-job 时，由本地线程周期触发容器内 IBackgroundJob Bean；
-     * 若宿主已引入 xxl-job 驱动（存在 RunningBackGroundExecutor），则不装配，避免双调度
-     *
-     * @return 本地后台任务触发器
-     */
-    @Bean
-    @ConditionalOnMissingClass("com.tbs.xxl.executor.RunningBackGroundExecutor")
-    public LoggingLocalBackgroundJobTrigger loggingLocalBackgroundJobTrigger() {
-        return new LoggingLocalBackgroundJobTrigger();
     }
 
     /**
