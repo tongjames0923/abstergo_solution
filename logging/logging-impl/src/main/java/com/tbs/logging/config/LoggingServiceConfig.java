@@ -2,6 +2,7 @@ package com.tbs.logging.config;
 
 import com.tbs.app.service.log.ISystemLogService;
 import com.tbs.common.data.ITableDataHandler;
+import com.tbs.common.delegate.IBackgroundJob;
 import com.tbs.logging.core.ILogExtractor;
 import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.logging.impl.DbLogExtractor;
@@ -151,5 +152,27 @@ public class LoggingServiceConfig {
     @DependsOn("loggingRecordConsumer")
     public LoggingRecordRabbitMqContext loggingRecordContext() {
         return new LoggingRecordRabbitMqContext();
+    }
+
+    @Bean
+    @DubboService
+    public IBackgroundJob logFlushJob(LoggingRecordConsumer loggingRecordConsumer) {
+        return new IBackgroundJob() {
+            @Override
+            public String name() {
+                return "logging flush job";
+            }
+
+            @Override
+            public String description() {
+                return "日志刷写";
+            }
+
+            @Override
+            public void execute() {
+                loggingRecordConsumer.flushBufferQuietly();
+            }
+
+        };
     }
 }

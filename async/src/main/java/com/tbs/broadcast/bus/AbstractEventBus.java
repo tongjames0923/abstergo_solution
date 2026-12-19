@@ -1,34 +1,44 @@
 package com.tbs.broadcast.bus;
 
+import com.tbs.broadcast.publisher.IPublishResult;
+import com.tbs.common.error.AssertUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.TimeUnit;
-
-import jakarta.annotation.PostConstruct;
-
-import com.tbs.common.IStartup;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import com.tbs.broadcast.enums.EventStatusEnum;
-import com.tbs.broadcast.publisher.IPublishResult;
-import com.tbs.common.error.AssertUtil;
-import com.tbs.common.exception.FormattedRuntimeException;
-import com.tbs.lock.ILock;
-import com.tbs.lock.util.LockUtil;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 抽象事件总线实现类
  * <p>
- * 该类是事件总线的基础实现，提供了事件入队、出队和队列管理等核心功能的通用逻辑。 具体的事件总线实现需要继承该类并实现抽象方法。该类通过锁机制保证线程安全，
- * 并通过模板方法模式定义了事件处理的标准流程。
+ * 该类是事件总线的基础实现，提供事件入队、出队和队列访问的通用逻辑，具体队列由子类决定。
+ * 队列访问统一由一把进程内重入锁保护，锁随实例创建即就绪，不依赖任何启动阶段；
+ * 唤醒机制由子类的 {@link #signalInQueue()} 与 {@link #awaitQueue(long, TimeUnit)} 提供。
+ * </p>
+ * <p>
+ * 本类不维护事件状态、不做重试：事件入队即等待分发给全部匹配的订阅者，
+ * 处理成败与幂等由订阅者自行保证。
+ * </p>
  *
  * @author tongj
  * @see IEventBus 事件总线接口
  * @see IPublishResult 事件发布结果接口
  */
-public abstract class AbstractEventBus<T> implements IEventBus, IStartup {
+public abstract class AbstractEventBus<T> implements IEventBus {
+
+	/**
+	 * 日志记录器，用于记录事件总线的操作日志
+	 */
+	private static final Logger logger = LoggerFactory.getLogger(AbstractEventBus.class);
+
+	/**
+	 * 队列访问锁，固定为本进程内的重入锁，不参与分布式锁替换
+	 */
+	private final ReentrantLock queueLock = new ReentrantLock();
+
 	/**
 	 * 获取事件队列
 	 * <p>
@@ -41,24 +51,6 @@ public abstract class AbstractEventBus<T> implements IEventBus, IStartup {
 	protected abstract Queue<IPublishResult> getQueue();
 
 	/**
-	 * 日志记录器，用于记录事件总线的操作日志
-	 */
-	private static Logger logger = LoggerFactory.getLogger(AbstractEventBus.class);
-
-	/**
-	 * 锁对象，用于保证对事件队列的线程安全访问
-	 * <p>
-	 * 通过LockUtil获取与当前类相关的锁实例，确保在多线程环境下的数据一致性。
-	 */
-	ILock lock = null;
-
-    @Override
-    public void startUp() throws RuntimeException {
-        logger.debug("初始化事件总线");
-        lock = LockUtil.getInstance().getLockerByClass(this.getClass());
-    }
-
-    /**
 	 * 发送队列信号
 	 * <p>
 	 * 当有新事件入队时调用此方法通知等待事件的线程。具体的信号机制由子类实现， 可以是信号量、条件变量或其他同步机制。
@@ -82,9 +74,37 @@ public abstract class AbstractEventBus<T> implements IEventBus, IStartup {
 	protected abstract boolean awaitQueue(long timeout, TimeUnit unit) throws InterruptedException;
 
 	/**
+	 * 入队前转换队列元素
+	 * <p>
+	 * 默认原样入队，子类可在此附加队列排序所需的附加信息（如入队序号），出队时由 {@link #afterDequeue(IPublishResult)} 还原
+	 *
+	 * @param publishResult 待入队的发布结果
+	 * @return 实际入队的队列元素
+	 * @see #afterDequeue(IPublishResult) 出队还原方法
+	 */
+	protected IPublishResult prepareEnqueue(IPublishResult publishResult) {
+		return publishResult;
+	}
+
+	/**
+	 * 出队后还原队列元素
+	 * <p>
+	 * 默认原样返回，与 {@link #prepareEnqueue(IPublishResult)} 成对使用
+	 *
+	 * @param event 队列中取出的事件元素
+	 * @return 交给分发器的发布结果
+	 * @see #prepareEnqueue(IPublishResult) 入队转换方法
+	 */
+	protected IPublishResult afterDequeue(IPublishResult event) {
+		return event;
+	}
+
+	/**
 	 * 将事件发布结果添加到队列中
 	 * <p>
 	 * 实现IEventBus接口的事件入队方法。首先对事件进行前置检查，然后使用锁保护队列操作， 将事件添加到队列中并发送队列信号通知等待的线程。
+	 * 存在分布式总线支持时事件交由分布式总线广播，否则进入本地队列。
+	 * </p>
 	 *
 	 * @param publishResult 事件发布结果对象，不能为null
 	 * @see IEventBus#inqueueEvent(IPublishResult) 事件总线入队接口方法
@@ -95,16 +115,18 @@ public abstract class AbstractEventBus<T> implements IEventBus, IStartup {
 	@Override
 	public void inqueueEvent(IPublishResult publishResult) {
 		preInqueueCheck(publishResult);
-		LockUtil.getInstance().lockThen(lock, () -> {
+		queueLock.lock();
+		try {
 			getDistributedBusSupport().ifPresentOrElse(distributedBusSupport -> {
 				distributedBusSupport.broadcastEvent(distributedBusSupport.getDataBridge().bridge(publishResult));
 			}, () -> {
 				logger.debug("添加事件到队列:{}", publishResult.getEvent().getEventName());
-				getQueue().add(publishResult);
+				getQueue().add(prepareEnqueue(publishResult));
 				signalInQueue();
 			});
-
-		});
+		} finally {
+			queueLock.unlock();
+		}
 	}
 
 	@Override
@@ -115,67 +137,68 @@ public abstract class AbstractEventBus<T> implements IEventBus, IStartup {
 	/**
 	 * 事件入队前置检查
 	 * <p>
-	 * 对即将入队的事件发布结果进行验证检查，确保事件对象不为null， 并且事件状态为允许入队的状态（IDLE、REQUIRE_RETRY）。
-	 * 如果状态检查通过，则将事件状态设置为IN_QUEUE（等待处理）状态。
+	 * 对即将入队的事件发布结果进行验证检查，确保发布结果与事件对象均不为null。
+	 * </p>
 	 *
 	 * @param publishResult 事件发布结果对象，不能为null
-	 * @param <T>           泛型参数
-	 * @throws FormattedRuntimeException 当事件状态不正确时抛出
-	 * @throws IllegalArgumentException  当publishResult或event为null时抛出
-	 * @see EventStatusEnum 事件状态枚举
+	 * @throws IllegalArgumentException 当publishResult或event为null时抛出
 	 * @see AssertUtil 断言工具类
 	 */
-	protected static <T> void preInqueueCheck(IPublishResult publishResult) {
+	protected static void preInqueueCheck(IPublishResult publishResult) {
 		AssertUtil.notNull(publishResult, "publishResult can not be null");
 		AssertUtil.notNull(publishResult.getEvent(), "event can not be null");
-		if (publishResult.getEventStatus() == null || publishResult.getEventStatus() == EventStatusEnum.IDLE
-				|| publishResult.getEventStatus() == EventStatusEnum.REQUIRE_RETRY) {
-			publishResult.setEventStatus(EventStatusEnum.IN_QUEUE);
-		} else {
-			AssertUtil.throwError(() -> new FormattedRuntimeException("事件状态错误,入队的状态仅允许IDLE，REQUIRE_RETRY,IN_QUEUE"));
-		}
 	}
 
 	/**
 	 * 获取下一个未处理的事件
 	 * <p>
-	 * 实现IEventBus接口的获取未处理事件方法。如果队列为空则等待新事件到来，
-	 * 否则直接从队列中取出一个事件并将其状态设置为IN_PROCESS（处理中）。
+	 * 实现IEventBus接口的获取未处理事件方法。先从队列中取，取不到则等待新事件到来后重试一次；
+	 * 取到的事件不再做任何状态标记，直接交给分发器。
+	 * </p>
 	 *
 	 * @param duration 等待超时时间
 	 * @return 事件发布结果对象，如果超时则返回null
 	 * @see IEventBus#nextUnhandledEvent(Duration) 事件总线获取未处理事件接口方法
 	 * @see #awaitQueue(long, TimeUnit) 等待队列方法
 	 * @see #getQueue() 获取队列方法
-	 * @see EventStatusEnum#IN_PROCESS 处理中状态
 	 */
 	@Override
 	public IPublishResult nextUnhandledEvent(Duration duration) {
-		IPublishResult[] result = new IPublishResult[1];
-		if (getQueue().isEmpty()) {
-			logger.debug("等待事件");
-			boolean r = false;
-			try {
-				r = awaitQueue(duration.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-			} catch (InterruptedException e) {
-				logger.error("条件等待异常", e);
-				Thread.currentThread().interrupt();
-			}
-			logger.debug("等待事件结束，是否超时：{}", !r);
+		IPublishResult result = pollEvent();
+		if (result != null) {
+			return result;
 		}
-		if (!getQueue().isEmpty()) {
-			LockUtil.getInstance().lockThen(lock, () -> {
-				result[0] = getQueue().poll();
-				if (result[0] != null) {
-					logger.debug("获取事件:{}", result[0].getEvent().getEventId());
-				}
-			});
+		logger.debug("等待事件");
+		boolean signaled;
+		try {
+			signaled = awaitQueue(duration.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (InterruptedException e) {
+			logger.error("条件等待异常", e);
+			Thread.currentThread().interrupt();
+			return null;
 		}
+		logger.debug("等待事件结束，是否超时：{}", !signaled);
+		return signaled ? pollEvent() : null;
+	}
 
-		if (result[0] != null) {
-			result[0].setEventStatus(EventStatusEnum.IN_PROCESS);
+	/**
+	 * 从队列中取出一个事件
+	 *
+	 * @return 事件发布结果对象，队列为空时返回null
+	 */
+	private IPublishResult pollEvent() {
+		queueLock.lock();
+		try {
+			IPublishResult event = getQueue().poll();
+			if (event == null) {
+				return null;
+			}
+			IPublishResult result = afterDequeue(event);
+			logger.debug("获取事件:{}", result.getEvent().getEventId());
+			return result;
+		} finally {
+			queueLock.unlock();
 		}
-		return result[0];
 	}
 
 	/**

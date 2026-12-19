@@ -1,6 +1,6 @@
 package com.tbs.app.service.user;
 
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemUserEntity;
 
 import java.util.List;

@@ -41,6 +41,9 @@ namespace TbsSdk.Push
         public const string EventData = "data";
         public const string EventError = "error";
 
+        /// <summary>服务端优雅停机通知（收到后停止心跳，待流关闭按宽限期换票重连）。</summary>
+        public const string EventShutdown = "shutdown";
+
         // ---- 上行帧 type（后端 FrameTypeEnum 枚举大写名） ----
 
         public const string FrameTypeSubscribe = "SUBSCRIBE";

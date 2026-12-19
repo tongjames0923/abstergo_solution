@@ -13,6 +13,7 @@ import com.tbs.app.vo.PushMessageChainVO;
 import com.tbs.app.vo.PushMessagePageVO;
 import com.tbs.app.vo.PushNotifyMessageVO;
 import com.tbs.app.vo.PushSendResultVO;
+import com.tbs.broadcast.publisher.IPublisher;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.CollUtil;
@@ -28,12 +29,12 @@ import com.tbs.shared.pojo.entity.push.PushMessageReceiverEntity;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.sql.util.TransactionUtil;
 import com.tbs.web.uitl.AuthUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import jakarta.annotation.Resource;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -146,6 +147,12 @@ public class PushNotifyServiceImpl implements IPushNotifyService {
     private ObjectProvider<IPushEndpoint> pushEndpointProvider;
 
     /**
+     * 事件发布者（广播试点：发布发送完成事件供审计/指标旁路订阅）
+     */
+    @Resource
+    private IPublisher eventPublisher;
+
+    /**
      * 发送持久化通知（事务内三表原子落库，提交后发信令）
      *
      * @param form 发送表单
@@ -168,10 +175,29 @@ public class PushNotifyServiceImpl implements IPushNotifyService {
             doSend(entity, receivers, finalForm, now);
         });
         int signalCount = publishSignals(receivers);
+        publishSentEvent(entity, receivers.size(), signalCount, now);
         log.info("推送通知发送完成, messageId={}, topic={}, receiverCount={}, signalCount={}", entity.getId(),
             entity.getTopic(), receivers.size(), signalCount);
         return new PushSendResultVO(entity.getId(), entity.getTopic(), entity.getMsgType(), receivers.size(),
             signalCount);
+    }
+
+    /**
+     * 发布推送发送完成事件，仅用于旁路审计与指标，失败不影响发送成功语义
+     *
+     * @param entity        推送消息实体
+     * @param receiverCount 接收人数
+     * @param signalCount   信令发布数
+     * @param sendAt        发送时间
+     */
+    private void publishSentEvent(PushMessageEntity entity, int receiverCount, int signalCount, Date sendAt) {
+        try {
+            PushSentEvent.Payload payload = new PushSentEvent.Payload(entity.getId(), entity.getTopic(),
+                entity.getMsgType(), receiverCount, signalCount, sendAt);
+            eventPublisher.publishAsync(new PushSentEvent(payload));
+        } catch (Exception e) {
+            log.warn("推送发送完成事件发布失败, messageId={}", entity.getId(), e);
+        }
     }
 
     /**

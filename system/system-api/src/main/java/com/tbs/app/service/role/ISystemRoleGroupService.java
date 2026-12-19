@@ -2,7 +2,7 @@ package com.tbs.app.service.role;
 
 import com.tbs.app.vo.RemoteUserInfoVO;
 import com.tbs.app.vo.SystemRoleGroupVO;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemRoleEntity;
 import com.tbs.shared.pojo.entity.SystemRoleGroupEntity;
 

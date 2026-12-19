@@ -78,7 +78,7 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
     public void registerAsConsumer() {
         consumerRegistry.register(this, getMessagePayloadType());
         log.info("[Broadcast] RabbitMQ广播支持已注册为v2消费者, payloadType={}, queue={}",
-            getMessagePayloadType().getName(), property.getQueueName());
+            getMessagePayloadType().getName(), broadcastQueueName());
     }
 
     /**
@@ -91,10 +91,19 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
      */
     @Override
     protected MqConsumerProperties getMqConsumerProperties() {
-        return MqConsumerProperties.builder(property.getQueueName()).exchange(property.getExchangeName())
-            .routingKey(property.getRoutingKey()).concurrency(property.getConsumerConcurrency())
-            .maxRetryCount(property.getMaxRetryCount()).acknowledgeMode(AcknowledgeMode.MANUAL)
-            .messageTtl(property.getMessageTtl()).deadLetterExchange(property.getDeadLetterExchange()).build();
+        return MqConsumerProperties.builder(broadcastQueueName()).exchange(property.getExchangeName())
+            .exchangeType(property.getExchangeType()).routingKey(property.getRoutingKey())
+            .concurrency(property.getConsumerConcurrency()).maxRetryCount(property.getMaxRetryCount())
+            .acknowledgeMode(AcknowledgeMode.MANUAL).messageTtl(property.getMessageTtl()).deadLetterExchange(property.getDeadLetterExchange()).build();
+    }
+
+    /**
+     * 广播队列名：基础队列名 + 节点ID，保证每个实例独占持久化队列
+     *
+     * @return 当前实例的广播队列名
+     */
+    private String broadcastQueueName() {
+        return property.getQueueName() + "." + property.getNodeId();
     }
 
     /**

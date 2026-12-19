@@ -2,20 +2,20 @@ package com.tbs.xxl.config;
 
 import cn.hutool.core.util.StrUtil;
 import com.tbs.common.error.AssertUtil;
+import com.tbs.common.provider.IRegistryCenter;
 import com.tbs.xxl.api.IXXLJobsConfig;
 import com.tbs.xxl.config.property.XxlJobProperty;
 import com.tbs.xxl.executor.JsonJobExecutor;
 import com.tbs.xxl.executor.RunningBackGroundExecutor;
 import com.xxl.job.core.executor.impl.XxlJobSpringExecutor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.stereotype.Component;
-
-import jakarta.annotation.Resource;
 
 /**
  * XXL-Job执行器装配
@@ -131,8 +131,9 @@ public class XxlJobConfig {
 
     @Bean
     @ConditionalOnMissingBean(RunningBackGroundExecutor.class)
-    RunningBackGroundExecutor runningBackGroundExecutor() {
-        return new RunningBackGroundExecutor();
+    RunningBackGroundExecutor runningBackGroundExecutor(XxlJobProperty property,
+        ObjectProvider<IRegistryCenter> registryCenterProvider) {
+        return new RunningBackGroundExecutor(property, registryCenterProvider);
     }
 
     @Bean

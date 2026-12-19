@@ -7,6 +7,7 @@ import com.tbs.oss.annotation.EnableTbsOss;
 import com.tbs.push.annotation.EnableTbsPush;
 import com.tbs.push.sse.annotation.EnableTbsPushSse;
 import com.tbs.rabbitmq.annotation.EnableRabbitMq;
+import com.tbs.rabbitmqbroadcast.annotation.EnableTbsRabbitMqBroadcast;
 import com.tbs.redis.annotation.EnableTbsRedis;
 import com.tbs.script.annotation.EnableScriptEngine;
 import com.tbs.shared.annotation.EnableSharedLibBean;
@@ -34,6 +35,7 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
 @EnableTbsAsyncPack
 @EnableTbsCache
 @EnableRabbitMq
+@EnableTbsRabbitMqBroadcast
 @UseXxlJob
 @UseKnife4jPack
 @EnableViewControl

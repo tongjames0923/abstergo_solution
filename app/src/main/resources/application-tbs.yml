@@ -76,6 +76,8 @@ tbs:
   knife4j:
     enable: true
     show-url: true
+  rabbitmq:
+    node-id: core-app
   oss:
     enable: ${OSS_ENABLE:true}
     type: ${OSS_TYPE:minio}

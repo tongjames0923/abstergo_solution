@@ -18,7 +18,7 @@ Async 模块（`com.tbs:async`）提供一套完整的进程内异步编程解�
 
 - **长期异步任务**：`@LongTermAsync` 标注方法即异步执行，每次调用创建独立线程，异常回调可自定义
 - **多层级线程池**：主线程池 + 长任务线程池，任务按"指定名称 > 预估耗时/优先级 > 默认层"三级路由；提交时经 `ContextPropagator` 链式传播父线程上下文（如 Locale、请求上下文）
-- **事件广播**：发布者 / 事件总线（优先级队列 + 信号量）/ 分发器 / 订阅者四层模型，事件状态机跟踪（8 状态），预留分布式总线/分发扩展点
+- **事件广播**：发布者 / 事件总线（优先级队列 + 信号量）/ 分发器 / 订阅者四层模型，只做分发、不做状态跟踪与重试（处理结果仅记日志，幂等由订阅者自行保证），预留分布式总线/分发扩展点
 - **任务调度**：`TaskScheduler` 单一门面，"一次性触发"语义；时间轮与 DelayQueue 两种时序策略可切换；执行策略三级覆盖（任务级 > 类型级 > 全局级）、并发隔离分组、生命周期监听、任务持久化 SPI
 - **锁抽象**：`ILock` / `IConditionLock` / `IReadWriteLock` 接口 + `JdkLockProvider` 默认实现，`LockUtil` 提供"获取锁并执行"的函数式用法
 
@@ -128,7 +128,7 @@ IPublisher 发布者 ──publish──▶ IEventBus 事件总线（优先级�
 
 #### 事件定义
 
-`IEvent` 核心方法：`getEventId()`（实例唯一标识）、`getEventName()`（类型名称）、`getEventData()`（字节载荷）、`getEventPriority()`（默认 0，越大越优先）。默认实现 `SimpleEvent`：
+`IEvent` 核心方法：`getEventId()`（实例唯一标识）、`getEventName()`（类型名称）、`getEventData()`（字节载荷）、`getEventPriority()`（默认 0，**数值越小越先分发，同优先级先进先出**）。默认实现 `SimpleEvent`：
 
 ```java
 public class OrderPaidEvent extends SimpleEvent {
@@ -136,6 +136,7 @@ public class OrderPaidEvent extends SimpleEvent {
     public OrderPaidEvent(String orderId) {
         super("ORDER_PAID_" + orderId, "订单支付完成事件");  // (eventId, eventName)
         setDataForSerialization(new OrderPayload(orderId));  // 载荷经 Java 序列化存入 byte[]
+        setEventPriority(10);                                // 可选：越小越先出队；同优先级按入队先后 FIFO
     }
 }
 
@@ -145,21 +146,21 @@ OrderPayload payload = (OrderPayload) event.getDeserializedData();
 
 #### 发布事件
 
-`IPublisher` 方法：`publish(IEvent, HandleMode)`、`pushlishSync(IEvent)`、`pushlishAsync(IEvent)`（方法名拼写确为 `pushlish`，使用时注意）、`getPushlisherId()`。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
+`IPublisher` 方法：`publish(IEvent, HandleMode)`、`publishSync(IEvent)`、`publishAsync(IEvent)`、`getPublisherId()`（来自身份契约 `IPublisherIdentity`）。默认发布者 Bean 为 `DispatcherImportedPublisher`（绑定默认分发器）：
 
 ```java
 @Resource
 private IPublisher eventPublisher;
 
 public void onOrderPaid(Order order) {
-    eventPublisher.pushlishAsync(new OrderPaidEvent(order.getId()));  // 异步发布
-    // 或 eventPublisher.pushlishSync(event)  同步发布
+    eventPublisher.publishAsync(new OrderPaidEvent(order.getId()));  // 异步发布
+    // 或 eventPublisher.publishSync(event)  同步发布
 }
 ```
 
 #### 订阅事件
 
-继承 `AbstractSubscriber` 并注册为 Bean（`IEventDispatcher#register` 自动收集）：
+继承 `AbstractSubscriber` 并注册为 Bean（分发器启动时通过 `ObjectProvider` 自动收集容器内全部订阅者，重复 ID 以最后注册者为准；非 Bean 订阅者仍可调用 `IEventDispatcher#register` 手工注册）：
 
 ```java
 @Component
@@ -176,26 +177,27 @@ public class OrderPaidSubscriber extends AbstractSubscriber {
     }
 
     @Override
-    public boolean supportPublisher(IPublisher publisher) {
-        return true;   // 接收任意发布者
+    public boolean supportPublisher(IPublisherIdentity publisher) {
+        return true;   // 接收任意发布者；只能基于 getPublisherId() 判断
     }
 
     @Override
-    protected int onReceive(IEvent event, IPublisher publisher) {
+    protected int onReceive(IEvent event, IPublisherIdentity publisher) {
         // 业务处理
         return RECEIVE_SUCCESS;   // RECEIVE_SUCCESS(1) / RECEIVE_FAILED(0) / RECEIVE_RETRY(-1)
     }
 }
 ```
 
-返回值决定事件状态：`RECEIVE_SUCCESS` → `DONE`，`RECEIVE_FAILED`（或抛异常）→ `FAILED`，`RECEIVE_RETRY` → `REQUIRE_RETRY`。
+订阅回调面向 `IPublisherIdentity` 而非 `IPublisher`：本地发布时身份就是发布者 Bean 本身，跨节点接收时身份是仅携带标识的 `SimplePublisherRef`（接收方不保证存在同名发布者 Bean，因此不反查容器）。`IPublishResult#getPublisher()` 已 `@Deprecated`，需要标识时用 `getPublisherId()`。
 
-#### 分发与状态
+返回值仅用于日志与告警：非 `RECEIVE_SUCCESS` 会记一条告警日志。框架**不维护事件状态、不做重试**，同一事件会被所有匹配的订阅者各处理一次，**幂等由各订阅者自行保证**；某个订阅者抛异常只记日志，不影响其它订阅者继续处理。
 
-- `HandleMode`：`SYNC`（同步）/ `ASYNC`（异步，订阅者经 `threadPoolManager` 执行）；
-- `EventStatusEnum`：`IDLE` / `IN_QUEUE` / `IN_PROCESS` / `DONE` / `FAILED` / `CANCELED` / `REQUIRE_CANCEL` / `REQUIRE_RETRY`（前三终态）；
-- `IEventStatusListenner`（拼写如此）：监听状态变更 `onEventStatusChange(newStatus, oldStatus, result)` 与处理异常 `onEventHandleError(Throwable, result)`；
-- 默认实现：`SimpleEventBus`（`PriorityQueue` 按事件优先级排序 + 信号量阻塞唤醒）、`SimpleEventDispatcher`（遍历订阅者按模式分发，支持 `IHandleEventError` 错误处理回调）；
+#### 分发
+
+- `HandleMode`：`SYNC`（由派发线程内联执行）/ `ASYNC`（订阅者经 `threadPoolManager` 执行）；
+- 无状态：`IPublishResult` 只承载"事件 + 发布者身份 + 处理模式"，事件入队 → 派发线程取出 → 分发给全部匹配订阅者，一次分发即结束；
+- 默认实现：`SimpleEventBus`（`PriorityQueue` 按事件优先级升序出队、同优先级按入队序号 FIFO + 信号量阻塞唤醒）、`SimpleEventDispatcher`（遍历订阅者按模式分发，支持 `IHandleEventError` 错误处理回调）；
 - 分布式扩展点：`IDistributedBusSupport` / `IDistributedDispatcherSupport`（基类 `AbstractDistributedSupport`），容器中存在实现 Bean 时总线与分发器自动启用（默认进程内，`Optional.empty()`）。
 
 ### 4. 任务调度（schedule 包）
@@ -399,9 +401,10 @@ com.tbs
 │   ├── config            # BroadcastConfig / BroadcastProperty(tbs.broadcast)
 │   ├── constant          # 广播常量
 │   ├── dispatcher        # IEventDispatcher / AbstractEventDispatcher / SimpleEventDispatcher
-│   ├── enums             # HandleMode / EventStatusEnum
+│   ├── enums             # HandleMode
 │   ├── event             # IEvent / SimpleEvent
-│   ├── publisher         # IPublisher / AbstractPublisher / IPublishResult / IEventStatusListenner 等
+│   ├── publisher         # IPublisher / IPublisherIdentity / AbstractPublisher / IPublishResult；
+│   │                     #   impl 含 SimplePublishResult（无状态发布结果）/ SimplePublisherRef（跨节点身份引用）
 │   ├── subscriber        # AbstractSubscriber
 │   └── support           # IDistributedBusSupport / IDistributedDispatcherSupport / AbstractDistributedSupport
 ├── schedule              # 任务调度

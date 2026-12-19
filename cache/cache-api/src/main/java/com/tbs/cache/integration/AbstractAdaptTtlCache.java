@@ -1,15 +1,10 @@
 package com.tbs.cache.integration;
 
-import com.tbs.cache.ICacheListenner;
 import com.tbs.cache.expire.ICacheExpiredActuator;
 import com.tbs.cache.expire.IExpireDetailsManager;
 import com.tbs.common.util.framework.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 抽象TTL缓存适配器类，提供基于Spring Cache的TTL（Time To Live）功能实现 该类扩展了AbstractTtlCache，提供了缓存过期机制的通用实现
@@ -22,11 +17,6 @@ public abstract class AbstractAdaptTtlCache extends AbstractTtlCache {
      * 原始Spring Cache实例
      */
     private Cache orginCache;
-
-    /**
-     * 缓存监听器列表
-     */
-    private List<ICacheListenner> listeners = null;
 
     /**
      * 过期时间管理器
@@ -68,30 +58,6 @@ public abstract class AbstractAdaptTtlCache extends AbstractTtlCache {
             }
         }
         return expireDetailsManager;
-    }
-
-    /**
-     * 获取缓存监听器列表 通过Spring上下文获取所有实现了ICacheListenner接口的Bean实例 使用双重检查锁定确保线程安全的懒加载
-     *
-     * @return 缓存监听器列表
-     */
-    @Override
-    public List<ICacheListenner> getListeners() {
-        if (listeners == null) {
-            synchronized (this) {
-                if (listeners == null) {
-                    log.debug("init cache listenner");
-                    try {
-                        listeners = SpringUtil.getBeansOfType(ICacheListenner.class).values().stream()
-                            .collect(Collectors.toList());
-                        log.debug("cache listenner init success");
-                    } catch (Exception e) {
-                        listeners = new ArrayList<>();
-                    }
-                }
-            }
-        }
-        return listeners;
     }
 
     /**

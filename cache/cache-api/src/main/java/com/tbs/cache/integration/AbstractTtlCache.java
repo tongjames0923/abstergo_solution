@@ -1,11 +1,13 @@
 package com.tbs.cache.integration;
 
-import com.tbs.cache.ICacheListenner;
 import com.tbs.cache.IListenable;
 import com.tbs.cache.expire.ICacheExpiredActuator;
 import com.tbs.cache.expire.IExpireDetailsManager;
 import com.tbs.cache.expire.ITtlIntercepter;
 import com.tbs.cache.expire.vo.ExpireDetails;
+import com.tbs.cache.invalidation.CacheEventListenner;
+import com.tbs.cache.invalidation.CacheEventUtils;
+import com.tbs.cache.invalidation.CacheOperateType;
 import com.tbs.common.data.IFeatureWrapper;
 import com.tbs.common.util.framework.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -13,18 +15,18 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.support.SimpleValueWrapper;
 
 import java.util.Date;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import static com.tbs.cache.serialize.utils.ValueTransformUtils.*;
 
 @Slf4j
 public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>, IListenable {
 
-    private volatile List<ICacheListenner> listeners;
+    /**
+     * 监听器统一派发器，运行期按需从 Spring 容器获取，避免缓存管理器装配期形成循环依赖
+     */
+    private CacheEventListenner cacheEventListenner;
 
     /**
      * 获取目标缓存过期执行器
@@ -34,32 +36,19 @@ public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>,
     public abstract ICacheExpiredActuator getTargetedCacheExpiredActuator();
 
     /**
-     * 获取监听器
+     * 获取监听器统一派发器
      *
-     * @return
+     * @return 派发器实例
      */
-    public abstract List<ICacheListenner> getListeners();
-
-    List<ICacheListenner> getAvaliableListeners() {
-        if (listeners == null) {
+    private CacheEventListenner getCacheEventListenner() {
+        if (cacheEventListenner == null) {
             synchronized (this) {
-                if (listeners == null) {
-                    listeners = getListeners().stream().filter((listener) -> listener.support(this))
-                        .collect(Collectors.toList());
+                if (cacheEventListenner == null) {
+                    cacheEventListenner = SpringUtil.getBean(CacheEventListenner.class);
                 }
             }
         }
-        return listeners;
-    }
-
-    private void foreachListener(Consumer<ICacheListenner> s) {
-        getAvaliableListeners().forEach((listener) -> {
-            try {
-                s.accept(listener);
-            } catch (Exception e) {
-                log.error("cache listener error", e);
-            }
-        });
+        return cacheEventListenner;
     }
 
     /**
@@ -241,58 +230,69 @@ public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>,
 
     @Override
     public void onClear(Cache cache) {
-        this.foreachListener((listener) -> {
-            listener.onClear(cache.getName());
-        });
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onClear(cache.getName()));
     }
 
     @Override
     public void onEvict(Cache cache, Object key) {
-        this.foreachListener((listener) -> {
-            listener.onEvict(cache.getName(), key);
-        });
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onEvict(cache.getName(), key));
     }
 
     /**
      * 删除完成回调
      * <p>
-     * 与 {@link #onEvict(Cache, Object)} 同样经 {@link #foreachListener} 派发：异常隔离（单个监听器 失败不影响其他监听器，也不上抛中断业务写入）与
-     * {@code support} 过滤两处语义必须一致， 不能只在删除路径上例外。
+     * 经 {@link CacheEventListenner#foreachListener} 广播事件后在接收端派发：异常隔离（单个监听器失败不影响其他监听器，
+     * 也不上抛中断业务写入）与 {@code support} 过滤两处语义必须一致，不能只在删除路径上例外。
      * </p>
      */
     @Override
     public void onEvicted(Cache cache, Object key) {
-        this.foreachListener((listener) -> {
-            listener.onEvicted(cache.getName(), key);
-        });
+        CacheEventUtils.publishCacheEvent("", cache.getName(), key, CacheOperateType.EVICTED);
     }
 
     @Override
     public void onCleared(Cache cache) {
-        this.foreachListener((listener) -> {
-            listener.onCleared(cache.getName());
-        });
+        CacheEventUtils.publishCacheEvent("", cache.getName(), null, CacheOperateType.CLEARED);
     }
 
+    /**
+     * 写入完成回调
+     * <p>
+     * 只做本地派发，禁止改为发布事件：写回调同样处于同步路径上，
+     * 发事件会经 RabbitMQ bridge 同步取审计主体（{@code getCurrentOperatorId}），
+     * 后者读缓存可能触发新的写入，形成「写缓存→发事件→取审计主体→写缓存」的无限递归。
+     * </p>
+     *
+     * @param cache   缓存实例
+     * @param key     缓存键
+     * @param wrapper 缓存值包装器
+     */
     @Override
     public void onPut(Cache cache, Object key, com.tbs.common.data.ValueWrapper wrapper) {
-        this.foreachListener((listener) -> {
-            listener.onPut(cache.getName(), key, wrapper);
-        });
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onPut(cache.getName(), key, wrapper));
     }
 
+    /**
+     * 读取完成回调
+     * <p>
+     * 只做本地派发，禁止改为发布事件：读回调处于每次缓存读取的同步路径上，
+     * 发事件会经 RabbitMQ bridge 同步取审计主体（{@code getCurrentOperatorId}），
+     * 后者又读缓存，形成「读缓存→发事件→取审计主体→读缓存」的无限递归。
+     * </p>
+     *
+     * @param cache        缓存实例
+     * @param key          缓存键
+     * @param valueWrapper 缓存值包装器
+     */
     @Override
     public void onGet(Cache cache, Object key, ValueWrapper valueWrapper) {
-        this.foreachListener((listener) -> {
-            listener.onGet(cache.getName(), key, valueWrapper);
-        });
+        getCacheEventListenner().foreachListener(cache, listener -> listener.onGet(cache.getName(), key, valueWrapper));
     }
 
     /**
      * 缓存过期事件回调
      * <p>
-     * 由 {@link #put(Object, Object)} 在消费掉过期标记、完成过期下发后派发，供监听器感知 TTL 已登记；
-     * 自然过期（引擎自己回收）不会进入本回调。
+     * 由 {@link #put(Object, Object)} 在消费掉过期标记、完成过期下发后派发，供监听器感知 TTL 已登记； 自然过期（引擎自己回收）不会进入本回调。
      * </p>
      *
      * @param cache 缓存实例
@@ -301,8 +301,6 @@ public abstract class AbstractTtlCache implements Cache, IFeatureWrapper<Cache>,
      */
     @Override
     public void onExpire(Cache cache, Object key, Date e) {
-        this.foreachListener((listener) -> {
-            listener.calledExpire(cache.getName(), key, e);
-        });
+        CacheEventUtils.publishCacheEvent("", cache.getName(), key, null, e, CacheOperateType.EXPIRE);
     }
 }

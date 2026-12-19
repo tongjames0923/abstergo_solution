@@ -74,14 +74,23 @@ namespace TbsSdk.Push
         private Task _connectLoop;
         private Timer _heartbeatTimer;
 
-        /// <summary>服务端 hello/PONG 下发的推荐心跳周期（毫秒，null 表示未下发，沿用本地默认）。</summary>
-        private volatile long? _recommendedHeartbeatMillis;
+        /// <summary>连接代际：每次 Connect/Close 递增，用于作废旧循环的在途重建回调。</summary>
+        private int _connectGeneration;
 
-        /// <summary>服务端 hello/PONG 下发的最迟心跳期限（毫秒，null 表示未下发，不启用陈旧守卫）。</summary>
-        private volatile long? _recommendedHeartbeatDeadlineMillis;
+        /// <summary>服务端 hello/PONG 下发的推荐心跳周期（毫秒，0 表示未下发，沿用本地默认）。</summary>
+        private long _recommendedHeartbeatMillis;
 
-        /// <summary>上次收到服务端 PONG 的时间戳（Unix 毫秒），用于最迟期限陈旧判定。</summary>
-        private volatile long _lastPongAt;
+        /// <summary>服务端 hello/PONG 下发的最迟心跳期限（毫秒，0 表示未下发，不启用陈旧守卫）。</summary>
+        private long _recommendedHeartbeatDeadlineMillis;
+
+        /// <summary>最近一次收到服务端下行帧的时间戳（Unix 毫秒）；任意下行帧均为链路存活证据，用于陈旧判定。</summary>
+        private long _lastDownlinkAt;
+
+        /// <summary>心跳上行连续失败次数（收到任意下行帧或上行成功时清零）。</summary>
+        private int _heartbeatFailures;
+
+        /// <summary>服务端停机宽限期到期时刻（Unix 毫秒，0 表示未处于停机窗口）。</summary>
+        private long _shutdownReconnectAt;
 
         /// <summary>本次建连尝试的取消源（心跳陈旧守卫据此打断阻塞的下行读以触发换票重连）。</summary>
         private volatile CancellationTokenSource _attemptCts;
@@ -153,25 +162,62 @@ namespace TbsSdk.Push
         }
 
         /// <summary>
-        /// 建立推送连接（幂等：连接循环已在运行则忽略）。
+        /// 建立推送连接（幂等：同一代内连接循环正在运行则复用；显式重建时先取消旧循环再启动新循环）。
         /// </summary>
         public void Connect()
         {
-            var existing = _connectLoop;
-            if (existing != null && !existing.IsCompleted)
-            {
-                return;
-            }
             if (string.IsNullOrEmpty(_token))
             {
                 throw new InvalidOperationException("必须先调用 Configure 提供登录令牌");
             }
 
+            var generation = Interlocked.Increment(ref _connectGeneration);
+            var existing = _connectLoop;
+            if (existing != null && !existing.IsCompleted)
+            {
+                // 重登换票场景：旧循环仍在运行（退避等待或阻塞读中）。不能立即新建——
+                // 两代循环会争用 _attemptCts/_heartbeatTimer，且旧循环 finally 会清掉新循环状态。
+                // 先取消旧循环，待其彻底退出（含 finally）后再启动新循环。
+                _manualClose = true;
+                try
+                {
+                    _lifetimeCts?.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // 并发释放兜底
+                }
+                _ = existing.ContinueWith(
+                    _ => StartConnectLoop(generation),
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                return;
+            }
+
+            StartConnectLoop(generation);
+        }
+
+        /// <summary>
+        /// 启动一代新的连接循环：代际已被更新的重建请求/Close 作废时跳过。
+        /// </summary>
+        private void StartConnectLoop(int generation)
+        {
+            if (generation != Volatile.Read(ref _connectGeneration))
+            {
+                return;
+            }
+            var existing = _connectLoop;
+            if (existing != null && !existing.IsCompleted)
+            {
+                return;
+            }
+
             _manualClose = false;
             _reconnectAttempts = 0;
-            _lifetimeCts = new CancellationTokenSource();
-            var token = _lifetimeCts.Token;
-            _connectLoop = Task.Run(() => ConnectLoopAsync(token));
+            var cts = new CancellationTokenSource();
+            _lifetimeCts = cts;
+            _connectLoop = Task.Run(() => ConnectLoopAsync(cts.Token));
         }
 
         /// <summary>
@@ -250,10 +296,14 @@ namespace TbsSdk.Push
         /// </summary>
         public void Close()
         {
+            Interlocked.Increment(ref _connectGeneration);
             _manualClose = true;
             StopHeartbeat();
             _sessionId = null;
             _reconnectAttempts = 0;
+            Interlocked.Exchange(ref _heartbeatFailures, 0);
+            Interlocked.Exchange(ref _shutdownReconnectAt, 0);
+            Interlocked.Exchange(ref _lastDownlinkAt, 0);
 
             var cts = _lifetimeCts;
             try
@@ -375,10 +425,13 @@ namespace TbsSdk.Push
                 throw new TbsApiException("SSE 建连失败: HTTP " + status, httpStatusCode: status);
             }
 
-            // 3. 流式消费事件流
+            // 3. 流式消费事件流。
+            // netstandard2.0 的 ReadLineAsync/ReadAsStreamAsync 无 CancellationToken 重载，
+            // 必须注册取消回调释放响应流，陈旧守卫/_lifetimeCts 才能打断阻塞中的下行读。
             using (response)
             using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
             using (var reader = new StreamReader(stream, Encoding.UTF8))
+            using (cancellationToken.Register(() => SafeDispose(response)))
             {
                 var parser = new SseEventParser();
                 while (true)
@@ -407,6 +460,11 @@ namespace TbsSdk.Push
 
         private void HandleEvent(SseEvent sseEvent)
         {
+            // 任意下行帧都是链路存活的直接证据：刷新活性并清零上行心跳失败计数。
+            // 上行 HTTP 偶发失败时只要下行仍可达，就不能判定会话已死而误关流。
+            Interlocked.Exchange(ref _lastDownlinkAt, NowMs());
+            Interlocked.Exchange(ref _heartbeatFailures, 0);
+
             switch (sseEvent.Event)
             {
                 case PushConstants.EventHello:
@@ -417,8 +475,7 @@ namespace TbsSdk.Push
                     SignalReceived?.Invoke();
                     break;
                 case PushConstants.EventPong:
-                    // 服务端对 PING 的应答：刷新活性时间戳，并采纳回带的推荐心跳值实现运行期自适应
-                    _lastPongAt = NowMs();
+                    // 服务端对 PING 的应答：采纳回带的推荐心跳值实现运行期自适应
                     var pongFrame = ParseFrame(sseEvent);
                     ApplyPongHeartbeatAdvice(pongFrame?.Payload);
                     FrameReceived?.Invoke(pongFrame);
@@ -431,6 +488,9 @@ namespace TbsSdk.Push
                     throw new TbsApiException("收到 SSE error 帧: " + sseEvent.Data);
                 default:
                     FrameReceived?.Invoke(ParseFrame(sseEvent));
+                    break;
+                case PushConstants.EventShutdown:
+                    HandleShutdown(sseEvent);
                     break;
             }
         }
@@ -446,9 +506,11 @@ namespace TbsSdk.Push
             }
 
             _sessionId = hello.SessionId;
-            _recommendedHeartbeatMillis = hello.HeartbeatIntervalMillis;
-            _recommendedHeartbeatDeadlineMillis = hello.HeartbeatDeadlineMillis;
-            _lastPongAt = NowMs();
+            Interlocked.Exchange(ref _recommendedHeartbeatMillis, hello.HeartbeatIntervalMillis ?? 0);
+            Interlocked.Exchange(ref _recommendedHeartbeatDeadlineMillis, hello.HeartbeatDeadlineMillis ?? 0);
+            Interlocked.Exchange(ref _lastDownlinkAt, NowMs());
+            Interlocked.Exchange(ref _heartbeatFailures, 0);
+            Interlocked.Exchange(ref _shutdownReconnectAt, 0);
             SubscribeAllRegistered();
             StartHeartbeat();
             _reconnectAttempts = 0;
@@ -580,32 +642,42 @@ namespace TbsSdk.Push
         }
 
         /// <summary>
-        /// 上行帧（fire-and-forget）：失败仅告警，不影响主流程（对齐前端行为）。
+        /// 上行帧：失败仅告警不抛异常，返回值指示是否被服务端受理（供心跳失败计数判定）。
         /// </summary>
-        private void UploadFrame(PushFrame frame)
+        private Task<bool> UploadFrameAsync(PushFrame frame)
         {
             var sessionId = _sessionId;
             if (string.IsNullOrEmpty(sessionId))
             {
-                return;
+                return Task.FromResult(false);
             }
 
             frame.Timestamp = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            var type = frame.Type;
+            var topic = frame.Topic;
 
-            Task.Run(async () =>
+            return Task.Run(async () =>
             {
                 try
                 {
                     await _http.PostAsync(PushConstants.SseUploadPath,
                         new PushUploadForm { SessionId = sessionId, Frame = frame },
                         null, new TbsRequestOptions { ExplicitToken = _token }).ConfigureAwait(false);
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     _options.Log(TbsSdkLogLevel.Warn,
-                        "[TbsSdk][push] 帧上行失败 type=" + frame.Type + " topic=" + frame.Topic + ": " + ex.Message);
+                        "[TbsSdk][push] 帧上行失败 type=" + type + " topic=" + topic + ": " + ex.Message);
+                    return false;
                 }
             });
+        }
+
+        /// <summary>上行帧 fire-and-forget（订阅/退订等无需感知结果）。</summary>
+        private void UploadFrame(PushFrame frame)
+        {
+            _ = UploadFrameAsync(frame);
         }
 
         // ---- 心跳与重连 ----
@@ -626,10 +698,10 @@ namespace TbsSdk.Push
         /// </summary>
         private TimeSpan ResolveHeartbeatInterval()
         {
-            var recommended = _recommendedHeartbeatMillis;
-            if (recommended.HasValue && recommended.Value > 0)
+            var recommended = Interlocked.Read(ref _recommendedHeartbeatMillis);
+            if (recommended > 0)
             {
-                return TimeSpan.FromMilliseconds(recommended.Value);
+                return TimeSpan.FromMilliseconds(recommended);
             }
             return _options.Push.HeartbeatInterval;
         }
@@ -669,14 +741,14 @@ namespace TbsSdk.Push
             {
                 return;
             }
-            var previous = _recommendedHeartbeatMillis;
+            var previous = Interlocked.Read(ref _recommendedHeartbeatMillis);
             if (interval.HasValue)
             {
-                _recommendedHeartbeatMillis = interval;
+                Interlocked.Exchange(ref _recommendedHeartbeatMillis, interval.Value);
             }
             if (deadline.HasValue)
             {
-                _recommendedHeartbeatDeadlineMillis = deadline;
+                Interlocked.Exchange(ref _recommendedHeartbeatDeadlineMillis, deadline.Value);
             }
             if (interval.HasValue && interval.Value != previous)
             {
@@ -690,31 +762,57 @@ namespace TbsSdk.Push
         {
             try
             {
-                // 会话不存在（尚未握手/已重连中）时跳过本轮心跳
-                if (string.IsNullOrEmpty(_sessionId))
+                // 会话不存在（尚未握手/已重连中）或处于服务端停机宽限期时跳过本轮心跳
+                if (string.IsNullOrEmpty(_sessionId) || Interlocked.Read(ref _shutdownReconnectAt) > 0)
                 {
                     return;
                 }
-                // 最迟心跳期限守卫：距上次收到 PONG 已超过后端回收点(deadline)，判定链路已陈旧
-                // （下行流半开而阻塞读未报错时尤为有效），打断本次连接以触发换票重连；deadline 未下发时不守卫
-                var deadline = _recommendedHeartbeatDeadlineMillis;
-                var last = _lastPongAt;
-                if (deadline.HasValue && deadline.Value > 0 && last > 0 &&
-                    NowMs() - last > deadline.Value)
+
+                // 链路陈旧守卫：下行静默时长超过服务端 deadline（未下发时用本地看门狗兜底）即打断本次连接。
+                // 任意下行帧都会刷新活性，故下行流半开而阻塞读未报错的场景也能被识别。
+                var deadline = Interlocked.Read(ref _recommendedHeartbeatDeadlineMillis);
+                if (deadline <= 0)
                 {
-                    _options.Log(TbsSdkLogLevel.Warn, "[TbsSdk][push] 距上次心跳超过最迟期限，判定链路陈旧，换票重连");
-                    _attemptCts?.Cancel();
+                    deadline = (long)_options.Push.DownlinkIdleTimeout.TotalMilliseconds;
+                }
+                var last = Interlocked.Read(ref _lastDownlinkAt);
+                if (deadline > 0 && last > 0 && NowMs() - last > deadline)
+                {
+                    _options.Log(TbsSdkLogLevel.Warn, "[TbsSdk][push] 下行长时间无帧，判定链路陈旧，换票重连");
+                    InvalidateAttempt();
                     return;
                 }
-                UploadFrame(new PushFrame
+
+                var pingStartedAt = NowMs();
+                _ = UploadFrameAsync(new PushFrame
                 {
                     Version = _options.Push.ProtocolVersion,
                     Type = PushConstants.FrameTypePing
+                }).ContinueWith(task =>
+                {
+                    if (task.Status == TaskStatus.RanToCompletion && task.Result)
+                    {
+                        Interlocked.Exchange(ref _heartbeatFailures, 0);
+                        return;
+                    }
+                    // 上行失败但期间收到过下行帧：会话仍活，仅上行链路问题，不判定会话已死
+                    if (Interlocked.Read(ref _lastDownlinkAt) >= pingStartedAt)
+                    {
+                        return;
+                    }
+                    var failures = Interlocked.Increment(ref _heartbeatFailures);
+                    var max = _options.Push.HeartbeatMaxFailures;
+                    if (max > 0 && failures >= max)
+                    {
+                        _options.Log(TbsSdkLogLevel.Warn,
+                            "[TbsSdk][push] 心跳连续失败且下行静默，判定会话已死，换票重连");
+                        InvalidateAttempt();
+                    }
                 });
             }
             catch (Exception ex)
             {
-                _options.Log(TbsSdkLogLevel.Warn, "[TbsSdk][push] 心跳上行失败: " + ex.Message);
+                _options.Log(TbsSdkLogLevel.Warn, "[TbsSdk][push] 心跳处理异常: " + ex.Message);
             }
         }
 
@@ -724,8 +822,82 @@ namespace TbsSdk.Push
             timer?.Dispose();
         }
 
+        /// <summary>
+        /// 处理服务端优雅停机通知：停心跳，并按载荷宽限期延迟换票重连，避免与停机窗口重叠。
+        /// </summary>
+        private void HandleShutdown(SseEvent sseEvent)
+        {
+            StopHeartbeat();
+            long graceMillis = 0;
+            var frame = ParseFrame(sseEvent);
+            var payload = frame?.Payload;
+            if (!string.IsNullOrEmpty(payload))
+            {
+                try
+                {
+                    using (var document = JsonDocument.Parse(payload))
+                    {
+                        var root = document.RootElement;
+                        if (root.ValueKind == JsonValueKind.Object &&
+                            root.TryGetProperty("graceMillis", out var graceElement) &&
+                            graceElement.ValueKind == JsonValueKind.Number &&
+                            graceElement.TryGetInt64(out var graceValue) && graceValue > 0)
+                        {
+                            graceMillis = graceValue;
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // 载荷非法时按无宽限期处理
+                }
+            }
+            var jitter = (long)_options.Push.ReconnectJitter.TotalMilliseconds;
+            var delay = graceMillis + (jitter > 0 ? (long)(_random.NextDouble() * jitter) : 0);
+            Interlocked.Exchange(ref _shutdownReconnectAt, NowMs() + delay);
+            _options.Log(TbsSdkLogLevel.Info,
+                "[TbsSdk][push] 收到服务端停机通知，宽限期 " + graceMillis + "ms，窗口内不重连");
+            FrameReceived?.Invoke(frame);
+        }
+
+        /// <summary>
+        /// 打断本次建连尝试的下行阻塞读以触发换票重连（不影响全局生命周期令牌）。
+        /// </summary>
+        private void InvalidateAttempt()
+        {
+            try
+            {
+                _attemptCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 尝试已结束，忽略并发释放
+            }
+        }
+
+        /// <summary>
+        /// 取消回调中安全释放响应流：netstandard2.0 的 ReadLineAsync 无令牌重载，
+        /// 只能靠释放流让阻塞读抛异常退出。
+        /// </summary>
+        private static void SafeDispose(System.Net.Http.HttpResponseMessage response)
+        {
+            try
+            {
+                response?.Dispose();
+            }
+            catch (Exception)
+            {
+                // 释放失败不影响重连流程
+            }
+        }
+
         private TimeSpan ComputeReconnectDelay()
         {
+            var shutdownAt = Interlocked.Exchange(ref _shutdownReconnectAt, 0);
+            if (shutdownAt > 0)
+            {
+                return TimeSpan.FromMilliseconds(Math.Max(0, shutdownAt - NowMs()));
+            }
             var push = _options.Push;
             var delay = Math.Min(
                 push.ReconnectMaxDelay.TotalMilliseconds,

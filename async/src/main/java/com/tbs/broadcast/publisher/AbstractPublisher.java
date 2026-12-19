@@ -38,7 +38,7 @@ public abstract class AbstractPublisher implements IPublisher {
 	}
 
 	@Override
-	public String getPushlisherId() {
+	public String getPublisherId() {
 		return publisherId;
 	}
 

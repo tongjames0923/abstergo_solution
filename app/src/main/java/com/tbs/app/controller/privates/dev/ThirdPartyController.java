@@ -4,7 +4,7 @@ import com.tbs.app.service.identity.IThirdPartyAppService;
 import com.tbs.app.web.AbstractCrudController;
 import com.tbs.common.data.PageVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonThirdPartyAppCriteria;
 import com.tbs.shared.pojo.entity.ThirdPartyAppEntity;
 import com.tbs.web.result.AjaxResult;

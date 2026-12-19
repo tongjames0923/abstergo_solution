@@ -81,6 +81,18 @@ namespace TbsSdk.Configuration
         /// <summary>心跳上行周期（须远小于后端空闲超时，默认 30s）。</summary>
         public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(30);
 
+        /// <summary>
+        /// 心跳上行连续失败阈值：失败且下行静默达此值即判定会话已死，换票重连（默认 3）。
+        /// <para>对齐前端 heartbeatMaxFailures；用于服务端未下发 deadline 时的半开连接兜底自愈。</para>
+        /// </summary>
+        public int HeartbeatMaxFailures { get; set; } = 3;
+
+        /// <summary>
+        /// 下行无数据看门狗：超过此时长未收到任何服务端帧即判定链路陈旧（默认 600s，对齐服务端会话回收点）。
+        /// <para>服务端 hello/PONG 下发 deadline 时以较小者为准；未下发时本项兜底，避免陈旧守卫完全失效。</para>
+        /// </summary>
+        public TimeSpan DownlinkIdleTimeout { get; set; } = TimeSpan.FromSeconds(600);
+
         /// <summary>重连退避基数。</summary>
         public TimeSpan ReconnectBaseDelay { get; set; } = TimeSpan.FromSeconds(1);
 

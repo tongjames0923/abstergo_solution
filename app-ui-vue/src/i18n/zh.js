@@ -567,7 +567,17 @@ export default {
     operation: '操作',
     clear: '清空缓存',
     refresh: '刷新',
-    confirmClear: '确定要清空所有缓存吗？'
+    confirmClear: '确定要清空所有缓存吗？',
+    manualEvict: '手动清除',
+    manualEvictTip: '直接输入缓存名称和键进行清除，键留空则清空整个缓存；缓存名称须与系统实际名称一致。',
+    cacheName: '缓存名称',
+    cacheNamePlaceholder: '请输入缓存名称',
+    evictKey: '缓存键（可选）',
+    evictKeyPlaceholder: '留空则清空整个缓存',
+    cacheNameRequired: '请输入缓存名称',
+    confirmManualEvict: '确定清除缓存「{name}」{keyTip}吗？此操作不可恢复！',
+    confirmManualEvictKey: '的键「{key}」',
+    confirmManualEvictAll: '的全部数据'
   },
 
   // 数据处理

@@ -1,7 +1,7 @@
 package com.tbs.app.web;
 
 import com.tbs.common.i18n.I18nUtil;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.sql.criteria.IQueryCriteria;
 import com.tbs.sql.model.query.QueryPageModel;
 import com.tbs.web.BaseController;

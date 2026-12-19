@@ -1,20 +1,16 @@
 package com.tbs.app.controller.privates;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.service.role.ISystemRoleService;
 import com.tbs.app.web.AbstractCrudController;
 import com.tbs.common.data.PageVO;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.enums.SystemRoleFlagEnum;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonSystemRoleQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemRoleEntity;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.uitl.AjaxUtil;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -22,6 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 权限管理控制器

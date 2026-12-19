@@ -1,8 +1,14 @@
 package com.tbs.broadcast.rabbitmq.property;
 
+import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
+import com.tbs.mq.v2.core.IMqRecorder;
+import com.tbs.rabbitmq.support.MqConsumerProperties;
+import jakarta.annotation.PostConstruct;
 import lombok.Data;
+import org.springframework.amqp.core.Message;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
+
+import java.util.UUID;
 
 /**
  * RabbitMQ配置属性类
@@ -15,12 +21,11 @@ import org.springframework.stereotype.Component;
  */
 @ConfigurationProperties("tbs.rabbitmq")
 @Data
-@Component
 public class RabbitMqProperty {
     /**
      * 交换机名称
      */
-    private String exchangeName = "tbs.broadcast.exchange";
+    private String exchangeName = "tbs.broadcast.fanout.exchange";
 
     /**
      * 队列名称
@@ -33,7 +38,12 @@ public class RabbitMqProperty {
     private String routingKey = "tbs.broadcast.routing.key";
 
     /**
-     * 节点ID
+	 * 交换机类型：广播链路使用扇出交换机，每个实例绑定独立队列
+	 */
+	private MqConsumerProperties.ExchangeType exchangeType = MqConsumerProperties.ExchangeType.FANOUT;
+
+	/**
+     * 节点ID，为空时启动时自动生成UUID
      */
     private String nodeId;
 
@@ -48,6 +58,11 @@ public class RabbitMqProperty {
     private Long recorderId = 10003L;
 
     /**
+	 * 广播消息记录器实现类，需实现IMqRecorder且提供public无参构造；为空时使用InMemoryMqRecorder
+	 */
+	private Class<? extends IMqRecorder<Message, SimpleDistributedAcceptedPublishResult>> recorderImpl;
+
+	/**
      * 消息TTL（毫秒），默认60秒
      */
     private long messageTtl = 60000;
@@ -71,5 +86,15 @@ public class RabbitMqProperty {
      * 死信队列名称
      */
     private String deadLetterQueue;
+
+	/**
+	 * 节点ID缺省时生成UUID，保证每个实例拥有独立的广播队列名
+	 */
+	@PostConstruct
+	public void initNodeId() {
+		if (nodeId == null || nodeId.trim().isEmpty()) {
+			nodeId = UUID.randomUUID().toString();
+		}
+	}
 
 }
