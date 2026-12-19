@@ -8,6 +8,7 @@ import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.exception.MqConsumeException;
 import com.tbs.shared.mapper.SystemOperateMapper;
 import com.tbs.shared.pojo.entity.SystemOperateRecordEntity;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -182,6 +183,13 @@ public class LoggingRecordConsumer implements IMqConsumer<LoggingRecordForm> {
                 }
             }
         }
+    }
+
+    @PreDestroy
+    public void destroy() {
+        log.info("[MQ-v2][log] destroy, flush buffer");
+        flushBuffer();
+        log.info("[MQ-v2][log] destroy, done");
     }
 
     /**

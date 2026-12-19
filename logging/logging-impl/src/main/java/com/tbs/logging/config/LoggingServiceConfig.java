@@ -8,7 +8,10 @@ import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.logging.impl.DbLogExtractor;
 import com.tbs.logging.impl.RemoteTableDataOperator;
 import com.tbs.logging.impl.SimpleSystemLogServiceImpl;
-import com.tbs.logging.v2.*;
+import com.tbs.logging.v2.LoggingRecordConsumer;
+import com.tbs.logging.v2.LoggingRecordMessageProcessor;
+import com.tbs.logging.v2.LoggingRecordMessageReceiver;
+import com.tbs.logging.v2.LoggingRecordRabbitMqContext;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
@@ -116,20 +119,6 @@ public class LoggingServiceConfig {
         LoggingRecordConsumer consumer = new LoggingRecordConsumer(mapper);
         loggingRecordConsumerRegistry.register(consumer, LoggingRecordForm.class);
         return consumer;
-    }
-
-    /**
-     * 日志记录缓冲刷库后台任务：实现 IBackgroundJob，由外部调度平台按周期触发刷库
-     *
-     * @param loggingRecordConsumer 日志记录消费者
-     * @return 刷库后台任务
-     */
-    @Bean
-    @DubboService
-    @DependsOn("loggingRecordConsumer")
-    public LoggingRecordFlushBackgroundJob loggingRecordFlushBackgroundJob(
-        LoggingRecordConsumer loggingRecordConsumer) {
-        return new LoggingRecordFlushBackgroundJob(loggingRecordConsumer);
     }
 
     /**
