@@ -1,12 +1,12 @@
 package com.tbs.app.intercept;
 
-import com.tbs.logging.annotation.NoLog;
 import com.tbs.common.FeatureManager;
 import com.tbs.common.data.ValueWrapper;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.error.IExceptionLevel;
 import com.tbs.common.util.base.BeanUtil;
 import com.tbs.common.util.base.JsonUtils;
+import com.tbs.logging.annotation.NoLog;
 import com.tbs.logging.core.ILogRecorder;
 import com.tbs.logging.core.ILoggingContextApplier;
 import com.tbs.logging.core.ILoggingContextResolver;
@@ -14,14 +14,21 @@ import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.shared.pojo.entity.SystemOperateRecordEntity;
 import com.tbs.web.BaseController;
 import com.tbs.web.gate.intercept.IApiInvokeInterceptor;
+import jakarta.annotation.Resource;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.Resource;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 系统操作拦截器实现类
@@ -114,7 +121,40 @@ public class SystemOperateInterceptor implements IApiInvokeInterceptor {
     @Resource
     private FeatureManager featureManager;
 
-
+    /**
+     * 脱敏拦截参数
+     * <p>
+     * 文件、Servlet请求响应与流对象无法安全序列化（会抛异常或写入巨量二进制），
+     * 统一降级为可读摘要后记录；其余参数原样保留，保证既有接口日志不受影响
+     * </p>
+     *
+     * @param args 原始方法参数
+     * @return 可安全序列化的参数数组
+     */
+    private Object[] sanitizeArgs(Object[] args) {
+        if (args == null) {
+            return null;
+        }
+        Object[] sanitized = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            Object arg = args[i];
+            if (arg instanceof MultipartFile) {
+                MultipartFile file = (MultipartFile)arg;
+                Map<String, Object> summary = new LinkedHashMap<>(4);
+                summary.put("fileName", file.getOriginalFilename());
+                summary.put("size", file.getSize());
+                summary.put("contentType", file.getContentType());
+                sanitized[i] = summary;
+            } else if (arg instanceof ServletRequest || arg instanceof ServletResponse) {
+                sanitized[i] = "[servlet]";
+            } else if (arg instanceof InputStream || arg instanceof OutputStream || arg instanceof byte[]) {
+                sanitized[i] = "[binary]";
+            } else {
+                sanitized[i] = arg;
+            }
+        }
+        return sanitized;
+    }
 
     /**
      * 方法调用前拦截处理
@@ -143,7 +183,7 @@ public class SystemOperateInterceptor implements IApiInvokeInterceptor {
         record.setOperateType(context.getTarget().getClass().getTypeName() + "." + context.getMethod().getName());
         record.setOperateTime(new Date());
         record.setOperateDesc(baseController.getBusinessName());
-        record.setOperateParam(JsonUtils.toJSONString(context.getArgs()));
+        record.setOperateParam(JsonUtils.toJSONString(sanitizeArgs(context.getArgs())));
         // 环境维度信息（链路追踪ID、操作用户、IP、请求URL与方法）经上下文链路统一回填
         loggingContextApplier.apply(loggingContextResolver.resolveCurrent(), record);
         operateContext.setOperateRecord(record);

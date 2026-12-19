@@ -64,6 +64,19 @@ export function listObjects(params) {
 }
 
 /**
+ * 分页查询孤儿对象（只读比对存储与登记台账，不提供删除）
+ * @param {Object} params - { prefix, marker, bucket }
+ * @returns {Promise} 孤儿对象分页结果（含 objects/truncated/nextMarker）
+ */
+export function listOrphanObjects(params) {
+  return request({
+    url: '/private/oss/orphan-objects',
+    method: 'get',
+    params
+  })
+}
+
+/**
  * 获取对象元数据
  * @param {string} objectKey - 存储对象键
  * @param {string} [bucket] - 存储桶
@@ -212,6 +225,19 @@ export function getDownloadCode(code) {
 export function updateDownloadCode(data) {
   return request({
     url: '/private/oss/download-code/update',
+    method: 'post',
+    data
+  })
+}
+
+/**
+ * 置换下载码关联的文件（下载码保持不变）
+ * @param {Object} data - { code, objectKey, bucket? }
+ * @returns {Promise} 置换结果（旧桶、旧对象键与置换后的下载码信息）
+ */
+export function replaceDownloadCodeFile(data) {
+  return request({
+    url: '/private/oss/download-code/replaceFile',
     method: 'post',
     data
   })

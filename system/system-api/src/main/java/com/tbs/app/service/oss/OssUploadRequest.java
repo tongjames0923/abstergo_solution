@@ -53,4 +53,9 @@ public class OssUploadRequest {
      * 上传任务ID（可选，指定后服务端采集写入对象存储的实时进度，供轮询查询）
      */
     private String taskId;
+
+    /**
+     * 业务类型标识（可选，用于区分上传来源，随对象登记入库）
+     */
+    private String bizType;
 }
