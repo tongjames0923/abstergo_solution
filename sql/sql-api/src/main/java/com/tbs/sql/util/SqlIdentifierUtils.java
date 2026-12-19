@@ -3,6 +3,7 @@ package com.tbs.sql.util;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.sql.dialect.IIdentifierQuoter;
 import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.SqlDialectResolver;
 import com.tbs.sql.enums.IdentifierQuoting;
 
 import java.util.Locale;
@@ -96,13 +97,21 @@ public final class SqlIdentifierUtils {
     }
 
     /**
-     * 取当前方言的标识符引用器，容器未就绪时退化为 ANSI。
+     * 取当前数据源对应方言的标识符引用器，容器未就绪或无法解析方言时退化为 ANSI。
      *
      * @return 引用器
      */
     public static IIdentifierQuoter current() {
-        SqlDialect dialect = SpringUtil.getBeanSafe(SqlDialect.class, IGNORE);
-        return dialect == null ? IdentifierQuoting.ANSI : dialect.getIdentifierQuoter();
+        SqlDialectResolver resolver = SpringUtil.getBeanSafe(SqlDialectResolver.class, IGNORE);
+        if (resolver == null) {
+            return IdentifierQuoting.ANSI;
+        }
+        try {
+            SqlDialect dialect = resolver.currentDialect();
+            return dialect == null ? IdentifierQuoting.ANSI : dialect.getIdentifierQuoter();
+        } catch (RuntimeException e) {
+            return IdentifierQuoting.ANSI;
+        }
     }
 
     /**

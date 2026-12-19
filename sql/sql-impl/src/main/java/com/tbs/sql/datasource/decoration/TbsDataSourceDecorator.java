@@ -1,27 +1,20 @@
 package com.tbs.sql.datasource.decoration;
 
 import com.tbs.sql.datasource.model.JdbcConnectionContext;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import javax.sql.DataSource;
-import java.io.PrintWriter;
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.SQLFeatureNotSupportedException;
-import java.util.logging.Logger;
 
 /**
- * DataSource 装饰器：对容器内的目标数据源做透明包装，
+ * DataSource 装饰器：基于 {@link DelegatingDataSource} 包装目标数据源，
  * 在 {@code getConnection} 系方法入口执行连接级拦截，并返回携带
- * 语句级拦截能力的 {@link Connection} 动态代理。
+ * 语句级拦截能力的手写 {@link Connection} 包装器。
  *
- * <h3>兼容性红线</h3>
- * <ul>
- *   <li>{@code unwrap} / {@code isWrapperFor} / {@code getParentLogger} 等元数据方法严格透传，
- *       保证 Hikari 连接池健康检查与 Spring 事务同步器行为不被破坏</li>
- *   <li>{@code equals} / {@code hashCode} 委托目标对象，避免池化连接的身份判定异常</li>
- *   <li>装饰为幂等包装：重复包装由 {@link DataSourceDecorationPostProcessor} 防御</li>
- * </ul>
+ * <p>元数据与委托方法由父类原样转发（{@code unwrap}、{@code getParentLogger} 等）；
+ * 数据源标识优先取目标 Bean 名称。装饰为幂等包装，由
+ * {@link DataSourceDecorationPostProcessor} 防御重复包装。</p>
  *
  * <h3>能力边界</h3>
  * <p>仅做拦截裁决，不改写 SQL、不获取参数值、不做多数据源路由。</p>
@@ -29,12 +22,7 @@ import java.util.logging.Logger;
  * @author abstergo
  * @since 1.0.0
  */
-public class TbsDataSourceDecorator implements DataSource {
-
-    /**
-     * 被装饰的目标数据源
-     */
-    private final DataSource target;
+public class TbsDataSourceDecorator extends DelegatingDataSource {
 
     /**
      * 拦截器链
@@ -47,6 +35,16 @@ public class TbsDataSourceDecorator implements DataSource {
     private final String dataSourceId;
 
     /**
+     * 构造数据源装饰器，按目标数据源自动解析数据源标识。
+     *
+     * @param target 被装饰的目标数据源
+     * @param chain  拦截器链
+     */
+    public TbsDataSourceDecorator(DataSource target, InterceptorChain chain) {
+        this(target, chain, resolveDataSourceId(target));
+    }
+
+    /**
      * 构造数据源装饰器。
      *
      * @param target       被装饰的目标数据源
@@ -54,69 +52,34 @@ public class TbsDataSourceDecorator implements DataSource {
      * @param dataSourceId 数据源标识，透传给拦截上下文
      */
     public TbsDataSourceDecorator(DataSource target, InterceptorChain chain, String dataSourceId) {
-        this.target = target;
+        super(target);
         this.chain = chain;
         this.dataSourceId = dataSourceId;
     }
 
     @Override
     public Connection getConnection() throws SQLException {
-        return acquireConnection(null, () -> target.getConnection());
+        return acquireConnection(null, () -> getTargetDataSource().getConnection());
     }
 
     @Override
     public Connection getConnection(String username, String password) throws SQLException {
-        return acquireConnection(username, () -> target.getConnection(username, password));
-    }
-
-    @Override
-    public PrintWriter getLogWriter() throws SQLException {
-        return target.getLogWriter();
-    }
-
-    @Override
-    public void setLogWriter(PrintWriter out) throws SQLException {
-        target.setLogWriter(out);
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) throws SQLException {
-        target.setLoginTimeout(seconds);
-    }
-
-    @Override
-    public int getLoginTimeout() throws SQLException {
-        return target.getLoginTimeout();
-    }
-
-    @Override
-    public Logger getParentLogger() throws SQLFeatureNotSupportedException {
-        return target.getParentLogger();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-        return target.unwrap(iface);
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) throws SQLException {
-        return target.isWrapperFor(iface);
+        return acquireConnection(username, () -> getTargetDataSource().getConnection(username, password));
     }
 
     @Override
     public boolean equals(Object obj) {
-        return target.equals(obj);
+        return getTargetDataSource().equals(obj);
     }
 
     @Override
     public int hashCode() {
-        return target.hashCode();
+        return getTargetDataSource().hashCode();
     }
 
     @Override
     public String toString() {
-        return "TbsDataSourceDecorator[" + target + "]";
+        return "TbsDataSourceDecorator[" + getTargetDataSource() + "]";
     }
 
     /**
@@ -146,19 +109,27 @@ public class TbsDataSourceDecorator implements DataSource {
     }
 
     /**
-     * 将真实连接包装为携带语句级拦截的动态代理。
+     * 解析数据源标识：优先取目标 Bean 名称，其次取目标类简名。
+     *
+     * @param dataSource 目标数据源
+     * @return 数据源标识
+     */
+    private static String resolveDataSourceId(DataSource dataSource) {
+        if (dataSource instanceof DataSourceDecorationPostProcessor.NamedDataSource named) {
+            return named.getBeanName();
+        }
+        return dataSource.getClass().getSimpleName();
+    }
+
+    /**
+     * 将真实连接包装为手写 Connection 装饰器。
      *
      * @param connection 真实连接
      * @param context    连接获取上下文，供 close() 时回调归还
-     * @return 代理连接
+     * @return 包装后的连接
      */
     private Connection wrapConnection(Connection connection, JdbcConnectionContext context) {
-        Class<?>[] interfaces = connection.getClass().getInterfaces();
-        if (interfaces.length == 0) {
-            interfaces = new Class<?>[]{Connection.class};
-        }
-        return (Connection) Proxy.newProxyInstance(connection.getClass().getClassLoader(),
-                interfaces, new ConnectionInvocationHandler(connection, chain, dataSourceId, context));
+        return new TbsConnectionDecorator(connection, chain, dataSourceId, context);
     }
 
     /**

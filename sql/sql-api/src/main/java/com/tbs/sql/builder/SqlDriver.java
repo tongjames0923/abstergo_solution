@@ -1,15 +1,6 @@
 package com.tbs.sql.builder;
 
-import com.tbs.sql.model.group.GroupModel;
-import com.tbs.sql.model.limit.LimitModel;
-import com.tbs.sql.model.order.OrderInfo;
-import com.tbs.sql.model.select.SelectInfoModel;
-import com.tbs.sql.model.where.WhereCompose;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-import java.util.List;
+import com.tbs.sql.model.query.SqlQueryData;
 
 /**
  * SQL驱动接口，负责从上下文中提取SQL查询数据。
@@ -59,17 +50,6 @@ import java.util.List;
  * @see EntitySqlDriver
  */
 public interface SqlDriver {
-    @Data
-    @AllArgsConstructor
-    @NoArgsConstructor
-    final class SqlQueryData {
-        private ISqlBuildContext context;
-        private SelectInfoModel selectInfo;
-        private List<GroupModel> sqlGroups;
-        private LimitModel sqlLimit;
-        private List<OrderInfo> sqlOrders;
-        private WhereCompose sqlWhereInfo;
-    }
 
     /**
      * 从SQL构建上下文中提取SQL查询数据。

@@ -3,8 +3,11 @@ package com.tbs.sql.mapper.impl;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.framework.SpringUtil;
+import com.tbs.sql.datasource.context.SqlSourceContext;
 import com.tbs.sql.dialect.IInsertExtractor;
+import com.tbs.sql.dialect.ResolvedSqlDialect;
 import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.SqlDialectResolver;
 import com.tbs.sql.mapper.GenericMapper;
 import com.tbs.sql.mapper.MapperEntityTypeResolver;
 import com.tbs.sql.metadata.EntityColumnMetadata;
@@ -13,6 +16,8 @@ import com.tbs.sql.metadata.EntityTableMetadata;
 import com.tbs.sql.util.SqlIdentifierUtils;
 import com.tbs.sql.util.SqlJdbcTypeUtils;
 import org.apache.ibatis.builder.annotation.ProviderContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,6 +58,11 @@ import java.util.function.Supplier;
  */
 public class GenericSqlProvider {
 
+    /**
+     * 日志记录器
+     */
+    private static final Logger log = LoggerFactory.getLogger(GenericSqlProvider.class);
+
     /** 静态语句 SQL 缓存，键为“实体类全名#方法标识”，仅存放对同一实体类文本恒定的语句 */
     private static final Map<String, String> staticSqlCache = new ConcurrentHashMap<>();
 
@@ -65,8 +75,8 @@ public class GenericSqlProvider {
     public String insert(ProviderContext context, Map<String, Object> params) {
         Object entity = params.get("entity");
         EntityTableMetadata metadata = resolveMetadata(context, entity);
-        return cachedStaticSql(metadata, "insert",
-            () -> buildSingleInsert(metadata, metadata.getColumns(), "entity"));
+        return withSource(metadata, () -> cachedStaticSql(metadata, "insert",
+            () -> buildSingleInsert(metadata, metadata.getColumns(), "entity")));
     }
 
     /**
@@ -78,13 +88,15 @@ public class GenericSqlProvider {
     public String insertSelective(ProviderContext context, Map<String, Object> params) {
         Object entity = params.get("entity");
         EntityTableMetadata metadata = resolveMetadata(context, entity);
-        List<EntityColumnMetadata> columns = new ArrayList<>();
-        for (EntityColumnMetadata column : metadata.getColumns()) {
-            if (readValue(column, entity) != null) {
-                columns.add(column);
+        return withSource(metadata, () -> {
+            List<EntityColumnMetadata> columns = new ArrayList<>();
+            for (EntityColumnMetadata column : metadata.getColumns()) {
+                if (readValue(column, entity) != null) {
+                    columns.add(column);
+                }
             }
-        }
-        return buildSingleInsert(metadata, columns, "entity");
+            return buildSingleInsert(metadata, columns, "entity");
+        });
     }
 
     /**
@@ -97,14 +109,16 @@ public class GenericSqlProvider {
         List<?> records = (List<?>)params.get("records");
         AssertUtil.isTrue(records == null || records.isEmpty(), "批量插入的records不能为空，请使用insertList");
         EntityTableMetadata metadata = EntityMetadataExtractor.pullTableMetadata(records.get(0).getClass());
-        List<String> columns = new ArrayList<>(metadata.getColumns().size());
-        List<String> properties = new ArrayList<>(metadata.getColumns().size());
-        for (EntityColumnMetadata column : metadata.getColumns()) {
-            columns.add(SqlIdentifierUtils.column(column.getColumn()));
-            properties.add(SqlJdbcTypeUtils.withJdbcType(column.getProperty(), column));
-        }
-        IInsertExtractor extractor = getDialect().getInsertExtractor();
-        return extractor.buildBatchInsert(metadata.getTableName(), columns, properties, records.size());
+        return withSource(metadata, () -> {
+            List<String> columns = new ArrayList<>(metadata.getColumns().size());
+            List<String> properties = new ArrayList<>(metadata.getColumns().size());
+            for (EntityColumnMetadata column : metadata.getColumns()) {
+                columns.add(SqlIdentifierUtils.column(column.getColumn()));
+                properties.add(SqlJdbcTypeUtils.withJdbcType(column.getProperty(), column));
+            }
+            IInsertExtractor extractor = getDialect().getInsertExtractor();
+            return extractor.buildBatchInsert(metadata.getTableName(), columns, properties, records.size());
+        });
     }
 
     /**
@@ -115,8 +129,8 @@ public class GenericSqlProvider {
      */
     public String selectByPrimaryKey(ProviderContext context, Map<String, Object> params) {
         EntityTableMetadata metadata = resolveMetadata(context, null);
-        return cachedStaticSql(metadata, "selectByPrimaryKey",
-            () -> buildSelect(metadata, buildPrimaryKeyCondition(metadata)));
+        return withSource(metadata, () -> cachedStaticSql(metadata, "selectByPrimaryKey",
+            () -> buildSelect(metadata, buildPrimaryKeyCondition(metadata))));
     }
 
     /**
@@ -129,7 +143,7 @@ public class GenericSqlProvider {
         List<?> idList = (List<?>)params.get("idList");
         AssertUtil.isTrue(idList == null || idList.isEmpty(), "分批查询的idList不能为空，请使用selectByIdList");
         EntityTableMetadata metadata = resolveMetadata(context, null);
-        return buildSelect(metadata, buildInCondition(metadata, idList.size()));
+        return withSource(metadata, () -> buildSelect(metadata, buildInCondition(metadata, idList.size())));
     }
 
     /**
@@ -141,7 +155,8 @@ public class GenericSqlProvider {
     public String select(ProviderContext context, Map<String, Object> params) {
         Object entity = params.get("entity");
         EntityTableMetadata metadata = resolveMetadata(context, entity);
-        return buildSelect(metadata, buildEntityCondition(metadata, "entity", entity));
+        return withSource(metadata,
+            () -> buildSelect(metadata, buildEntityCondition(metadata, "entity", entity)));
     }
 
     /**
@@ -153,12 +168,14 @@ public class GenericSqlProvider {
     public String selectCount(ProviderContext context, Map<String, Object> params) {
         Object entity = params.get("entity");
         EntityTableMetadata metadata = resolveMetadata(context, entity);
-        String condition = buildEntityCondition(metadata, "entity", entity);
-        StringBuilder builder = new StringBuilder("SELECT COUNT(*) FROM ").append(metadata.getTableName());
-        if (!condition.isEmpty()) {
-            builder.append(" WHERE ").append(condition);
-        }
-        return builder.toString();
+        return withSource(metadata, () -> {
+            String condition = buildEntityCondition(metadata, "entity", entity);
+            StringBuilder builder = new StringBuilder("SELECT COUNT(*) FROM ").append(metadata.getTableName());
+            if (!condition.isEmpty()) {
+                builder.append(" WHERE ").append(condition);
+            }
+            return builder.toString();
+        });
     }
 
     /**
@@ -173,8 +190,8 @@ public class GenericSqlProvider {
         EntityColumnMetadata idColumn = requireIdColumn(metadata);
         AssertUtil.notNull(readValue(idColumn, entity),
             "更新" + metadata.getTableName() + "时主键" + idColumn.getProperty() + "不能为空");
-        return cachedStaticSql(metadata, "updateByPrimaryKey",
-            () -> buildUpdate(metadata, metadata.getColumns()));
+        return withSource(metadata, () -> cachedStaticSql(metadata, "updateByPrimaryKey",
+            () -> buildUpdate(metadata, metadata.getColumns())));
     }
 
     /**
@@ -189,13 +206,15 @@ public class GenericSqlProvider {
         EntityColumnMetadata idColumn = requireIdColumn(metadata);
         AssertUtil.notNull(readValue(idColumn, entity),
             "更新" + metadata.getTableName() + "时主键" + idColumn.getProperty() + "不能为空");
-        List<EntityColumnMetadata> columns = new ArrayList<>();
-        for (EntityColumnMetadata column : metadata.getColumns()) {
-            if (readValue(column, entity) != null) {
-                columns.add(column);
+        return withSource(metadata, () -> {
+            List<EntityColumnMetadata> columns = new ArrayList<>();
+            for (EntityColumnMetadata column : metadata.getColumns()) {
+                if (readValue(column, entity) != null) {
+                    columns.add(column);
+                }
             }
-        }
-        return buildUpdate(metadata, columns);
+            return buildUpdate(metadata, columns);
+        });
     }
 
     /**
@@ -206,8 +225,9 @@ public class GenericSqlProvider {
      */
     public String deleteByPrimaryKey(ProviderContext context, Map<String, Object> params) {
         EntityTableMetadata metadata = resolveMetadata(context, null);
-        return cachedStaticSql(metadata, "deleteByPrimaryKey", () -> getDialect().getDeleteExtractor()
-            .buildDelete(metadata.getTableName(), buildPrimaryKeyCondition(metadata)));
+        return withSource(metadata, () -> cachedStaticSql(metadata, "deleteByPrimaryKey",
+            () -> getDialect().getDeleteExtractor()
+                .buildDelete(metadata.getTableName(), buildPrimaryKeyCondition(metadata))));
     }
 
     /**
@@ -219,8 +239,10 @@ public class GenericSqlProvider {
     public String delete(ProviderContext context, Map<String, Object> params) {
         Object entity = params.get("entity");
         EntityTableMetadata metadata = resolveMetadata(context, entity);
-        String condition = buildEntityCondition(metadata, "entity", entity);
-        return getDialect().getDeleteExtractor().buildDelete(metadata.getTableName(), condition);
+        return withSource(metadata, () -> {
+            String condition = buildEntityCondition(metadata, "entity", entity);
+            return getDialect().getDeleteExtractor().buildDelete(metadata.getTableName(), condition);
+        });
     }
 
     /**
@@ -233,7 +255,8 @@ public class GenericSqlProvider {
         List<?> idList = (List<?>)params.get("idList");
         AssertUtil.isTrue(idList == null || idList.isEmpty(), "分批删除的idList不能为空，请使用deleteByIdList");
         EntityTableMetadata metadata = resolveMetadata(context, null);
-        return getDialect().getDeleteExtractor().buildDelete(metadata.getTableName(), buildInCondition(metadata, idList.size()));
+        return withSource(metadata, () -> getDialect().getDeleteExtractor()
+            .buildDelete(metadata.getTableName(), buildInCondition(metadata, idList.size())));
     }
 
     /**
@@ -349,8 +372,28 @@ public class GenericSqlProvider {
      * @return 缓存的 SQL 文本
      */
     private String cachedStaticSql(EntityTableMetadata metadata, String method, Supplier<String> sqlBuilder) {
-        return staticSqlCache.computeIfAbsent(metadata.getEntityClass().getName() + '#' + method,
-            key -> sqlBuilder.get());
+        ResolvedSqlDialect resolved = getResolvedDialect();
+        String dialectName = resolved == null || resolved.getDialectName() == null
+            ? "" : resolved.getDialectName();
+        String key = dialectName + '#' + metadata.getEntityClass().getName() + '#' + method;
+        return staticSqlCache.computeIfAbsent(key, ignored -> sqlBuilder.get());
+    }
+
+    /**
+     * 在实体数据源标识上下文中执行 SQL 文本生成。
+     *
+     * @param metadata 实体表元数据
+     * @param action   生成动作
+     * @return 生成的 SQL 文本
+     */
+    private String withSource(EntityTableMetadata metadata, Supplier<String> action) {
+        String entityClassName = metadata.getEntityClass() == null ? null : metadata.getEntityClass().getName();
+        String dataSourceId = metadata.getDataSourceId() == null ? "default" : metadata.getDataSourceId();
+        log.debug("GenericSqlProvider开始生成SQL：entityClass={}, dataSourceId={}", entityClassName, dataSourceId);
+        String sql = SqlSourceContext.callWith(metadata.getDataSourceId(), action);
+        log.debug("GenericSqlProvider生成SQL完成：entityClass={}, dataSourceId={}, sql={}",
+            entityClassName, dataSourceId, sql);
+        return sql;
     }
 
     /**
@@ -446,11 +489,20 @@ public class GenericSqlProvider {
     }
 
     /**
-     * 获取当前数据库方言。
+     * 获取当前数据源对应的方言解析结果。
+     *
+     * @return 方言解析结果
+     */
+    private ResolvedSqlDialect getResolvedDialect() {
+        return SpringUtil.getBean(SqlDialectResolver.class).current();
+    }
+
+    /**
+     * 获取当前数据源对应的数据库方言。
      *
      * @return 方言实例
      */
     private SqlDialect getDialect() {
-        return SpringUtil.getBean(SqlDialect.class);
+        return getResolvedDialect().getDialect();
     }
 }

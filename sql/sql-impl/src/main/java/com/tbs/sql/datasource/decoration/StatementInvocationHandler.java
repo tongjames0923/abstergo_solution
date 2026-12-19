@@ -1,5 +1,6 @@
 package com.tbs.sql.datasource.decoration;
 
+import com.tbs.common.util.base.StrUtil;
 import com.tbs.sql.datasource.model.JdbcExecuteContext;
 import com.tbs.sql.datasource.model.SqlCommandKind;
 
@@ -12,9 +13,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Statement 动态代理调用处理器：在 execute 系方法调用前执行 SQL 级拦截裁决，
- * 并在执行结束后回调观测钩子（SQL、耗时、异常），同时维护批量语句
- * （addBatch / executeBatch）的 SQL 记录。
+ * Statement 动态代理调用处理器：在 execute 系方法调用前执行 SQL 级拦截裁决， 并在执行结束后回调观测钩子（SQL、耗时、异常），同时维护批量语句 （addBatch / executeBatch）的 SQL
+ * 记录。
  *
  * <h3>拦截点</h3>
  * <ul>
@@ -65,8 +65,8 @@ public class StatementInvocationHandler implements InvocationHandler {
      * @param dataSourceId 数据源标识
      * @param preparedSql  预编译时已知的 SQL 文本，无则传 null
      */
-    public StatementInvocationHandler(Statement target, InterceptorChain chain,
-                                      String dataSourceId, String preparedSql) {
+    public StatementInvocationHandler(Statement target, InterceptorChain chain, String dataSourceId,
+        String preparedSql) {
         this.target = target;
         this.chain = chain;
         this.dataSourceId = dataSourceId;
@@ -84,7 +84,7 @@ public class StatementInvocationHandler implements InvocationHandler {
         }
         if ("addBatch".equals(methodName)) {
             if (args != null && args.length > 0 && args[0] instanceof String) {
-                batchSqls.add((String) args[0]);
+                batchSqls.add((String)args[0]);
             } else if (preparedSql != null) {
                 batchSqls.add(preparedSql);
             }
@@ -133,8 +133,7 @@ public class StatementInvocationHandler implements InvocationHandler {
     }
 
     /**
-     * 反射调用真实语句方法，并解开 {@link InvocationTargetException} 包装，
-     * 保持 JDBC 原生异常类型不被动态代理再次包裹。
+     * 反射调用真实语句方法，并解开 {@link InvocationTargetException} 包装， 保持 JDBC 原生异常类型不被动态代理再次包裹。
      *
      * @param method 被调用的语句方法
      * @param args   方法入参
@@ -158,12 +157,13 @@ public class StatementInvocationHandler implements InvocationHandler {
      * @param error      执行异常，成功时为 null
      */
     private void completeExecution(String sql, boolean batch, long startNanos, Throwable error) {
-        if (sql == null) {
+        if (StrUtil.isEmpty(sql)) {
             return;
         }
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-        chain.completeExecution(new JdbcExecuteContext(sql, SqlCommandKind.of(sql),
-                dataSourceId, Thread.currentThread().getName(), batch), elapsedMillis, error);
+        chain.completeExecution(
+            new JdbcExecuteContext(sql, SqlCommandKind.of(sql), dataSourceId, Thread.currentThread().getName(), batch),
+            elapsedMillis, error);
     }
 
     /**
@@ -185,10 +185,10 @@ public class StatementInvocationHandler implements InvocationHandler {
      * @return true 表示执行方法
      */
     private boolean isExecuteMethod(String methodName) {
-        return "execute".equals(methodName)
-                || "executeQuery".equals(methodName)
-                || "executeUpdate".equals(methodName)
-                || "executeLargeUpdate".equals(methodName);
+        return "execute".equals(methodName) ||
+            "executeQuery".equals(methodName) ||
+            "executeUpdate".equals(methodName) ||
+            "executeLargeUpdate".equals(methodName);
     }
 
     /**
@@ -199,14 +199,13 @@ public class StatementInvocationHandler implements InvocationHandler {
      */
     private String extractSql(Object[] args) {
         if (args != null && args.length > 0 && args[0] instanceof String) {
-            return (String) args[0];
+            return (String)args[0];
         }
         return preparedSql;
     }
 
     /**
-     * 判断当前执行是否处于批量上下文（executeBatch 经批量记录路径处理，
-     * 普通 execute 方法在批量累积未清空时同样标记为批量）。
+     * 判断当前执行是否处于批量上下文（executeBatch 经批量记录路径处理， 普通 execute 方法在批量累积未清空时同样标记为批量）。
      *
      * @return true 表示批量上下文
      */
@@ -224,8 +223,9 @@ public class StatementInvocationHandler implements InvocationHandler {
         if (sql == null) {
             return;
         }
-        chain.checkExecution(new JdbcExecuteContext(sql, SqlCommandKind.of(sql),
-                dataSourceId, Thread.currentThread().getName(), isBatch));
+        chain.checkExecution(
+            new JdbcExecuteContext(sql, SqlCommandKind.of(sql), dataSourceId, Thread.currentThread().getName(),
+                isBatch));
     }
 
     /**

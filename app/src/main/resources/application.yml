@@ -43,10 +43,9 @@ logging:
     # 连接准入限流全链路日志（准入/放行/拒绝/归还）
 #    datasource.connection.limiter: debug
     # 数据源装饰与 JDBC 拦截框架日志
-#    com.tbs.sql.datasource: debug
-    # MQ v2 记录器日志：建档/状态推进/台账/发送记录/保留期淘汰全链路，按需关闭
-#    com.tbs.mq.v2.impl.InMemoryMqRecorder: debug
-    com.tbs.mq.db.DbMqRecorder: debug
+    com.tbs.sql.datasource: debug
+    # SQL 框架基座（实体数据源标识解析、多方言路由、SQL 生成）排查日志
+    com.tbs.sql: debug
 # Actuator：仅暴露必要端点，减少自动装配与内存/攻击面开销
 management:
   endpoints:

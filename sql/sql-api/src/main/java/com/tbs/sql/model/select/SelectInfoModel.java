@@ -1,12 +1,6 @@
 package com.tbs.sql.model.select;
 
-import lombok.AccessLevel;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
+import lombok.*;
 
 import java.io.Serializable;
 import java.util.List;
@@ -73,6 +67,9 @@ public class SelectInfoModel implements Serializable {
     List<SelectItemModel> fieldList;
     /** 实体类 */
     private Class<?> entityClass;
+
+    /** 数据源标识，来自 {@code @Table.catalog} 或 {@code @SelectSQL.dataSourceId}，为空表示默认数据源 */
+    private String dataSourceId;
 
     /** 是否允许缓存 SELECT 片段：仅元数据缓存对象会被标记 */
     @Getter(AccessLevel.NONE)
