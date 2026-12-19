@@ -172,11 +172,16 @@ public interface IJsonJobHandler<T> {
 | --- | --- |
 | `runningBackGroundJobHandler` | 经 common 注册中心聚合本地 Spring 与 Dubbo 远端的 `IBackgroundJob`，按 `name()` + 坐标（business/version）去重（同键本地优先），以固定大小线程池有界并行执行；单任务异常隔离，整批完成后返回 |
 
-发现与执行机制：
+### 发现与执行机制
 
-- **统一发现**：容器存在 `IRegistryCenter` 时遍历全部贡献者调用 `getAllInstanceByTypeAndBusinessAndVersion(IBackgroundJob.class, null, null)`，`SpringRegisterContributor` 本地在前、`DubboRegisterContributor` 远端在后；未接入注册中心（开关关闭或无 Bean）时回退 `SpringUtil.getBeansByTypeSafe(IBackgroundJob.class)` 本地扫描。`IBackgroundJob` 的 Dubbo 提供者按实例逐个建立直连引用，并经一次 `IRouteMeta#getMeta()` RPC 读取各实例自述坐标，因此同组多实例均可被发现。
-- **去重与异常隔离**：按 `name()` + 坐标去重，同键重复项记录来源/坐标/实现类告警并跳过；不同坐标视为不同任务/实例副本分别执行。单个贡献者发现失败、单个任务执行异常只记录日志，不影响其他任务。
+- **统一发现**：容器存在 `IRegistryCenter` 时遍历全部贡献者调用 `getAllInstanceByTypeAndBusinessAndVersion(IBackgroundJob.class, null, null)`，`SpringRegisterContributor` 本地在前、`DubboRegisterContributor` 远端在后；未接入注册中心（开关关闭或无 Bean）时回退 `SpringUtil.getBeansByTypeSafe(IBackgroundJob.class)` 本地扫描。
+- **Dubbo 远端枚举（`IBackgroundJob` 专属）**：
+  - 注册中心查询使用 `interface + category=providers + group=* + version=*` 通配，保证任意 `group/version` 下导出的任务提供者都能被列出；Nacos 等注册中心不会把空 `group/version` 当通配，因此通配参数必不可少；
+  - 对普通接口仍按坐标合并为一个集群引用（同坐标由 Dubbo 负载均衡选一台）；对 `IBackgroundJob` 则按提供者 URL **逐个实例建立直连引用**（直连 `host:port` + 该 URL 的 `group/version`），同组多实例不再合并成一个集群引用；
+  - 枚举时每个实例实现 `IRouteMeta` 就调用一次 `getMeta()`（远端即一次 RPC），读取实例自述的 `business/version/classFullName`；非空字段覆盖 URL 坐标，异常时按空坐标退化并告警。
+- **去重与异常隔离**：按 `name()` + 坐标去重，同键重复项记录来源/坐标/实现类告警并跳过；不同坐标视为不同任务/实例副本分别执行。单贡献者发现失败、单任务执行异常只记录日志，不影响其他任务。本地 Bean 与自身远端同坐标时本地优先，跳过远程重复项。
 - **有界并行**：线程池大小取 `tbs.xxl-job.background-job-threads`（默认 4，非正数回退 4）；线程池随 Bean 生命周期复用，销毁时等待在途任务结束，超时后强制关闭。每个任务在子线程执行并返回结果对象，`XxlJobHelper.log` 统一由 handler 线程汇总写入（子线程无 `XxlJobContext` ThreadLocal）。
+- **引用生命周期**：发现快照非空 5 秒、空快照 1 秒刷新；提供者下线后先登记缺失，超过 30 秒宽限期（大于单次 RPC 超时）在后续发现刷新中销毁并移出缓存；注册中心瞬断（发现失败）时跳过回收，避免误清理在途引用；进程停机由 `destroy()` 统一兜底释放。
 
 ### 业务服务接入约定（周期任务）
 
@@ -191,13 +196,14 @@ public class PushDispatchBackgroundJob implements IBackgroundJob {
 }
 ```
 
-- **坐标**：普通提供者以 `@DubboService(group/version)` 声明坐标；`IBackgroundJob` 按实例枚举并调用 `getMeta()` 自述坐标，无需将实例标识编进 Dubbo group。
-- **逐实例批量任务**：本地缓冲刷库等每个实例都需执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。未覆盖 `getMeta()` 的远端任务默认 business 为 `backgroundJob` + `name()`，同坐标多实例仍只执行一台。
-- **命名唯一**：同一服务多任务需可区分的 `name()` 或 `business`；同键重复项保留先命中（本地优先）项。
-- **幂等与重试**：注册中心 Dubbo 引用设置 `retries=0`，失败不自动重试，避免周期任务重复执行；提供者需自行保证幂等，多实例由 xxl-job 执行器组路由策略（如 `FIRST`/`ROUND`）单机触发、坐标内 Dubbo 负载均衡选一台。
+- **坐标**：普通接口提供者用 `@DubboService(group/version)` 声明坐标；`IBackgroundJob` 最终坐标以 `getMeta()` 自述为准，`@DubboService(group = "任务类型")` 只承担服务分组（group 只允许字母/数字/`-`/`_`/`.`）。多实例场景无需把实例标识编进 group。
+- **逐实例批量任务**：本地缓冲刷库等每个实例都必须执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。横向扩容后新实例以新地址/端口自动生成新标识，下次发现即可被纳入批量触发，无需改任何配置。
+- **单机单次任务**：希望一个坐标下只执行一台的普通周期任务，使用固定 `group/version` 且不覆盖 `getMeta()`（默认 business 为 `backgroundJob` + `name()`）；同坐标多实例由 Dubbo 负载均衡选一台。
+- **命名冲突**：同一服务多个任务需可区分的 `name()` 或 `business`；同 `name()` + 同坐标的重复项保留先命中（本地优先）项并告警。
+- **幂等与重试**：注册中心 Dubbo 引用设置 `retries=0`，失败不自动重试，避免周期任务重复执行；提供者需自行保证幂等。
 - **不远程暴露**：`XxlJobScheduleTrigger` 仅在接入 async 内核的服务本地作为触发适配器，不注册为 Dubbo 服务。
 
-典型用途：多个业务服务只实现并注册 `IBackgroundJob` 提供者，由一个全量服务在 XXL-Job 控制台配置 cron 触发 `runningBackGroundJobHandler` 集中驱动，避免各服务重复引入调度组件或自建周期线程池。
+典型用途：多个业务服务只实现并注册 `IBackgroundJob` 提供者，由一个全量服务在 XXL-Job 控制台配置 cron 触发 `runningBackGroundJobHandler` 集中驱动，避免各服务重复引入调度组件或自建周期线程池；由 `mq-db` 自动装配的 `MqSendFlushBackgroundJob`（group=`mqSendFlush`，`business=mqSendFlush.<实例标识>`）与日志服务的 `logFlushJob`（group=`logFlush`，`business=logFlush.<实例标识>`）均按此机制被逐实例批量调用。
 
 ## async 任务调度外部驱动
 

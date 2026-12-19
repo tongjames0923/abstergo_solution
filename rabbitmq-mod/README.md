@@ -185,4 +185,4 @@ mqMessageProducer.send(envelope);
 4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用 20000 段：日志链路 20002，CDC 链路 20003，广播链路默认 20010）。
 5. **广播为 fan-out 模型**：广播链路使用 FanoutExchange，每个实例以 `{queueName}.{nodeId}` 独立队列绑定，`routingKey` 不参与路由。未配置 `node-id` 时每次启动生成新 UUID，静态持久化队列不会自动删除，需部署侧配置稳定节点标识或定期清理旧队列。为避免与存量 direct exchange 类型冲突，默认交换机名已调整为 `tbs.broadcast.fanout.exchange`；若通过配置覆盖为旧名，RabbitMQ 会报 406 `PRECONDITION_FAILED`，需先确认旧 exchange 已清理。
 6. **批量建档仍逐条 ack**：`consumerBatchEnabled` 只合并建档写入，确认粒度不变。
-6. **发送记录需唯一记录器 Bean**：`RecordingMqMessageProducer` 注入容器内唯一 `IMqRecorder` Bean，缺失或多个候选时启动失败；发送记录当前仅留痕，无补发/扫描枚举接口。
+7. **发送记录需唯一记录器 Bean**：`RecordingMqMessageProducer` 注入容器内唯一 `IMqRecorder` Bean，缺失或多个候选时启动失败；广播能力不再额外声明记录器 Bean，统一复用宿主 `mq-db` 的 `DbMqRecorder`（或其他唯一记录器），发送记录当前仅留痕，无补发/扫描枚举接口。

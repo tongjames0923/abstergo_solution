@@ -104,7 +104,7 @@ private IDataDicService dicService;
 | 来源 | business 来源 | version 来源 |
 |------|---------------|--------------|
 | 本地 Spring Bean | 实现类的 `IRouteMeta.getMeta()` | 同上 |
-| Dubbo 远端 | 提供者 URL 的 `group`（`@DubboService(group = ...)`） | 提供者 URL 的 `version` |
+| Dubbo 远端 | 提供者 URL 的 `group`（`@DubboService(group = ...)`），随后可被实例 `IRouteMeta.getMeta()` RPC 返回的非空值覆盖 | 提供者 URL 的 `version`，同样可被 `getMeta()` 覆盖 |
 
 本地实现示例：
 
@@ -126,11 +126,12 @@ public class RegionalPriceServiceImpl implements IPriceService {
 }
 ```
 
-三个必须记住的规则：
+四个必须记住的规则：
 
 1. **两边的值要完全一致**，否则它们只是两个不同坐标的实例，互相兜不了底；
 2. 本地不实现 `IRouteMeta` → 坐标为 `null`，只要 `@RoutingRef` 里写了 `business` 就永远不命中；
-3. 远端实现类**不要再实现 `IRouteMeta`**：枚举时装配器会调用 `getMeta()`，这会让每次枚举对每个远程实例多一次 RPC；远端坐标交给 URL 即可。
+3. 远端实例实现 `IRouteMeta` 时，每次枚举会对该实例调用一次 `getMeta()` RPC，返回的非空 `business/version/classFullName` 会覆盖 URL 坐标；普通接口通常依赖 URL 的 `group/version` 即可（`getMeta()` 保持默认空坐标也不影响），不会丧失按坐标路由能力；
+4. 需要**逐实例区分/批量触发**的任务（如 `IBackgroundJob` 的本地缓冲刷库），应在远端 `getMeta()` 返回实例级唯一 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`），这样注册中心枚举每个提供者并读取自述坐标后，集中调度器才能按 `name()` + `business` 区分各实例副本。
 
 ---
 
@@ -268,14 +269,13 @@ GET /public/provider/contributors?type=com.tbs.common.data.ITableDataHandler&bus
 
 ## 九、Dubbo 来源行为细节
 
-- 坐标：URL 的 `group → business`、`version → version`；都未声明时为空串；
-- 引用：每个坐标一个集群引用，缓存到停机；同坐标多提供者由 Dubbo 负载均衡；
+- 发现：`category=providers` 的 lookup 带入 `group=*`、`version=*` 通配参数（Nacos 不会把空 group/version 当作通配，遗漏会导致非空 group 的提供者查不到），过滤 `empty` 协议占位 URL；快照非空 5 秒、空 1 秒刷新；
+- 坐标：URL 的 `group → business`、`version → version`；实例实现 `IRouteMeta` 时，枚举阶段统一调用一次 `getMeta()`（远端为一次 RPC），非空 `business/version/classFullName` 覆盖 URL 坐标，异常按空坐标退化并告警；
+- 引用：普通接口每个坐标一个集群引用（缓存键 `接口#business#version`），同坐标多提供者由 Dubbo 负载均衡；`IBackgroundJob` 按提供者实例逐个建立直连引用（缓存键 `接口#business#version#协议://地址`），不合并集群引用，便于逐实例触发；
 - 启动：`check=false`，提供者未上线不影响启动；
-- 超时：10000ms（常量，当前不读配置）；
-- 发现：`category=providers` 的 lookup，结果按坐标去重；
-- 刷新：非空快照 5 秒、空快照 1 秒重新发现；
-- 降级：注册中心不可达、查不到实例、单坐标引用构建失败，都只记录日志并跳过；
-- 释放：发现刷新时按存活提供者/坐标集合回收；已下线引用登记缺失时刻，超过 30 秒宽限期后在刷新线程销毁并移除缓存，注册中心瞬断（发现失败）时不回收，避免误伤在途调用；进程停机时 `destroy()` 兜底销毁全部引用。
+- 超时：10000ms（常量，当前不读配置），重试 `retries=0`；
+- 降级：注册中心不可达视为「发现失败」跳过回收；查不到实例视为成功空集合；单坐标/单实例引用构建失败只记录日志并跳过，不影响其余实例；
+- 释放：发现刷新时按存活提供者/坐标集合回收；已下线引用登记首次缺失时刻，超过 30 秒宽限期后在刷新线程销毁并移除缓存；提供者重新上线会自动解除缺失标记并复用引用；发现失败（注册中心不可达/配置缺失）不回收，避免瞬断误清理在途调用；进程停机由 `destroy()` 兜底销毁全部引用（Dubbo 先于本 Bean 关闭时 `ExtensionDirector is destroyed` 仅记录告警，不影响功能）。
 
 ---
 
