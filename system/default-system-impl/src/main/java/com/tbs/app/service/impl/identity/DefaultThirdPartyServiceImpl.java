@@ -9,20 +9,21 @@ import com.tbs.async.delegate.AsyncDelegateInvoker;
 import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.UuidUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.enums.CommonFlagEnum;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.ThirdPartyAppMapper;
 import com.tbs.shared.pojo.criteria.CommonThirdPartyAppCriteria;
 import com.tbs.shared.pojo.entity.ThirdPartyAppEntity;
 import com.tbs.web.security.user.access.grant.ILoginGrantProvider;
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.Cacheable;
 
-import jakarta.annotation.Resource;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,8 +32,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 第三方应用接出能力的默认实现。
  * <p>
- * 基于逻辑删除全功能服务模板 {@link AbstractLogicDeleteFullFeatureServiceTemplate} 实现，
- * 负责第三方应用的登记、代理用户（执行人账号）校验、登录授权类型校验等业务规则。
+ * 基于逻辑删除全功能服务模板 {@link AbstractLogicDeleteFullFeatureServiceTemplate} 实现， 负责第三方应用的登记、代理用户（执行人账号）校验、登录授权类型校验等业务规则。
  * 第三方应用一经创建后不允许直接修改核心字段，因此更新操作统一抛出业务异常。
  * </p>
  *
@@ -75,27 +75,11 @@ public class DefaultThirdPartyServiceImpl
         return AsyncDelegateInvoker.class;
     }
 
-    /**
-     * 新增第三方应用前的业务校验与落库处理。
-     * <p>
-     * 处理流程：
-     * <ol>
-     *     <li>校验代理用户 ID 不为空；</li>
-     *     <li>校验代理用户存在、且未处于删除/未激活状态；</li>
-     *     <li>校验系统中至少配置了一个登录授权提供方；</li>
-     *     <li>校验 {@code appId} 在未被删除的记录中唯一；</li>
-     *     <li>根据 {@code grantType} 匹配到具体的登录授权提供方；</li>
-     *     <li>未传入 {@code appId} 时自动生成 UUID；</li>
-     *     <li>写入 {@code ACTIVE} 状态的记录，并对 {@code appSecret} 进行哈希后回写。</li>
-     * </ol>
-     * </p>
-     *
-     * @param entity 待新增的第三方应用实体（含代理用户 ID、授权类型、应用标识与密钥）
-     * @return 已落库并补全密钥哈希的第三方应用实体
-     */
     @Override
-    protected ThirdPartyAppEntity insertNew(ThirdPartyAppEntity entity) {
-        AssertUtil.isTrueBusinessError(entity.getProxyId() == null).i18n(SystemI18nConstant.THIRD_PARTY_APP_PROXY_ID_EMPTY).throwIt();
+    protected ThirdPartyAppEntity handleInsertBeforeCommit(ThirdPartyAppEntity entity)
+        throws FormattedRuntimeException {
+        AssertUtil.isTrueBusinessError(entity.getProxyId() == null)
+            .i18n(SystemI18nConstant.THIRD_PARTY_APP_PROXY_ID_EMPTY).throwIt();
         var proxyUser = userService.queryById(entity.getProxyId());
         AssertUtil.isTrueBusinessError(proxyUser == null)
             .i18n(SystemI18nConstant.THIRD_PARTY_APP_PROXY_ID_NOT_FOUND, entity.getProxyId()).throwIt();
@@ -109,7 +93,8 @@ public class DefaultThirdPartyServiceImpl
 
         var e = getQueryBuilder().where().equal(ThirdPartyAppEntity::getAppId, entity.getAppId())
             .notEqual(ThirdPartyAppEntity::getFlag, CommonFlagEnum.DELETED.getCode()).pour().fetchOne();
-        AssertUtil.isTrueBusinessError(e != null).i18n(SystemI18nConstant.THIRD_PARTY_APP_APP_ID_EXISTED, entity.getAppId()).throwIt();
+        AssertUtil.isTrueBusinessError(e != null)
+            .i18n(SystemI18nConstant.THIRD_PARTY_APP_APP_ID_EXISTED, entity.getAppId()).throwIt();
 
         ILoginGrantProvider grantProvider = null;
         for (ILoginGrantProvider provider : loginGrantProviders) {
@@ -130,22 +115,25 @@ public class DefaultThirdPartyServiceImpl
             entity.setAppId(UuidUtil.getInstance().getUuidString());
         }
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        var appSecret = secretBuilder.build(entity);
-        entity.setAppSecret(appSecret);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
-    /**
-     * 第三方应用不支持直接按主键更新，统一抛出业务异常。
-     *
-     * @param entity 待更新的实体
-     * @return 永远不会返回，始终抛出异常
-     */
     @Override
-    protected List<ThirdPartyAppEntity> updateBy(ThirdPartyAppEntity entity) {
+    protected List<ThirdPartyAppEntity> commitInsert(List<ThirdPartyAppEntity> entityList) {
+        var result = super.commitInsert(entityList);
+        if (CollUtil.isNotEmpty(result)) {
+            result.forEach((entity) -> {
+                var appSecret = secretBuilder.build(entity);
+                entity.setAppSecret(appSecret);
+            });
+        }
+        return result;
+    }
+
+    @Override
+    protected int commitUpdate(List<ThirdPartyAppEntity> entityList) {
         AssertUtil.isTrue(true).i18n(SystemI18nConstant.THIRD_PARTY_APP_UPDATE_NOT_SUPPORTED).throwIt();
-        return null;
+        return super.commitUpdate(entityList);
     }
 
     /**

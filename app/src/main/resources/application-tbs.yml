@@ -56,7 +56,7 @@ tbs:
     data-holder-manager: com.tbs.common.data.impl.DefaultAutoGenDataHolderManager
     data-holder: com.tbs.redis.holder.RedisDataHolder
   redis:
-    # 总开关默认启用：@EnableTbsRedis 注解引入即生效；如需关闭可配置 enable: false
+  # 总开关默认启用：@EnableTbsRedis 注解引入即生效；如需关闭可配置 enable: false
   redission:
     cache:
       allow-null-values: true
@@ -86,6 +86,9 @@ tbs:
     access-key-secret: ${OSS_ACCESS_KEY_SECRET:minioadmin}
     default-bucket: ${OSS_DEFAULT_BUCKET:app-files}
     path-style-access: true
+    upload:
+      max-file-size: ${OSS_UPLOAD_MAX_FILE_SIZE:1024MB}
+      allowed-extensions: ${OSS_UPLOAD_ALLOWED_EXTENSIONS:doc,docx,xls,xlsx,ppt,pptx,pdf,txt,csv,md,json,xml,zip,rar,7z,gz,jpg,jpeg,png,gif,bmp,webp,svg,mp3,wav,mp4,avi,mov,apk,ipa,jar}
     download-code:
       storage: db
   wecom:

@@ -20,6 +20,11 @@ public class XxlJobProperty {
     boolean enableJsonJobExecutor;
 
     /**
+     * 后台任务执行并行线程数（默认 4，非正数回退默认值）
+     */
+    Integer backgroundJobThreads = 4;
+
+    /**
      * xxl-job配置
      */
     XxlJobConfigForm config;

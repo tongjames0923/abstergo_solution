@@ -260,7 +260,7 @@ public class DeptTreeService {
 }
 ```
 
-`shared` 模块的 `AbstractTreeStructService`（system 模块部门服务即基于它）已封装上述调用，业务侧通常直接使用它而非裸调 `ITreeStore`。
+`service-template` 模块的 `AbstractTreeStructService`（system 模块部门服务即基于它）已封装上述调用，业务侧通常直接使用它而非裸调 `ITreeStore`。
 
 ## 扩展开发
 

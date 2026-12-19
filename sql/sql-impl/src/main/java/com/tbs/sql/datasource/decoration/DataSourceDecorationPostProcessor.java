@@ -1,19 +1,21 @@
 package com.tbs.sql.datasource.decoration;
 
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import javax.sql.DataSource;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * DataSource 装饰后置处理器：在 Bean 初始化后将容器中的目标 {@link DataSource}
- * 包装为 {@link TbsDataSourceDecorator}，使其获得 JDBC 执行拦截能力。
+ * DataSource 装饰后置处理器：在 Bean 初始化后将选中的 {@link DataSource} 包装为
+ * {@link TbsDataSourceDecorator}，承接 JDBC 执行拦截与观测。
  *
  * <h3>目标选取策略（运行时判定）</h3>
  * <ul>
@@ -22,25 +24,30 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>多个候选且无 Primary：跳过装饰并告警（不猜测、不误伤次要数据源）</li>
  * </ul>
  *
+ * <h3>装饰流程</h3>
+ * <ol>
+ *   <li>用 {@link NamedDataSource} 携带目标 Bean 名称，供装饰器解析数据源标识；</li>
+ *   <li>用 {@link TbsDataSourceDecorator} 包装目标数据源。</li>
+ * </ol>
+ *
  * <h3>防御策略</h3>
  * <ul>
  *   <li>非 DataSource Bean 与已装饰的 Bean 直接跳过，保证装饰幂等</li>
- *   <li>拦截器列表经 {@link InterceptorChain} 内置的 Supplier 惰性解析，
- *       避开装配期用户 Bean 未实例化导致的空链问题</li>
  *   <li>本处理器由 {@code DataSourceDecorationConfiguration} 以 static {@code @Bean}
  *       注册，确保早于任何单例实例化完成注册，装饰不会漏掉目标 Bean</li>
  * </ul>
  *
  * @author abstergo
+ * @see TbsDataSourceDecorator
  * @since 1.0.0
  */
 @Slf4j
 public class DataSourceDecorationPostProcessor implements BeanPostProcessor, BeanFactoryAware {
 
     /**
-     * 拦截器链
+     * 拦截器链，注入给 {@link TbsDataSourceDecorator} 做连接/执行期裁决
      */
-    private final InterceptorChain chain;
+    private final InterceptorChain interceptorChain;
 
     /**
      * Bean 工厂，用于运行时解析 DataSource 候选
@@ -53,28 +60,58 @@ public class DataSourceDecorationPostProcessor implements BeanPostProcessor, Bea
     private final AtomicBoolean ambiguousWarned = new AtomicBoolean(false);
 
     /**
+     * 携带 Bean 名称的数据源委托包装，供装饰器读取目标 Bean 名称。
+     *
+     * <p>继承 {@link DelegatingDataSource} 以兼容既有解包链路（路由校验器会逐层解包）。</p>
+     *
+     * @author abstergo
+     * @since 1.0.0
+     */
+    @Getter
+    public static final class NamedDataSource extends DelegatingDataSource {
+
+        /**
+         * 目标 DataSource Bean 名称
+         */
+        private final String beanName;
+
+        /**
+         * 构造带名称的数据源委托包装。
+         *
+         * @param targetDataSource 目标数据源
+         * @param beanName         目标 Bean 名称
+         */
+        public NamedDataSource(DataSource targetDataSource, String beanName) {
+            super(targetDataSource);
+            this.beanName = beanName;
+        }
+    }
+
+    /**
      * 构造装饰后置处理器。
      *
-     * @param chain 拦截器链
+     * @param interceptorChain 拦截器链
      */
-    public DataSourceDecorationPostProcessor(InterceptorChain chain) {
-        this.chain = chain;
+    public DataSourceDecorationPostProcessor(InterceptorChain interceptorChain) {
+        this.interceptorChain = interceptorChain;
     }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
-        if (!(bean instanceof DataSource) || bean instanceof TbsDataSourceDecorator) {
+        if (!(bean instanceof DataSource) ||
+            bean instanceof TbsDataSourceDecorator ||
+            bean instanceof NamedDataSource) {
             return bean;
         }
         if (!shouldDecorate(beanName)) {
             return bean;
         }
-        return new TbsDataSourceDecorator((DataSource) bean, chain, beanName);
+        return new TbsDataSourceDecorator(new NamedDataSource((DataSource)bean, beanName), interceptorChain);
     }
 
     @Override
     public void setBeanFactory(org.springframework.beans.factory.BeanFactory beanFactory) throws BeansException {
-        this.beanFactory = (ConfigurableListableBeanFactory) beanFactory;
+        this.beanFactory = (ConfigurableListableBeanFactory)beanFactory;
     }
 
     /**
@@ -101,8 +138,9 @@ public class DataSourceDecorationPostProcessor implements BeanPostProcessor, Bea
             }
         }
         if (ambiguousWarned.compareAndSet(false, true)) {
-            log.warn("容器内存在多个 DataSource Bean 且未标注 @Primary，跳过 DataSource 装饰与 JDBC 执行拦截，candidates={}",
-                    Arrays.toString(candidates));
+            log.warn(
+                "容器内存在多个 DataSource Bean 且未标注 @Primary，跳过 DataSource 装饰与 JDBC 执行拦截，candidates={}",
+                Arrays.toString(candidates));
         }
         return false;
     }

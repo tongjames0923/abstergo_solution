@@ -170,13 +170,18 @@ List<LogOperateTypeView> report = systemLogService.getLogOperateTypeList(7);
 
 存量 v1 消费者（`DbLogWriter`）已随 v2 全面替换下线，消费端由 `com.tbs.logging.v2` 四个类承担，全部由 `LoggingServiceConfig` 以 `@Bean` 集中装配（不加 `@Component`），链路见 [rabbitmq-mod README](../rabbitmq-mod/README.md)：
 
-- `LoggingRecordRabbitMqContext`：`RabbitMqContext<LoggingRecordForm>` 子类，**直接接管原 `systemLog` 队列**（交换机 `tbs.log.queue` / 路由键 `systemLog` 均不变，投递端无需改动；无并行、无双写），`getContextId()=2`，`prefetchCount=250`，手动 ack（父类默认）、单条投递语义；
+- `LoggingRecordRabbitMqContext`：`RabbitMqContext<LoggingRecordForm>` 子类，**直接接管原 `systemLog` 队列**（交换机 `tbs.log.queue` / 路由键 `systemLog` 均不变，投递端无需改动；无并行、无双写），`getContextId()=20002`，`getRecorderId()=10003`（DB 记录器），`prefetchCount=250`，手动 ack（父类默认）、单条投递语义；
 - `LoggingRecordMessageReceiver` / `LoggingRecordMessageProcessor`：接收/分发段薄壳，仅绑定 `<Message, LoggingRecordForm>` 泛型；
-- `LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）：沿用 v1 高吞吐范式——本地缓冲 `LinkedBlockingQueue(100)`，满批（100 条）/ flush 消息 / 定时（5s）触发 `insertList` 批量入库，批量失败降级逐条 `insertSelective`（单条失败仅记日志，日志链路容忍丢失）；转换为实体时 `systemLogFlag=1`，耗时 = `operateFinishTime - operateTime`；消费不感知厂商通道、不做 ack/nak。
+- `LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）：沿用 v1 高吞吐范式——本地缓冲 `LinkedBlockingQueue(100)`，满批（100 条）/ flush 消息 / 外部调度触发 `flushBuffer()`；批量入库失败降级逐条 `insertSelective`（单条失败仅记日志，日志链路容忍丢失）；`@PreDestroy` 时刷尽残留缓冲；转换为实体时 `systemLogFlag=1`，耗时 = `operateFinishTime - operateTime`；消费不感知厂商通道、不做 ack/nak。
 
-协作层：`IMqRecorder` / `IMqMessageMonopolizer` 选用 Redis 实现（`RedisMqRecorder` / `RedisMqMessageMonopolizer`，主记录 Hash `mq:recorder:0:2:main`、台账 List `...:ledger`、失败留痕 Hash `...:error`、完成归档 Hash `...:done:{yyyyMMddHH}`，单飞锁 `mq:monopoly:2:{messageId}` 经 `RedissonLockProvider` 获取），跨实例共享且重启不丢；已消费完成（PROCESSED）的记录迁入完成层随小时桶 3 天后过期，失败留痕与台账永久保留；`IConsumerRegistry` 仍为内存实现（注册的是宿主消费者对象，无法跨实例序列化），上下文无需改动。
+协作层：记录器选用 DB 实现（引入 `mq-db` 即自动装配 `DbMqRecorder`，记录器ID 10003，上下文按 `getRecorderId()` 声明后由注册表解析，缺失即启动失败；主记录/消费台账/发送记录落 `mq_message_record`/`mq_consume_record`/`mq_send_record` 三表，`logging/logging-impl` 的 `jkit.sql.auto.packages` 已包含 `com.tbs.mq.db.entity`）；单飞抢占器选用 Redis 实现（`RedisMqMessageMonopolizer`，单飞锁 `mq:monopoly:20002:{messageId}` 经 `RedissonLockProvider` 获取，跨实例互斥）；`IConsumerRegistry` 仍为内存实现（注册的是宿主消费者对象，无法跨实例序列化），上下文无需改动。
 
-> `flush()`（生产端发 flushFlag 消息）仍是主动触发刷盘的手段；另有 5 秒定时刷新兜底，缓冲未满且未收到 flush 消息时日志最迟经一个刷新周期落库。
+> **后台刷库任务**：日志服务不持有本地定时触发器，由集中调度服务的 `RunningBackGroundExecutor#runningBackGroundJobHandler` 周期性调用远端任务：
+> - 日志刷库：`LoggingServiceConfig#logFlushJob` 注册为 `@Bean @DubboService(group = "logFlush")` 的 `IBackgroundJob`，`name()` 为 `logFlush`，`getMeta()` 返回 `business = logFlush.<实例标识>`（实例标识由 `MqInstanceIdUtil.resolve(env)` 按 `应用名.主机.端口` 自动生成），执行时调用 `LoggingRecordConsumer#flushBufferQuietly()`；
+> - MQ 发送流水刷库：引入 `mq-db` 后自动装配的 `MqSendFlushBackgroundJob` 同样以 `@DubboService(group = "mqSendFlush")` 导出，`business = mqSendFlush.<实例标识>`；
+> - 集中调度器按实例逐个发现并提供 RouteMeta 自述坐标，同服务多实例与横向扩容实例会被分别触发，无需修改 group/name；日志服务自身无需引入 `xxl-job`。
+>
+> `flush()`（生产端发 flushFlag 消息）仍是主动触发刷盘的手段；上述后台任务与满批/销毁刷库互为补充。
 
 ## 查询端实现（DbLogExtractor）
 
@@ -301,7 +306,7 @@ RabbitMQ 连接配置；v2 消费上下文的确认模式由 `MqConsumerProperti
 
 ## 使用注意事项
 
-1. **刷写时机**：批量入库由满批（100 条）/ flush 消息 / 5 秒定时刷新三路触发；服务异常重启会丢失缓冲中未落库的日志，生产端仍可在合适时机（如请求结束/定时任务）调用 `ILogRecorder.flush()` 主动刷盘
+1. **刷写时机**：批量入库由满批（100 条）/ flush 消息 / 集中调度器 `runningBackGroundJobHandler` 调用的 `logFlush` 后台任务（按实例逐台触发，另含 `mqSendFlush` 发送流水刷库任务）驱动，服务销毁时也会兜底刷尽缓冲；进程崩溃仍可能丢失缓冲中未落库的日志，生产端可在合适时机（如请求结束/定时任务）调用 `ILogRecorder.flush()` 主动刷盘
 2. **count 为内存统计**：`LoggingRecordExtractForm` 无时间范围时 `count` 会全表加载，前端查询务必携带时间范围
 3. **统计报表为内存聚合**：`getLogOperateTypeList` 会拉取 `lastDay` 全量日志做内存聚合，`lastDay` 过大时开销显著
 4. **操作类型搜索需传关键词**：`getOperateTypeList` 的 `keyword` 为空返回空列表

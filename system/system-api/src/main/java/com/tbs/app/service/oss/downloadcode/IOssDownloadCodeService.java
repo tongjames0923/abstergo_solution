@@ -1,6 +1,7 @@
 package com.tbs.app.service.oss.downloadcode;
 
 import com.tbs.app.form.OssDownloadCodeSearchForm;
+import com.tbs.app.vo.OssDownloadCodeReplaceVO;
 import com.tbs.app.vo.OssDownloadCodeStatisticsVO;
 import com.tbs.common.data.PageVO;
 import com.tbs.oss.downloadcode.OssDownloadCodeInfo;
@@ -56,6 +57,21 @@ public interface IOssDownloadCodeService {
      * @param remark        备注说明（可选，null表示不修改）
      */
     void updateCode(String code, Long expireSeconds, String remark);
+
+    /**
+     * 置换下载码关联的文件
+     * <p>
+     * 保持下载码、有效期、备注与创建时间不变，仅更新其指向的桶与对象键；
+     * 目标对象须真实存在，旧的OSS对象保留不删除；同桶同对象键重复提交按幂等成功处理；
+     * 已过期下载码须先续期再置换。按下载码加分布式锁串行化，锁忙时报业务逻辑错误
+     * </p>
+     *
+     * @param code      下载唯一码（必填）
+     * @param objectKey 置换后的存储对象键（必填）
+     * @param bucket    置换后的存储桶名（可选，空则使用默认桶）
+     * @return 置换结果（置换前的桶与对象键、置换后的下载码信息）
+     */
+    OssDownloadCodeReplaceVO replaceCodeFile(String code, String objectKey, String bucket);
 
     /**
      * 删除下载码

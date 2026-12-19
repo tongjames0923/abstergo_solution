@@ -22,10 +22,10 @@ spring:
         server-addr: ${NACOS_ADDRESS:127.0.0.1:8848}
   lifecycle:
     timeout-per-shutdown-phase: 30s
-  # 虚拟线程：将 Servlet 请求线程切换为 JDK21 虚拟线程，提升 IO 阻塞型（Dubbo/Redis/DB/Nacos）并发吞吐并降低线程内存开销
-  threads:
-    virtual:
-      enabled: true
+#  # 虚拟线程：将 Servlet 请求线程切换为 JDK21 虚拟线程，提升 IO 阻塞型（Dubbo/Redis/DB/Nacos）并发吞吐并降低线程内存开销
+#  threads:
+#    virtual:
+#      enabled: true
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: GMT+8
@@ -38,11 +38,14 @@ logging:
   level:
     com.alibaba: warn
     org.apache: warn
-    com.tbs.cache: warn
+    com.tbs.common.provider: debug
+    #    com.tbs.cache: warn
     # 连接准入限流全链路日志（准入/放行/拒绝/归还）
-    datasource.connection.limiter: debug
+#    datasource.connection.limiter: debug
     # 数据源装饰与 JDBC 拦截框架日志
     com.tbs.sql.datasource: debug
+    # SQL 框架基座（实体数据源标识解析、多方言路由、SQL 生成）排查日志
+    com.tbs.sql: debug
 # Actuator：仅暴露必要端点，减少自动装配与内存/攻击面开销
 management:
   endpoints:

@@ -9,7 +9,7 @@ import com.tbs.common.data.PageVO;
 import com.tbs.common.delegate.IDelegateFlag;
 import com.tbs.common.util.framework.DelegateUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.CommonSystemDepartmentQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemDepartmentEntity;
 import com.tbs.sql.model.query.QueryPageModel;

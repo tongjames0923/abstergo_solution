@@ -1,6 +1,6 @@
 package com.tbs.shared.pojo.entity.version;
 
-import com.tbs.shared.pojo.ICommonAuditableEntity;
+import com.tbs.service.template.entity.ICommonAuditableEntity;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;
 import jakarta.persistence.*;

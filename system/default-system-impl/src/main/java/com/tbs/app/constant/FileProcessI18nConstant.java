@@ -35,6 +35,21 @@ public final class FileProcessI18nConstant {
     public static final String OSS_TASK_ID_EMPTY = "oss.task.id.empty";
 
     /**
+     * 上传文件超限提示：上传文件不能超过{0}
+     */
+    public static final String OSS_UPLOAD_SIZE_EXCEEDED = "oss.upload.size.exceeded";
+
+    /**
+     * 上传文件类型不在白名单提示：不支持的文件类型：{0}
+     */
+    public static final String OSS_UPLOAD_EXTENSION_NOT_ALLOWED = "oss.upload.extension.not.allowed";
+
+    /**
+     * 文件摘要算法不可用提示（内部异常，非用户输入问题）
+     */
+    public static final String OSS_MD5_UNAVAILABLE = "oss.md5.unavailable";
+
+    /**
      * 下载唯一码为空校验提示：下载唯一码不能为空
      */
     public static final String OSS_DOWNLOAD_CODE_EMPTY = "oss.download.code.empty";
@@ -73,6 +88,16 @@ public final class FileProcessI18nConstant {
      * 下载码状态取值非法提示：下载码状态取值非法：{0}
      */
     public static final String OSS_DOWNLOAD_CODE_STATUS_INVALID = "oss.download.code.status.invalid";
+
+    /**
+     * 下载码置换并发冲突提示：下载码正在被其他操作占用，请稍后重试
+     */
+    public static final String OSS_DOWNLOAD_CODE_REPLACE_LOCK_BUSY = "oss.download.code.replace.lock.busy";
+
+    /**
+     * 已过期下载码置换提示：下载码已过期，无法置换文件，请先续期
+     */
+    public static final String OSS_DOWNLOAD_CODE_REPLACE_EXPIRED = "oss.download.code.replace.expired";
 
     /* ===================== 数据处理 ===================== */
 

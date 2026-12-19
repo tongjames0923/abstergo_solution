@@ -56,6 +56,10 @@
             <artifactId>rabbitmq-logging</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.tbs</groupId>
+            <artifactId>mq-db</artifactId>
+        </dependency>
+        <dependency>
             <groupId>me.paulschwarz</groupId>
             <artifactId>spring-dotenv</artifactId>
         </dependency>

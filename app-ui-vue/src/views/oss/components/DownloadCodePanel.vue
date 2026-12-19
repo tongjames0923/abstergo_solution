@@ -103,10 +103,11 @@
           </template>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('oss.operation')" width="236" fixed="right" align="center">
+      <el-table-column :label="$t('oss.operation')" width="300" fixed="right" align="center">
         <template slot-scope="scope">
           <el-button icon="el-icon-link" size="mini" type="text" @click="copyPublicUrl(scope.row)">{{ $t('oss.copyLink') }}</el-button>
           <el-button icon="el-icon-refresh-right" size="mini" type="text" @click="openRenewDrawer(scope.row)">{{ $t('oss.renewCode') }}</el-button>
+          <el-button class="replace-text" icon="el-icon-sort" size="mini" type="text" @click="openReplaceDrawer(scope.row)">{{ $t('oss.replaceCode') }}</el-button>
           <el-button icon="el-icon-delete" size="mini" type="text" class="danger-text" @click="removeCode(scope.row)">{{ $t('oss.delete') }}</el-button>
         </template>
       </el-table-column>
@@ -249,17 +250,111 @@
         <el-button :loading="renewSaving" icon="el-icon-refresh-right" size="small" type="primary" @click="submitRenew">{{ $t('oss.renewCode') }}</el-button>
       </div>
     </el-drawer>
+
+    <!-- 置换文件抽屉 -->
+    <el-drawer :title="$t('oss.replaceTitle')" :visible.sync="replaceVisible" class="replace-drawer" size="520px">
+      <div class="drawer-body replace-workflow">
+        <div class="swap-context">
+          <span class="swap-context__code">{{ replaceForm.code }}</span>
+          <span class="swap-context__hint">{{ $t('oss.replaceTip') }}</span>
+        </div>
+
+        <div class="swap-rail">
+          <div class="swap-node swap-node--source">
+            <span class="swap-node__label">{{ $t('oss.replaceCurrentObject') }}</span>
+            <span class="swap-node__value">{{ replaceForm.oldObjectKey }}</span>
+            <span class="swap-node__tag">{{ $t('oss.replaceOldTag') }}</span>
+          </div>
+          <div class="swap-arrow"><i class="el-icon-right" /></div>
+          <div class="swap-node swap-node--target" :class="{ 'is-empty': !replaceForm.objectKey }">
+            <span class="swap-node__label">{{ $t('oss.replaceNewObject') }}</span>
+            <span class="swap-node__value">{{ replaceForm.objectKey || $t('oss.selectObjectPlaceholder') }}</span>
+            <span v-if="replaceForm.objectKey" class="swap-node__tag swap-node__tag--new">{{ $t('oss.replaceNewTag') }}</span>
+          </div>
+        </div>
+
+        <div class="replace-controls">
+          <el-button
+            class="pick-trigger"
+            icon="el-icon-folder-opened"
+            size="small"
+            @click="openObjectPicker"
+          >{{ replaceForm.objectKey ? $t('oss.changeObject') : $t('oss.selectObject') }}</el-button>
+          <el-input v-model="replaceForm.bucket" class="bucket-input" :placeholder="$t('oss.replaceBucketPlaceholder')" clearable size="small">
+            <template slot="prepend">{{ $t('oss.replaceBucket') }}</template>
+          </el-input>
+        </div>
+
+        <div class="swap-note"><i class="el-icon-info" /> {{ $t('oss.replaceKeepTip') }}</div>
+      </div>
+      <div class="drawer-footer replace-footer">
+        <el-button size="small" @click="replaceVisible = false">{{ $t('oss.close') }}</el-button>
+        <el-button
+          :disabled="!replaceForm.objectKey"
+          :loading="replaceSaving"
+          class="swap-submit"
+          icon="el-icon-sort"
+          size="small"
+          type="primary"
+          @click="submitReplace"
+        >{{ $t('oss.replaceCode') }}</el-button>
+      </div>
+    </el-drawer>
+
+    <!-- 置换目标文件选择 -->
+    <el-dialog :title="$t('oss.objectPickerTitle')" :visible.sync="objectPickerVisible" class="object-picker-dialog" top="8vh" width="720px">
+      <div class="picker-shell">
+        <div class="picker-toolbar">
+          <div class="picker-crumb">
+            <i class="el-icon-folder" />
+            <span class="picker-crumb__text">{{ objectPickerPrefix || $t('oss.objectPickerRoot') }}</span>
+          </div>
+          <el-input v-model="objectPickerPrefix" class="picker-search" :placeholder="$t('oss.objectPickerPrefix')" clearable size="small" @keyup.enter.native="loadPickedObjects()">
+            <el-button slot="append" icon="el-icon-search" @click="loadPickedObjects()" />
+          </el-input>
+          <el-button :disabled="!objectPickerTruncated" icon="el-icon-arrow-right" size="small" @click="loadPickedObjects(objectPickerNextMarker)">{{ $t('oss.nextPage') }}</el-button>
+        </div>
+        <el-table
+          v-loading="objectPickerLoading"
+          :data="objectPickerRows"
+          :row-class-name="pickerRowClass"
+          class="picker-table"
+          height="360"
+          @row-click="pickObjectRow"
+        >
+          <el-table-column :label="$t('oss.objectKey')" min-width="420" show-overflow-tooltip>
+            <template slot-scope="scope">
+              <div class="picker-name">
+                <i :class="scope.row.isFolder ? 'el-icon-folder' : 'el-icon-document'" />
+                <span>{{ scope.row.displayName }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column width="96" align="center">
+            <template slot-scope="scope">
+              <span class="picker-action">{{ scope.row.isFolder ? $t('oss.enterFolder') : $t('oss.pickThis') }}</span>
+            </template>
+          </el-table-column>
+          <template slot="empty">
+            <div class="picker-empty">{{ $t('oss.noPickerObject') }}</div>
+          </template>
+        </el-table>
+        <div class="picker-footer"><i class="el-icon-info" /> {{ $t('oss.objectPickerHint') }}</div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script>
 import {
-  saveDownloadCode,
-  updateDownloadCode,
+  buildPublicDownloadUrl,
   deleteDownloadCode,
-  queryDownloadCodePage,
   getDownloadCodeStatistics,
-  buildPublicDownloadUrl
+  listObjects,
+  queryDownloadCodePage,
+  replaceDownloadCodeFile,
+  saveDownloadCode,
+  updateDownloadCode
 } from '@/api/oss'
 
 /**
@@ -291,7 +386,21 @@ export default {
       // 续期抽屉
       renewVisible: false,
       renewSaving: false,
-      renewForm: { code: '', objectKey: '', expireAt: 0, permanent: false, remark: '', mode: 'day', seconds: 86400 }
+      renewForm: { code: '', objectKey: '', expireAt: 0, permanent: false, remark: '', mode: 'day', seconds: 86400 },
+
+      // 置换文件抽屉
+      replaceVisible: false,
+      replaceSaving: false,
+      replaceForm: { code: '', oldObjectKey: '', objectKey: '', bucket: '' },
+
+      // 置换目标文件选择
+      objectPickerVisible: false,
+      objectPickerLoading: false,
+      objectPickerPrefix: '',
+      objectPickerObjects: [],
+      objectPickerPrefixes: [],
+      objectPickerTruncated: false,
+      objectPickerNextMarker: ''
     }
   },
   computed: {
@@ -307,6 +416,20 @@ export default {
     // 当前新建结果的公开下载地址
     publicUrl() {
       return this.createResult ? buildPublicDownloadUrl(this.createResult.code) : ''
+    },
+    // 文件选择弹窗中的目录与文件
+    objectPickerRows() {
+      const folders = (this.objectPickerPrefixes || []).map(p => ({
+        isFolder: true,
+        objectKey: p,
+        displayName: p.replace(/\/$/, '')
+      }))
+      const files = (this.objectPickerObjects || []).map(o => ({
+        isFolder: false,
+        objectKey: o.objectKey,
+        displayName: o.objectKey
+      }))
+      return [...folders, ...files]
     }
   },
   created() {
@@ -424,6 +547,95 @@ export default {
         .catch(() => {
           this.renewSaving = false
         })
+    },
+
+    // ===== 置换文件 =====
+    openReplaceDrawer(row) {
+      this.replaceForm = {
+        code: row.code,
+        oldObjectKey: row.objectKey,
+        objectKey: row.objectKey,
+        bucket: ''
+      }
+      this.replaceVisible = true
+    },
+
+    openObjectPicker() {
+      const key = this.replaceForm.oldObjectKey || ''
+      const index = key.lastIndexOf('/')
+      this.objectPickerPrefix = index >= 0 ? key.substring(0, index + 1) : ''
+      this.objectPickerVisible = true
+      this.loadPickedObjects()
+    },
+
+    loadPickedObjects(marker) {
+      this.objectPickerLoading = true
+      const params = { prefix: this.objectPickerPrefix || undefined, marker: marker || undefined }
+      if (this.replaceForm.bucket) {
+        params.bucket = this.replaceForm.bucket
+      }
+      listObjects(params)
+        .then(res => {
+          const data = res.data || {}
+          this.objectPickerObjects = data.objects || []
+          this.objectPickerPrefixes = data.commonPrefixes || []
+          this.objectPickerTruncated = !!data.truncated
+          this.objectPickerNextMarker = data.nextMarker || ''
+          this.objectPickerLoading = false
+        })
+        .catch(() => {
+          this.objectPickerObjects = []
+          this.objectPickerPrefixes = []
+          this.objectPickerTruncated = false
+          this.objectPickerLoading = false
+        })
+    },
+
+    pickerRowClass({ row }) {
+      return row.isFolder ? 'picker-row--folder' : 'picker-row--file'
+    },
+
+    pickObjectRow(row) {
+      if (row.isFolder) {
+        this.objectPickerPrefix = row.objectKey
+        this.loadPickedObjects()
+        return
+      }
+      this.replaceForm.objectKey = row.objectKey
+      this.objectPickerVisible = false
+    },
+
+    submitReplace() {
+      const form = this.replaceForm
+      if (!form.objectKey) {
+        this.$message.warning(this.$t('oss.objectKeyPlaceholder'))
+        return
+      }
+      this.$confirm(
+        this.$t('oss.confirmReplaceCode', { code: form.code, objectKey: form.objectKey }),
+        this.$t('common.tip'),
+        {
+          confirmButtonText: this.$t('common.confirm'),
+          cancelButtonText: this.$t('common.cancel'),
+          type: 'warning'
+        }
+      ).then(() => {
+        const payload = { code: form.code, objectKey: form.objectKey }
+        if (form.bucket) {
+          payload.bucket = form.bucket
+        }
+        this.replaceSaving = true
+        replaceDownloadCodeFile(payload)
+          .then(() => {
+            this.replaceSaving = false
+            this.replaceVisible = false
+            this.$message.success(this.$t('oss.replaceSuccess'))
+            this.loadAll()
+          })
+          .catch(() => {
+            this.replaceSaving = false
+          })
+      }).catch(() => {})
     },
 
     removeCode(row) {
@@ -574,7 +786,17 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+@import "~@/styles/variables.scss";
+@import "~@/styles/mixin.scss";
+
 .download-code-panel {
+  --swap-accent: #409eff;
+  --swap-accent-deep: #337ecc;
+  --swap-accent-soft: #ecf5ff;
+  --swap-ink: #303133;
+  --swap-muted: #909399;
+  --swap-line: #ebeef5;
+
   // ===== 统计概览 =====
   .stat-row {
     display: flex;
@@ -820,6 +1042,297 @@ export default {
       .summary-key {
         word-break: break-all;
       }
+    }
+  }
+
+  // ===== 置换文件：交换台 =====
+  .replace-text {
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--swap-accent);
+    transition: background-color 0.18s ease, color 0.18s ease;
+
+    &:hover {
+      color: var(--swap-accent-deep);
+      background-color: var(--swap-accent-soft);
+    }
+  }
+
+  .replace-workflow {
+    padding-bottom: 4px;
+  }
+
+  .swap-context {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+
+    &__code {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background-color: #f5f7fa;
+      color: var(--swap-ink);
+      font-family: 'SFMono-Regular', Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+    }
+
+    &__hint {
+      color: var(--swap-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  }
+
+  .swap-rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .swap-node {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 126px;
+    padding: 14px;
+    border: 1px solid var(--swap-line);
+    border-radius: 10px;
+    background-color: #fff;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+    &--source {
+      border-top: 3px solid #909399;
+    }
+
+    &--target {
+      border-top: 3px solid var(--swap-accent);
+      background-color: var(--swap-accent-soft);
+    }
+
+    &.is-empty .swap-node__value {
+      color: var(--swap-muted);
+      font-style: italic;
+    }
+
+    &__label {
+      color: var(--swap-muted);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    &__value {
+      color: var(--swap-ink);
+      font-family: 'SFMono-Regular', Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+
+    &__tag {
+      align-self: flex-start;
+      margin-top: auto;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background-color: #f4f4f5;
+      color: #606266;
+      font-size: 10px;
+    }
+
+    &__tag--new {
+      background-color: var(--swap-accent);
+      color: #fff;
+    }
+  }
+
+  .swap-arrow {
+    display: flex;
+    align-self: center;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--swap-accent), var(--swap-accent-deep));
+    box-shadow: 0 4px 12px rgba(64, 158, 255, 0.22);
+    color: #fff;
+    font-size: 18px;
+    transition: transform 0.25s ease;
+  }
+
+  .replace-workflow:hover .swap-arrow {
+    transform: translateX(3px);
+  }
+
+  .replace-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .pick-trigger {
+    align-self: flex-start;
+
+    &:hover {
+      color: var(--swap-accent);
+      border-color: var(--swap-accent);
+    }
+  }
+
+  .swap-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: #f5f7fa;
+    color: #606266;
+    font-size: 12px;
+    line-height: 1.5;
+
+    i {
+      color: var(--swap-accent);
+    }
+  }
+
+  .replace-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .swap-submit {
+    background-color: var(--swap-accent);
+    border-color: var(--swap-accent);
+
+    &:hover {
+      background-color: var(--swap-accent-deep);
+      border-color: var(--swap-accent-deep);
+    }
+  }
+
+  .object-picker-dialog {
+    .picker-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .picker-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .picker-crumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 140px;
+      max-width: 240px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background-color: #f5f7fa;
+      color: #606266;
+      font-size: 12px;
+
+      i {
+        color: var(--swap-accent);
+      }
+    }
+
+    .picker-crumb__text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .picker-search {
+      flex: 1;
+    }
+
+    .picker-table {
+      border-radius: 8px;
+      overflow: hidden;
+
+      ::v-deep .el-table__row {
+        cursor: pointer;
+        transition: background-color 0.18s ease;
+
+        &:hover {
+          background-color: var(--swap-accent-soft) !important;
+        }
+      }
+    }
+
+    .picker-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--swap-ink);
+      font-family: 'SFMono-Regular', Consolas, monospace;
+      font-size: 12px;
+
+      i {
+        color: var(--swap-accent);
+        font-size: 14px;
+      }
+    }
+
+    .picker-action {
+      color: var(--swap-accent);
+      font-size: 12px;
+    }
+
+    .picker-empty {
+      padding: 24px 0;
+      color: var(--swap-muted);
+      font-size: 12px;
+    }
+
+    .picker-footer {
+      color: var(--swap-muted);
+      font-size: 12px;
+
+      i {
+        margin-right: 4px;
+        color: var(--swap-accent);
+      }
+    }
+  }
+
+  @include respond-to(phone) {
+    .swap-rail {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .swap-arrow {
+      justify-self: center;
+      transform: rotate(90deg);
+    }
+
+    .replace-workflow:hover .swap-arrow {
+      transform: rotate(90deg) translateX(3px);
+    }
+
+    .pick-trigger {
+      width: 100%;
+    }
+
+    .picker-toolbar {
+      flex-wrap: wrap;
+    }
+
+    .picker-crumb {
+      max-width: 100%;
     }
   }
 }

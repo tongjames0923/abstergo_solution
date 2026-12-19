@@ -5,7 +5,7 @@ import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.sql.dialect.IInsertExtractor;
-import com.tbs.sql.dialect.SqlDialect;
+import com.tbs.sql.dialect.SqlDialectResolver;
 import com.tbs.sql.mapper.impl.GenericSqlProvider;
 import com.tbs.sql.metadata.EntityMetadataExtractor;
 import com.tbs.sql.service.IBatchUpdateExecutor;
@@ -115,7 +115,8 @@ public interface GenericMapper<T, K> {
                 expected.getName() +
                 "不一致，请保证同批实体类型一致");
         }
-        IInsertExtractor extractor = SpringUtil.getBean(SqlDialect.class).getInsertExtractor();
+        IInsertExtractor extractor = SpringUtil.getBean(SqlDialectResolver.class)
+            .resolveForEntity(expected).getDialect().getInsertExtractor();
         int columnCount = EntityMetadataExtractor.pullTableMetadata(records.get(0).getClass()).getColumns().size();
         int rowsPerBatch = extractor.maxRows();
         if (columnCount > 0) {

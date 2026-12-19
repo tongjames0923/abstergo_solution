@@ -1,19 +1,18 @@
 package com.tbs.app.config;
 
 import com.tbs.cdc.model.CdcEvent;
+import com.tbs.mq.db.DbMqRecorder;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.impl.InMemoryConsumerRegistry;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.v2.RabbitMqContext;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
-import com.tbs.redis.mq.RedisMqRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
@@ -23,11 +22,10 @@ import org.springframework.context.annotation.DependsOn;
 /**
  * CDC 事件 v2 消费链路装配（替代 v1 {@code AbstractMqConsumer} 直连消费）
  * <p>
- * 按 v2 记录驱动模型组装接收→台账→分发全链路，消费队列 {@code cdc.erp.e10}（交换机与绑定由
- * cdc-service 生产端声明，本侧仅挂队列，与 v1 形态一致）。记录器与单飞抢占器选用 Redis 实现
- * （多实例共享主记录/台账、跨实例单飞），消费者注册表仍为进程内实现（路由对象无法跨实例序列化）；
- * 协作者均刻意不加 {@code @Component}，集中由本 config 装配；消费动作为 log 输出（沿用原 {@code sqlServerConsumer} 行为），
- * 业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
+ * 按 v2 记录驱动模型组装接收→台账→分发全链路，消费队列 {@code cdc.erp.e10}（交换机与绑定由 cdc-service 生产端声明，本侧仅挂队列，与 v1 形态一致）。记录器由上下文声明记录器ID并从注册表解析（选用
+ * DB 实现：mq-db 自动装配的 {@link DbMqRecorder}，主记录/台账/发送记录落表），单飞抢占器为 Redis 实现（跨实例单飞），
+ * 消费者注册表仍为进程内实现（路由对象无法跨实例序列化）；协作者均刻意不加 {@code @Component}，集中由本 config 装配；
+ * 消费动作为 log 输出（沿用原 {@code sqlServerConsumer} 行为），业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
  * </p>
  *
  * @author tongj
@@ -37,19 +35,9 @@ import org.springframework.context.annotation.DependsOn;
 public class CdcV2ConsumerConfig {
 
     /**
-     * 消费上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一（日志上下文占用 2）
+     * 消费上下文ID：记录层按此隔离本队列的消息与台账归属，全局唯一（日志上下文占用 20002，广播默认占用 20010）
      */
-    private static final Long CDC_CONTEXT_ID = 3L;
-
-    /**
-     * CDC 消息记录器（Redis 实现，可靠性真源）
-     *
-     * @return 记录器，主记录与台账落 Redis，作用域按上下文ID隔离
-     */
-    @Bean
-    public IMqRecorder<Message, CdcEvent> cdcRecordRecorder() {
-        return new RedisMqRecorder<>();
-    }
+    private static final Long CDC_CONTEXT_ID = 20003L;
 
     /**
      * CDC 消息单飞抢占器（Redis 实现，保证同一消息在集群内不被并行重处理）
@@ -72,15 +60,13 @@ public class CdcV2ConsumerConfig {
     }
 
     /**
-     * CDC 消息接收器（接收段），绑定内存记录器
+     * CDC 消息接收器（接收段），记录器按上下文声明的记录器ID从注册表解析
      *
-     * @param cdcRecordRecorder CDC 记录器
      * @return 接收器
      */
     @Bean
-    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver(
-        IMqRecorder<Message, CdcEvent> cdcRecordRecorder) {
-        return new CdcMessageReceiver(cdcRecordRecorder);
+    public IMqMessageReceiver<Message, CdcEvent> cdcRecordReceiver() {
+        return new CdcMessageReceiver();
     }
 
     /**
@@ -121,9 +107,7 @@ public class CdcV2ConsumerConfig {
      * CDC 接收器薄壳：仅绑定传输层 Message 与负载 CdcEvent，接收编排全部由父类承担
      */
     static class CdcMessageReceiver extends RabbitMqMessageReceiver<CdcEvent> {
-        CdcMessageReceiver(IMqRecorder<Message, CdcEvent> recorder) {
-            super(recorder);
-        }
+
     }
 
     /**
@@ -145,6 +129,16 @@ public class CdcV2ConsumerConfig {
         @Override
         public Long getContextId() {
             return CDC_CONTEXT_ID;
+        }
+
+        /**
+         * 上下文声明使用的记录器ID：CDC 链路使用 DB 记录器，缺失即启动失败
+         *
+         * @return 记录器ID
+         */
+        @Override
+        public Long getRecorderId() {
+            return DbMqRecorder.RECORDER_ID;
         }
 
         @Override

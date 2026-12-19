@@ -41,9 +41,9 @@ import java.util.Map;
  * </ul>
  *
  * @author abstergo
- * @since 2.0.0
  * @see ISqlBuildContext
  * @see ImportedISqlBuildContext
+ * @since 2.0.0
  */
 public abstract class AbstractISqlBuildContext implements ISqlBuildContext {
     private Map<String, Object> sqlParams = new HashMap<>(4);
@@ -53,7 +53,9 @@ public abstract class AbstractISqlBuildContext implements ISqlBuildContext {
     private Map<String, Object> context = new HashMap<>(4);
 
     @Override
-    public Class<?> getEntityClass() { return sqlEntityClass; }
+    public Class<?> getEntityClass() {
+        return sqlEntityClass;
+    }
 
     /**
      * 提供实体对象
@@ -62,13 +64,20 @@ public abstract class AbstractISqlBuildContext implements ISqlBuildContext {
      */
     protected abstract Object provideSqlEntity();
 
-    protected void clearEntity() { sqlEntity = null; sqlEntityClass = null; }
+    protected void clearEntity() {
+        sqlEntity = null;
+        sqlEntityClass = null;
+    }
 
     @Override
-    public Object getSqlEntity() { return sqlEntity; }
+    public Object getSqlEntity() {
+        return sqlEntity;
+    }
 
     @Override
-    public Map<String, Object> getSqlParams() { return sqlParams; }
+    public Map<String, Object> getSqlParams() {
+        return sqlParams;
+    }
 
     @Override
     public void destroy() {
@@ -89,7 +98,9 @@ public abstract class AbstractISqlBuildContext implements ISqlBuildContext {
     }
 
     @Override
-    public boolean isValid() { return valid; }
+    public boolean isValid() {
+        return valid;
+    }
 
     @Override
     public Map<String, Object> getContextParams() {

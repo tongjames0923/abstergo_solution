@@ -14,7 +14,7 @@ import com.tbs.common.i18n.I18nUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.script.api.expressible.impl.TriggerActionQueryService;
 import com.tbs.script.api.expressible.vo.ActionMeta;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.EventActionCriteria;
 import com.tbs.shared.pojo.entity.event.SystemEventActionEntity;
 import com.tbs.web.result.AjaxResult;

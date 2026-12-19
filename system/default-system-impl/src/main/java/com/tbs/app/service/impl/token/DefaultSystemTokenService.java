@@ -7,10 +7,11 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.mapper.SystemTokenMapper;
 import com.tbs.shared.pojo.criteria.CommonTokenQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemTokenEntity;
@@ -18,6 +19,7 @@ import com.tbs.web.enums.TokenStatusEnum;
 import jakarta.annotation.Resource;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -45,7 +47,7 @@ public class DefaultSystemTokenService
     }
 
     @Override
-    protected SystemTokenEntity insertNew(SystemTokenEntity entity) {
+    protected SystemTokenEntity handleInsertBeforeCommit(SystemTokenEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getUserName())).message("用户名不能为空")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getToken())).message("token不能为空")
@@ -56,11 +58,11 @@ public class DefaultSystemTokenService
         AssertUtil.isTrue(old != null).message("token已存在").errorLevel(ErrorLevelEnum.SYSTEM_ERROR).throwIt();
         entity.setFlag(TokenStatusEnum.ACTIVE.getCode());
         entity.setCreateTime(new Date());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @CacheEvict(cacheNames = TOKEN_ENTITY, key = "#entity.token")
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemTokenEntity> save(SystemTokenEntity entity) {
         return super.save(entity);
