@@ -13,7 +13,7 @@ import java.util.List;
  * <p>
  * 统一承载三层记录：消息主记录（接收建档 {@link #record}、按ID回查 {@link #get}、处理段经
  * {@link #openSession} 打开的 {@link IMqRecordSession} 推进状态与失败留痕）、消费台账（会话内
- * {@link IMqRecordSession#recordConsume}）、发送记录（{@link #recordSend}/{@link #updateSend}/{@link #getSend}）；
+ * {@link IMqRecordSession#recordConsume}）、发送记录（{@link #updateSend}/{@link #getSend}）；
  * 所有重试、恢复均以该接口的落库记录为准，不依赖厂商死信/重投能力。
  * </p>
  * <p>
@@ -78,22 +78,11 @@ public interface IMqRecorder<R, T extends Serializable> {
     MqMessageIncomeVO<R, T> get(IMqContext<R, T> context, String messageId);
 
     /**
-     * 建档发送记录
+     * 记录一次发送结果
      * <p>
-     * 以 messageId 为键幂等建档，重复建档保留首条并返回 false；发送前调用，未建档成功不得投递。
-     * 发送记录当前仅作留痕：无补发、无扫描枚举能力，超期记录按实现方保留策略淘汰。
-     * </p>
-     *
-     * @param record 发送记录，不为空且 messageId 非空
-     * @return true=新建建档成功，false=同 messageId 已存在（保留首条）
-     */
-    boolean recordSend(MqSendRecordVO<T> record);
-
-    /**
-     * 推进发送记录状态
-     * <p>
-     * 厂商客户端返回后更新为 SENT，异常时更新为 SEND_FAILED 并留异常摘要；记录不存在时忽略。
-     * 实现方须保证读改写原子性，避免并发推进丢更新。
+     * 投递完成后按结果记录：厂商客户端正常返回记 SENT，抛异常记 SEND_FAILED；投递前不再预建档，
+     * 记录不存在时实现方须直接记录本次结果（DB 版为 insert-only 追加发送结果流水，内存/Redis 版覆盖为最新结果）。
+     * 发送记录当前仅作生产端留痕：无补发、无扫描枚举能力，超期记录按实现方保留策略淘汰。
      * </p>
      *
      * @param messageId 消息ID
@@ -103,7 +92,7 @@ public interface IMqRecorder<R, T extends Serializable> {
     void updateSend(String messageId, MqSendStatusEnum status, Exception error);
 
     /**
-     * 按消息ID回查发送记录
+     * 按消息ID回查最近一次发送结果
      *
      * @param messageId 消息ID
      * @return 发送记录VO，不存在时返回 null

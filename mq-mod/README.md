@@ -85,7 +85,7 @@
      全程不碰厂商队列；死信 = 超上限终态记录，留痕不删除
 ```
 
-生产段与传输层对称独立：业务组装 `MqMessageOutcomeVO` 信封 → `IMqMessageProducer`（厂商实现）按 `payloadFormat` 选转换器序列化投递 → 消费端接收段按同一格式还原。生产段外包发送记录装饰器 `RecordingMqMessageProducer`：投递前按 messageId 建 PENDING 发送记录，投递返回后推进为 SENT / SEND_FAILED；发送记录当前仅留痕，补发与对账组件尚未接入。
+生产段与传输层对称独立：业务组装 `MqMessageOutcomeVO` 信封 → `IMqMessageProducer`（厂商实现）按 `payloadFormat` 选转换器序列化投递 → 消费端接收段按同一格式还原。生产段外包发送结果记录装饰器 `RecordingMqMessageProducer`：投递前不再预建档，投递返回后按结果记录 SENT / SEND_FAILED（DB 版为 insert-only 流水）；发送记录当前仅留痕，补发与对账组件尚未接入。
 
 ## 契约速查
 
@@ -94,7 +94,7 @@
 | `IMqContext<R,T>` / `AbstractMqContext<R,T>` | 消费上下文门面（队列级环境 + 处理线程），作用域身份 `getContextId()`、记录器声明 `getRecorderId()`（记录器注册表按此解析，缺失即启动失败）；厂商子类实现 `ackMessage`/`nakMessage` 确认语义 |
 | `IMqMessageReceiver<R,T>` / `AbstractMqMessageReceiver` | 接收段 `receive(context,…)`：组装·校验·批量建档·按 messageId 配对·ack/nak 回调 |
 | `IMqMessageProcessor<R,T>` / `AbstractMqMessageProcessor` | 分发段 `process(context,…)`：按负载类型广播消费，构建 SUCCESS/FAIL 台账行 |
-| `IMqRecorder<R,T>` | 可靠性真源：主记录建档/回查 + 打开记录会话 + 发送记录（`recordSend`/`updateSend`/`getSend`），身份 `getRecorderId()`；消费侧方法以 `context` 为首参（队列级作用域），处理段写操作经记录会话提交 |
+| `IMqRecorder<R,T>` | 可靠性真源：主记录建档/回查 + 打开记录会话 + 发送结果记录（`updateSend`/`getSend`），身份 `getRecorderId()`；消费侧方法以 `context` 为首参（队列级作用域），处理段写操作经记录会话提交 |
 | `IMqRecordSession<R,T>` | 处理段记录会话：一条消息处理尝试对应一个会话（`openSession(context)` 打开），`updateFlag`/`errorFlag`/`recordConsume` 仅登记操作，`commit` 按实现方存储能力一次提交，`rollback` 丢弃未提交操作并关闭；commit 前不得向存储写入或占用存储事务/连接 |
 | `IMqRecorderRegistry` / `SimpleMqRecorderRegistry` | 记录器注册中心：按记录器ID解析容器内 `IMqRecorder` Bean；未注册即抛断言异常（启动失败），不静默回落 |
 | `IMqMessageMonopolizer` | 消息级单飞抢占：`monopolize(context, message)` / `release(context, message)` |
@@ -115,13 +115,13 @@
 |----|----------|--------|------|------|
 | 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | contextId + messageId | RECEIVED → PROCESSED / FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
 | 消费台账 | 会话 `recordConsume` | contextId + messageId + consumeId | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
-| 发送记录 | `recordSend` / `updateSend` / `getSend` | messageId（不带上下文作用域） | PENDING → SENT / SEND_FAILED | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
+| 发送记录 | `updateSend` / `getSend` | messageId（不带上下文作用域） | SENT / SEND_FAILED（投递后记录结果，无预建档） | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
 
 - 主记录 **PROCESSED = 分发完成，不等于全员消费成功**；单消费者失败只留 FAIL 台账，不中断其他消费者、不改变主记录终态。
 - 主记录不落 `PROCESSING` 中间态：处理中的独占语义由单飞锁表达（Redis 实现带租约、崩溃自动释放）；一条消息最终只落 `PROCESSED` 或 `FAILED`。
 - 台账是**事后记录**（分发完成后一次性批量落库），不是事前任务表——因此进程分发中途崩溃时台账未写、主记录滞留 `RECEIVED`，恢复靠滞留 `RECEIVED` 扫描 + 整体重放，**消费者必须幂等**。
-- 发送记录**重复 messageId**：`recordSend` 幂等建档、保留首条并返回 false，生产端仍按至少一次语义重发并告警，状态以最后一次投递结果为准；`updateSend` 读改写须原子（Redis 实现以记录维度分布式锁串行化）；发送记录 SENT 仅代表厂商客户端正常返回，不代表 broker 确认（publisher confirm 未接入）。
-- 发送记录当前**仅留痕**：无补发、无扫描枚举接口（契约层只提供按 messageId 点查），超期记录按实现方保留策略淘汰（内存/Redis 均为 PENDING、SEND_FAILED 7 天，SENT 3 天）。
+- 发送记录在投递后按结果记录（`updateSend`）：DB 版为 insert-only 流水，每次结果追加一行，同 messageId 可多条、`getSend` 取最新；内存/Redis 版按 `messageId` 覆盖为最新结果（Redis 以记录维度分布式锁串行化）；发送记录 SENT 仅代表厂商客户端正常返回，不代表 broker 确认（publisher confirm 未接入）。
+- 发送记录当前**仅留痕**：无补发、无扫描枚举接口（契约层只提供按 messageId 点查），超期记录按实现方保留策略淘汰（内存/Redis 均为 SEND_FAILED 7 天，SENT 3 天；DB 版流水只保留 messageId + 结果状态，不保存发送内容/路由元信息/时间线/失败摘要——收到的消息内容由消费主记录承载）。
 - 处理段写操作统一经 `IMqRecordSession` 提交：一条消息处理尝试一个会话，业务分发期间的台账/终态（或 FAILED 留痕）都在同一会话登记并 commit 一次；写入只在 commit 时提交，业务消费不在存储事务/锁内。内存会话 commit 时统一生效、rollback 真正丢弃；Redis 会话按登记顺序逐条落库、无跨键事务（commit 中断时已执行部分无法回滚，由滞留扫描与重放兜底）；DB 实现可在 commit 内用 Spring 事务一次写入全部登记操作。契约层不暴露事务管理器与事务ID。
 
 ## 消息发送（IMqMessageProducer）
@@ -150,7 +150,7 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 
 | 实现 | 契约 | 要点 |
 |------|------|------|
-| `InMemoryMqRecorder` | `IMqRecorder` | 主记录按 `contextId` 作用域隔离；`record` 以 `putIfAbsent` 幂等去重（重复 messageId 保留首条仍回成功，空 messageId 拒收）；`openSession` 返回内存会话（写入暂存至 commit 统一生效、rollback 丢弃未提交写入）；发送记录按 messageId 全局建档（重复返回 false），`getSend` 读时按保留期淘汰（PENDING/SEND_FAILED 7 天，SENT 3 天） |
+| `InMemoryMqRecorder` | `IMqRecorder` | 主记录按 `contextId` 作用域隔离；`record` 以 `putIfAbsent` 幂等去重（重复 messageId 保留首条仍回成功，空 messageId 拒收）；`openSession` 返回内存会话（写入暂存至 commit 统一生效、rollback 丢弃未提交写入）；发送记录 `updateSend` 直接写入/覆盖最新结果，`getSend` 读时按保留期淘汰（SEND_FAILED 7 天，SENT 3 天） |
 | `InMemoryMqMessageMonopolizer` | `IMqMessageMonopolizer` | 以 `contextId#messageId` 为占有键，并发 Set 原子 `add` 实现进程内单飞互斥 |
 | `InMemoryConsumerRegistry` | `IConsumerRegistry` | 以负载 Class 为路由键，`CopyOnWriteArrayList` 承载多消费者，未注册回空集合 |
 
@@ -158,7 +158,7 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 
 生产级 Redis 落地已在 `redis-mod` 提供：`com.tbs.redis.mq.RedisMqRecorder`（主记录 + 台账 + 失败留痕 + 发送记录落 Redis）与 `com.tbs.redis.mq.RedisMqMessageMonopolizer`（Redisson 带租约分布式单飞），装配后契约层与各段代码零改动（见 [redis-mod README 第 9 节](../redis-mod/README.md)）。`IConsumerRegistry` 存的是本地消费者实例，不支持也无必要 Redis 化。
 
-DB 版记录器已由 `mq-mod/mq-db` 提供：`com.tbs.mq.db.DbMqRecorder`（记录器ID 10003），主记录表 `mq_message_record`、消费台账表 `mq_consume_record`、发送记录表 `mq_send_record`；记录会话 `commit` 通过 `TransactionUtil` 开启 Spring 本地事务一次性提交登记操作，`rollback` 丢弃未提交操作；payload/headers 采用 JDK 序列化 + Base64 文本落库，异常转字符串摘要。使用方式：宿主引入 `mq-db` 依赖即自动装配（无需开关配置），把 `com.tbs.mq.db.entity` 加入 `jkit.sql.auto.packages`（或执行 `etc/sql_file/mq_record.sql` 建表），上下文 `getRecorderId()` 声明 10003 即可；按约定不提供管理/列表/扫描查询接口。
+DB 版记录器已由 `mq-mod/mq-db` 提供：`com.tbs.mq.db.DbMqRecorder`（记录器ID 10003），主记录表 `mq_message_record`、消费台账表 `mq_consume_record`、发送记录流水表 `mq_send_record`（insert-only，仅 messageId + 状态）；记录会话 `commit` 通过 `TransactionUtil` 开启 Spring 本地事务一次性提交登记操作，`rollback` 丢弃未提交操作；payload/headers 采用 JDK 序列化 + Base64 文本落库，异常转字符串摘要。发送记录走本地缓冲批量刷库（满 500 条由记录器触发，未满批由 `IBackgroundJob` 实现 `MqSendFlushBackgroundJob` 桥接外部调度按周期触发批量插入，批失败降级逐条；进程崩溃可能丢失未刷出记录，发送记录仅作留痕、核心可靠性在消费侧），`getSend` 先倒序查缓冲再按主键倒序回查最新流水。使用方式：宿主引入 `mq-db` 依赖即自动装配（无需开关配置），把 `com.tbs.mq.db.entity` 加入 `jkit.sql.auto.packages`（或执行 `etc/sql_file/mq_record.sql` 建表），上下文 `getRecorderId()` 声明 10003 即可；按约定不提供管理/列表/扫描查询接口。
 
 ## 快速开始
 

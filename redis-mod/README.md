@@ -193,7 +193,7 @@ mq-api v2 记录驱动模型的两个协作契约的 Redis 落地，均**不加 
 
 | 实现 | 契约 | 存储/机制 |
 |------|------|-----------|
-| `RedisMqRecorder<R,T>` | `IMqRecorder` | 主记录 Hash `mq:recorder:{recorderId}:{contextId}:main`、失败留痕 Hash `...:error`、消费台账 List `...:ledger`、完成归档 Hash `...:done:{yyyyMMddHH}`、发送记录单键 `mq:recorder:{recorderId}:send:{messageId}`（更新锁 `...:send-lock:{messageId}`）；`record` 以 `HSETNX` 幂等建档，`recordSend` 以 `setIfAbsent` 幂等建档（重复返回 false）；PROCESSED 时记录迁入完成层并随桶 3 天过期，其余消费层不设 TTL，发送记录按状态设 TTL（PENDING/SEND_FAILED 7 天、SENT 3 天，`updateSend` 在分布式锁内原子推进）；发送记录当前仅留痕，无补发与扫描枚举能力 |
+| `RedisMqRecorder<R,T>` | `IMqRecorder` | 主记录 Hash `mq:recorder:{recorderId}:{contextId}:main`、失败留痕 Hash `...:error`、消费台账 List `...:ledger`、完成归档 Hash `...:done:{yyyyMMddHH}`、发送记录单键 `mq:recorder:{recorderId}:send:{messageId}`（更新锁 `...:send-lock:{messageId}`）；`record` 以 `HSETNX` 幂等建档；PROCESSED 时记录迁入完成层并随桶 3 天过期，其余消费层不设 TTL，发送记录按状态设 TTL（SEND_FAILED 7 天、SENT 3 天，`updateSend` 在分布式锁内记录最新结果、不存在则新建）；发送记录当前仅留痕，无补发与扫描枚举能力 |
 | `RedisMqMessageMonopolizer` | `IMqMessageMonopolizer` | 经 `ILockProvider` 取锁，键 `mq:monopoly:{contextId}:{messageId}`，`tryLock(Duration.ZERO)` 不等待抢占；锁实现由宿主 `tbs.lock.lock-provider-type` 决定（本模块配套 `RedissonLockProvider`） |
 
 > 记录器 Bean 的记录器ID默认为 `RedisMqRecorder.RECORDER_ID`（10002）；消费上下文通过 `getRecorderId()` 声明所需记录器ID，由 `mq-api` 的 `IMqRecorderRegistry`（`SimpleMqRecorderRegistry`）按ID解析，未注册即启动失败（不再静默回落内存记录器）。发送记录装饰器 `RecordingMqMessageProducer` 需要容器内唯一的 `IMqRecorder` Bean。

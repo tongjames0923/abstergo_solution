@@ -172,11 +172,11 @@ List<LogOperateTypeView> report = systemLogService.getLogOperateTypeList(7);
 
 - `LoggingRecordRabbitMqContext`：`RabbitMqContext<LoggingRecordForm>` 子类，**直接接管原 `systemLog` 队列**（交换机 `tbs.log.queue` / 路由键 `systemLog` 均不变，投递端无需改动；无并行、无双写），`getContextId()=20002`，`getRecorderId()=10003`（DB 记录器），`prefetchCount=250`，手动 ack（父类默认）、单条投递语义；
 - `LoggingRecordMessageReceiver` / `LoggingRecordMessageProcessor`：接收/分发段薄壳，仅绑定 `<Message, LoggingRecordForm>` 泛型；
-- `LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）：沿用 v1 高吞吐范式——本地缓冲 `LinkedBlockingQueue(100)`，满批（100 条）/ flush 消息 / 定时（5s）触发 `insertList` 批量入库，批量失败降级逐条 `insertSelective`（单条失败仅记日志，日志链路容忍丢失）；转换为实体时 `systemLogFlag=1`，耗时 = `operateFinishTime - operateTime`；消费不感知厂商通道、不做 ack/nak。
+- `LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）：沿用 v1 高吞吐范式——本地缓冲 `LinkedBlockingQueue(100)`，满批（100 条）/ flush 消息触发 `insertList` 批量入库，批量失败降级逐条 `insertSelective`（单条失败仅记日志，日志链路容忍丢失）；未满批记录由 `LoggingRecordFlushBackgroundJob`（`IBackgroundJob`）桥接外部调度触发 `flushBuffer()`，消费者本身不持有定时线程；转换为实体时 `systemLogFlag=1`，耗时 = `operateFinishTime - operateTime`；消费不感知厂商通道、不做 ack/nak。
 
 协作层：记录器选用 DB 实现（引入 `mq-db` 即自动装配 `DbMqRecorder`，记录器ID 10003，上下文按 `getRecorderId()` 声明后由注册表解析，缺失即启动失败；主记录/消费台账/发送记录落 `mq_message_record`/`mq_consume_record`/`mq_send_record` 三表，`logging/logging-impl` 的 `jkit.sql.auto.packages` 已包含 `com.tbs.mq.db.entity`）；单飞抢占器选用 Redis 实现（`RedisMqMessageMonopolizer`，单飞锁 `mq:monopoly:20002:{messageId}` 经 `RedissonLockProvider` 获取，跨实例互斥）；`IConsumerRegistry` 仍为内存实现（注册的是宿主消费者对象，无法跨实例序列化），上下文无需改动。
 
-> `flush()`（生产端发 flushFlag 消息）仍是主动触发刷盘的手段；另有 5 秒定时刷新兜底，缓冲未满且未收到 flush 消息时日志最迟经一个刷新周期落库。
+> `flush()`（生产端发 flushFlag 消息）仍是主动触发刷盘的手段；未满批兜底由 `LoggingRecordFlushBackgroundJob`（`IBackgroundJob`）触发 `flushBuffer()`，日志服务未接入 xxl-job，暂由 `LoggingLocalBackgroundJobTrigger` 以 Spring `@Scheduled`（固定延迟 5 秒）遍历执行容器内全部 `IBackgroundJob`（含日志刷库与 MQ 发送流水刷库，后续 async 调度重构后替换）；若宿主已存在 `RunningBackGroundExecutor`（xxl-job），本地触发器不装配以避免双调度。
 
 ## 查询端实现（DbLogExtractor）
 
@@ -301,7 +301,7 @@ RabbitMQ 连接配置；v2 消费上下文的确认模式由 `MqConsumerProperti
 
 ## 使用注意事项
 
-1. **刷写时机**：批量入库由满批（100 条）/ flush 消息 / 5 秒定时刷新三路触发；服务异常重启会丢失缓冲中未落库的日志，生产端仍可在合适时机（如请求结束/定时任务）调用 `ILogRecorder.flush()` 主动刷盘
+1. **刷写时机**：批量入库由满批（100 条）/ flush 消息 / `LoggingRecordFlushBackgroundJob`（本地触发器每 5 秒或在接入 xxl-job 时由 `runningBackGroundJobHandler` 触发）三路驱动；服务异常重启会丢失缓冲中未落库的日志，生产端仍可在合适时机（如请求结束/定时任务）调用 `ILogRecorder.flush()` 主动刷盘
 2. **count 为内存统计**：`LoggingRecordExtractForm` 无时间范围时 `count` 会全表加载，前端查询务必携带时间范围
 3. **统计报表为内存聚合**：`getLogOperateTypeList` 会拉取 `lastDay` 全量日志做内存聚合，`lastDay` 过大时开销显著
 4. **操作类型搜索需传关键词**：`getOperateTypeList` 的 `keyword` 为空返回空列表

@@ -32,9 +32,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *     <li>主记录：{@code contextId → (messageId → MqMessageVO)}，{@link #record} 建档（幂等：同 ID 重复建档
  *     保留首条并仍回成功）、处理会话内经 {@link IMqRecordSession#updateFlag} 推进状态与 {@link IMqRecordSession#errorFlag} 置 FAILED 并留痕异常、{@link #get} 回查；</li>
  *     <li>消费台账：{@code contextId → List<MqConsumeVO>}，处理会话内经 {@link IMqRecordSession#recordConsume} 追加每次分发的成/败行。</li>
- *     <li>发送记录：{@code messageId → MqSendRecordVO}，{@link #recordSend} 幂等建档（同 messageId 保留首条并回 false）、
- *     {@link #updateSend} 推进状态、{@link #getSend} 回查时按状态推进时间过滤：PENDING/SEND_FAILED 保留 7 天，
- *     SENT 保留 3 天，超期直接移除。</li>
+ *     <li>发送记录：{@code messageId → MqSendRecordVO}，{@link #updateSend} 直接记录发送结果（不存在则新建、存在则覆盖最新结果）、
+ *     {@link #getSend} 回查时按状态推进时间过滤：PENDING/SEND_FAILED 保留 7 天，SENT 保留 3 天，超期直接移除。</li>
  * </ul>
  * 记录会话：{@link #openSession} 返回内存会话，写入先在会话内暂存，commit 时统一生效，rollback 丢弃未提交写入并关闭会话；
  * 所有结构均为并发安全容器，适配接收线程与处理线程并发访问。
@@ -246,34 +245,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     }
 
     /**
-     * 建档发送记录：同 messageId 重复建档保留首条并回 false
-     *
-     * @param record 发送记录，messageId 不为空
-     * @return true=新建建档成功，false=同 messageId 已存在
-     */
-    @Override
-    public boolean recordSend(MqSendRecordVO<T> record) {
-        AssertUtil.isTrueSystemError(record == null || StrUtil.isEmpty(record.getMessageId()))
-            .i18n("mq.v2.send.record.message.id.required").throwIt();
-        if (record.getStatus() == null) {
-            record.setStatus(MqSendStatusEnum.PENDING);
-        }
-        LocalDateTime now = LocalDateTime.now();
-        if (record.getCreateTime() == null) {
-            record.setCreateTime(now);
-        }
-        if (record.getStatusTime() == null) {
-            record.setStatusTime(now);
-        }
-        MqSendRecordVO<T> previous = sendRecords.putIfAbsent(record.getMessageId(), record);
-        log.debug("[MQ-v2] recorder.recordSend {}, messageId={}, status={}, topic={}, routeKey={}",
-            previous == null ? "created" : "duplicated", record.getMessageId(), record.getStatus(), record.getTopic(),
-            record.getRouteKey());
-        return previous == null;
-    }
-
-    /**
-     * 推进发送记录状态，SENT 时补记发送时间，异常时留异常摘要
+     * 记录一次发送结果：不存在时新建记录并写入结果，存在时覆盖为最新结果；SENT 补记发送时间，异常留摘要
      *
      * @param messageId 消息ID
      * @param status    目标状态
@@ -285,12 +257,14 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             log.debug("[MQ-v2] recorder.updateSend skip, blank messageId or status");
             return;
         }
-        MqSendRecordVO<T> record = getSend(messageId);
-        if (record == null) {
-            log.debug("[MQ-v2] recorder.updateSend miss, messageId={}", messageId);
-            return;
-        }
         LocalDateTime now = LocalDateTime.now();
+        MqSendRecordVO<T> record = sendRecords.get(messageId);
+        if (record == null) {
+            record = new MqSendRecordVO<>();
+            record.setMessageId(messageId);
+            record.setCreateTime(now);
+            sendRecords.put(messageId, record);
+        }
         record.setStatus(status);
         record.setStatusTime(now);
         if (status == MqSendStatusEnum.SENT) {

@@ -14,11 +14,7 @@ import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RBucket;
-import org.redisson.api.RList;
-import org.redisson.api.RLock;
-import org.redisson.api.RMap;
-import org.redisson.api.RedissonClient;
+import org.redisson.api.*;
 import org.redisson.client.codec.Codec;
 import org.redisson.client.codec.StringCodec;
 import org.redisson.codec.CompositeCodec;
@@ -44,8 +40,8 @@ import java.util.List;
  *     <li>消费台账：List {@code ...:ledger}，{@link #recordConsume} 追加每次分发的成/败行；
  *     失败留痕独立存放在 {@code ...:error} Hash。</li>
  *     <li>发送记录：单键 {@code mq:recorder:{recorderId}:send:{messageId}}，
- *     {@link #recordSend} 幂等建档（同 messageId 保留首条并回 false）、{@link #updateSend} 在分布式锁内推进状态、
- *     {@link #getSend} 回查；不依赖上下文。发送记录当前仅作留痕，无补发与扫描枚举能力。</li>
+ *     {@link #updateSend} 在分布式锁内记录最新发送结果（不存在则新建）、{@link #getSend} 回查；
+ *     不依赖上下文。发送记录当前仅作留痕，无补发与扫描枚举能力。</li>
  * </ul>
  * 主记录与台账是重试扫描、人工补消费的依据：已处理记录按 3 天过期，其余均不设 TTL；
  * 发送记录按状态设 TTL：PENDING/SEND_FAILED 保留 7 天，SENT 保留 3 天，状态推进时重置 TTL。
@@ -374,37 +370,9 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     }
 
     /**
-     * 建档发送记录：同 messageId 重复建档保留首条并回 false，初始 PENDING 保留 7 天
-     *
-     * @param record 发送记录，messageId 不为空
-     * @return true=新建建档成功，false=同 messageId 已存在
-     */
-    @Override
-    public boolean recordSend(MqSendRecordVO<T> record) {
-        AssertUtil.isTrueSystemError(record == null || StrUtil.isEmpty(record.getMessageId()))
-            .i18n("mq.v2.send.record.message.id.required").throwIt();
-        if (record.getStatus() == null) {
-            record.setStatus(MqSendStatusEnum.PENDING);
-        }
-        LocalDateTime now = LocalDateTime.now();
-        if (record.getCreateTime() == null) {
-            record.setCreateTime(now);
-        }
-        if (record.getStatusTime() == null) {
-            record.setStatusTime(now);
-        }
-        RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(record.getMessageId());
-        boolean created = bucket.setIfAbsent(record, ttlOf(record.getStatus()));
-        log.debug("[MQ-v2] redis recorder.recordSend {}, key={}, messageId={}, status={}, topic={}, routeKey={}",
-            created ? "created" : "duplicated", bucket.getName(), record.getMessageId(), record.getStatus(),
-            record.getTopic(), record.getRouteKey());
-        return created;
-    }
-
-    /**
-     * 推进发送记录状态并按新状态重置 TTL，SENT 时补记发送时间，异常时留异常摘要
+     * 记录一次发送结果并按新状态设置 TTL，不存在则新建；SENT 时补记发送时间，异常时留异常摘要
      * <p>
-     * 读改写须原子：以发送记录维度加分布式锁串行化并发推进，避免同时更新状态/时间时丢更新。
+     * 读改写须原子：以发送记录维度加分布式锁串行化并发记录，避免同时更新状态/时间时丢更新。
      * </p>
      *
      * @param messageId 消息ID
@@ -422,12 +390,12 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         try {
             RBucket<MqSendRecordVO<T>> bucket = sendRecordBucket(messageId);
             MqSendRecordVO<T> record = bucket.get();
-            if (record == null) {
-                log.debug("[MQ-v2] redis recorder.updateSend miss, key={}, messageId={}", bucket.getName(),
-                    messageId);
-                return;
-            }
             LocalDateTime now = LocalDateTime.now();
+            if (record == null) {
+                record = new MqSendRecordVO<>();
+                record.setMessageId(messageId);
+                record.setCreateTime(now);
+            }
             record.setStatus(status);
             record.setStatusTime(now);
             if (status == MqSendStatusEnum.SENT) {

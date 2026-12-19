@@ -68,14 +68,17 @@ com.tbs.mq.v2
 |----|----------|--------|------|------|
 | 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | messageId | RECEIVED → PROCESSED/FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
 | 消费台账 | 会话 `recordConsume` | messageId + consumeId | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
-| 发送记录 | `recordSend` / `updateSend` / `getSend` | messageId（不带上下文作用域） | PENDING → SENT / SEND_FAILED | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
+| 发送记录 | `updateSend` / `getSend` | messageId（不带上下文作用域） | SENT / SEND_FAILED（投递后记录结果，无预建档） | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
 
 > 发送记录由生产段装饰器 `RecordingMqMessageProducer` 写入（RabbitMQ 侧 `RabbitMqV2SupportConfig` 默认装配）：
-> 投递前建档 PENDING；投递后推进 SENT / SEND_FAILED，状态更新失败只告警不影响投递结果。
-> 重复 messageId：`recordSend` 幂等保留首条并回 false，生产端按至少一次语义重发并告警，状态以最后一次投递结果为准；
-> `updateSend` 须原子推进（Redis 实现以记录维度分布式锁串行化）。
+> 投递前不再预建档；投递返回后记录 SENT / SEND_FAILED，记录失败只告警不影响投递结果。
+> 同一 messageId 允许重复发送：DB 版为 insert-only 发送结果流水，每次结果追加一行、`getSend` 取最新；内存/Redis 版覆盖为最新结果
+> （Redis 以记录维度分布式锁串行化）。
 > 当前发送记录**仅留痕**：SENT 不代表 broker 确认（publisher confirm 未接入），无补发与扫描枚举接口
-> （契约只提供按 messageId 点查），超期按实现方保留策略淘汰（即内存、Redis 均为 PENDING/SEND_FAILED 7 天、SENT 3 天）。
+> （契约只提供按 messageId 点查），超期按实现方保留策略淘汰（即内存、Redis 均为 SEND_FAILED 7 天、SENT 3 天）。
+> DB 版发送流水只保留 messageId + 结果状态，不保存发送内容/路由元信息/时间线/失败摘要；
+> 写路径走本地缓冲批量刷库（满批触发；未满批由 `IBackgroundJob` 实现 `MqSendFlushBackgroundJob` 桥接外部调度按周期触发，组件内不持有定时线程，批失败降级逐条，进程崩溃可能丢失未刷出记录），核心可靠性仍在消费侧；
+> “收到什么”以消费侧主记录的 payload/headers 为准。
 
 > 早期设计把台账拆为独立的 `IMqConsumeRecorder`；当前实现**合并进 `IMqRecorder`**，
 > 处理段写操作经 `openSession(context)` 返回的 `IMqRecordSession` 提交：一条消息处理尝试对应一个会话，
@@ -185,7 +188,7 @@ RECEIVED ──(分发级异常/无消费者，errorFlag)──▶ FAILED
 | 记录层事务抽象泄漏（`beginTransaction`/`endTransaction` 只有 begin/end、无 commit/rollback、包住业务消费） | 移除接口事务方法，新增 `IMqRecordSession`：`openSession(context)` 打开，`updateFlag`/`errorFlag`/`recordConsume` 登记，`commit`/`rollback` 显式收尾；`AbstractMqContext` 一条消息只开一个会话（`processMessage`）：业务分发 → 台账/PROCESSED（异常时改登记 FAILED）→ commit 一次提交（处理中语义由单飞锁表达，不再写 PROCESSING 中间态），写入仅在 commit 落地、不占存储事务/连接；内存会话 commit 统一生效、rollback 真正丢弃；Redis 会话按序提交（无跨键事务，中断由重放兜底）；DB 版可在 commit 内用 Spring 事务一次写入（契约层不暴露事务管理器） |
 | RabbitMQ 厂商传输层落地 | 新增 `com.tbs.rabbitmq.v2`，按“公共基类 + 两种接入基类”拆分。`AbstractRabbitMqContext`（厂商无关公共基类，R 固定为 Spring AMQP `Message`）：`ThreadLocal` 承载通道、`ingest(List,Channel)` 接收入口（接收与确认同线程）、`ackMessage`/`nakMessage` 走 `basicAck(tag,false)`/`basicNack(tag,false,false)`（不 requeue，失败恢复只走记录层）。业务二选一接入：① `RabbitMqContext`（自建 `SimpleMessageListenerContainer`）支持 Spring AMQP 原生批量——实现 `ChannelAwareBatchMessageListener`，`MqConsumerProperties` 加 `consumerBatchEnabled`/`batchSize`（默认关闭），开启后容器同线程收集至多 N 条回调 `onMessageBatch` 批量建档、仍逐条确认；② `RabbitMqListenerContext`（`@RabbitListener` 注解接入，不自建容器）——子类声明注解方法并在方法体调用 `handleMessage`/`handleMessageBatch` 灌入 receive，所用容器工厂须 `AcknowledgeMode.MANUAL`。两者均复用 `RabbitMqMessageReceiver`（`getPayload` 反序列化、`genMessageId` 复用厂商 messageId、`resolveBusinessId` 读头）与 `RabbitMqMessageProcessor`（绑定 `<Message,T>` 注入 `IConsumerRegistry`），业务叶子子类绑定负载类型并声明为 Bean 即用 |
 | 内存基本实现（协作层） | 新增 `com.tbs.mq.v2.impl`：`InMemoryMqRecorder`（主记录按 `contextId` 作用域隔离、`record` 以 `putIfAbsent` 幂等去重、`openSession` 返回内存记录会话（写入暂存至 commit 生效、rollback 丢弃））、`InMemoryMqMessageMonopolizer`（以 `contextId#messageId` 为占有键、并发 Set 原子 `add` 实现单飞互斥、`release` 交还）、`InMemoryConsumerRegistry`（以负载 Class 为路由键，`CopyOnWriteArrayList` 承载多消费者，未注册回空集合）。三者均为纯 JDK 并发、无厂商/存储依赖的开箱即用实现（单机/开发/自检），进程重启即清空；集群与持久化场景需替换为 DB/Redis 实现（见 §7.2）。自检 `InMemoryImplTest` 覆盖建档/去重/作用域隔离/单飞互斥/路由增删 |
-| 首个真实消费者接入（日志模块） | 在 `logging/logging-impl` 新增 `com.tbs.logging.v2`，把 v2 记录驱动模型接入日志消费。随着 v2 全面替换，**存量 v1 消费者 `DbLogWriter` 已下线**，v2 上下文 `LoggingRecordRabbitMqContext`（`RabbitMqContext<LoggingRecordForm>`，`getContextId()=20002L`、`getRecorderId()=10003L`）**直接接管原队列 `systemLog`**（交换机 `tbs.log.queue` / 路由键 `systemLog` 均不变，无并行、无双写，投递端无需改动）。`LoggingRecordMessageReceiver`/`LoggingRecordMessageProcessor` 绑定 `<Message,LoggingRecordForm>`；`LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）沿用 v1 缓冲+批量入库范式（满批/flush 信号/5s 定时三路触发落库、批写失败降级逐条）。协作层记录器选用 DB 实现（引入 `mq-db` 自动装配 `DbMqRecorder`，上下文按声明的记录器ID 10003 从注册表解析），单飞抢占器为 Redis 实现，其余协作 Bean 由 `LoggingServiceConfig` 以 `@Bean` 集中装配（不加 `@Component`、不补 enable 开关），消费者创建即注册进注册表，上下文 `@DependsOn("loggingRecordConsumer")` 保证注册先于消费启动 |
+| 首个真实消费者接入（日志模块） | 在 `logging/logging-impl` 新增 `com.tbs.logging.v2`，把 v2 记录驱动模型接入日志消费。随着 v2 全面替换，**存量 v1 消费者 `DbLogWriter` 已下线**，v2 上下文 `LoggingRecordRabbitMqContext`（`RabbitMqContext<LoggingRecordForm>`，`getContextId()=20002L`、`getRecorderId()=10003L`）**直接接管原队列 `systemLog`**（交换机 `tbs.log.queue` / 路由键 `systemLog` 均不变，无并行、无双写，投递端无需改动）。`LoggingRecordMessageReceiver`/`LoggingRecordMessageProcessor` 绑定 `<Message,LoggingRecordForm>`；`LoggingRecordConsumer`（`IMqConsumer<LoggingRecordForm>`，`consumeId=1`）沿用 v1 缓冲+批量入库范式（满批/flush 信号触发落库、未满批由 `LoggingRecordFlushBackgroundJob` 实现 `IBackgroundJob` 桥接外部调度触发、批写失败降级逐条）。协作层记录器选用 DB 实现（引入 `mq-db` 自动装配 `DbMqRecorder`，上下文按声明的记录器ID 10003 从注册表解析），单飞抢占器为 Redis 实现，其余协作 Bean 由 `LoggingServiceConfig` 以 `@Bean` 集中装配（不加 `@Component`、不补 enable 开关），消费者创建即注册进注册表，上下文 `@DependsOn("loggingRecordConsumer")` 保证注册先于消费启动 |
 
 ### 7.2 剩余 · 功能落地（跨模块，需表结构与产品决策，非本包可独立修复）
 
@@ -206,7 +209,7 @@ RECEIVED ──(分发级异常/无消费者，errorFlag)──▶ FAILED
 | `IMqContext<R,T>` / `AbstractMqContext<R,T>` | 消费上下文门面（队列级环境 + 处理线程）+ 作用域身份 `getContextId()` + 记录器声明 `getRecorderId()`（注册表按此解析并缓存，缺失即启动失败），厂商子类实现确认语义 |
 | `IMqMessageReceiver<R,T>` / `Abstract...` | 接收段 `receive(context,…)`：组装·校验·批量建档·按 messageId 配对·ack/nak 回调 |
 | `IMqMessageProcessor<R,T>` / `Abstract...` | 分发段 `process(context,…)`：按负载类型广播消费，构建 SUCCESS/FAIL 台账行 |
-| `IMqRecorder<R,T>` | 可靠性真源（消费侧方法以 `context` 为首参，`get` 除外；发送记录方法按 messageId 全局寻址）：主记录建档/回查 + 打开记录会话 + 发送记录建档/推进/回查 + `getRecorderId()` |
+| `IMqRecorder<R,T>` | 可靠性真源（消费侧方法以 `context` 为首参，`get` 除外；发送记录方法按 messageId 全局寻址）：主记录建档/回查 + 打开记录会话 + 发送结果记录/回查 + `getRecorderId()` |
 | `IMqRecordSession<R,T>` | 处理段记录会话：一条消息处理尝试一个会话，`updateFlag`/`errorFlag`/`recordConsume` 仅登记操作，`commit` 一次提交，`rollback` 丢弃未提交操作并关闭；commit 前不写存储、不占存储事务/连接 |
 | `IMqRecorderRegistry` / `SimpleMqRecorderRegistry` | 记录器注册中心：按记录器ID解析容器内 `IMqRecorder` Bean，未注册抛断言异常（不回落） |
 | `IMqMessageMonopolizer` | 消息级单飞抢占（`monopolize` / `release`，均带 `context` 作用域） |

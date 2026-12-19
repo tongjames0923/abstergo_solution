@@ -7,7 +7,8 @@ import org.springframework.stereotype.Repository;
 /**
  * MQ 发送记录 Mapper
  * <p>
- * 单表写入与主键更新走 {@link IFrameworkMapper} 通用能力，按 messageId 查询走 QueryEngine。
+ * 发送记录为 insert-only 流水表：只走 {@link IFrameworkMapper} 的批量/单条插入，
+ * 按 messageId 回查走 QueryEngine（按主键倒序取最新流水）。
  * </p>
  *
  * @author tongj

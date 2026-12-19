@@ -34,4 +34,16 @@ public class MqDbAutoConfiguration {
         return new DbMqRecorder();
     }
 
+    /**
+     * 发送记录缓冲刷库后台任务 Bean：实现 {@code IBackgroundJob}，由外部调度平台按周期触发刷库
+     *
+     * @param dbMqRecorder DB 版消息记录器
+     * @return 刷库后台任务
+     */
+    @Bean
+    @ConditionalOnMissingBean(MqSendFlushBackgroundJob.class)
+    public MqSendFlushBackgroundJob mqSendFlushBackgroundJob(DbMqRecorder<?, ?> dbMqRecorder) {
+        return new MqSendFlushBackgroundJob(dbMqRecorder);
+    }
+
 }

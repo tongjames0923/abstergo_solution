@@ -7,12 +7,8 @@ import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.logging.impl.DbLogExtractor;
 import com.tbs.logging.impl.RemoteTableDataOperator;
 import com.tbs.logging.impl.SimpleSystemLogServiceImpl;
-import com.tbs.logging.v2.LoggingRecordConsumer;
-import com.tbs.logging.v2.LoggingRecordMessageProcessor;
-import com.tbs.logging.v2.LoggingRecordMessageReceiver;
-import com.tbs.logging.v2.LoggingRecordRabbitMqContext;
+import com.tbs.logging.v2.*;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
-import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
 import com.tbs.mq.v2.core.IMqMessageReceiver;
@@ -21,11 +17,14 @@ import com.tbs.redis.mq.RedisMqMessageMonopolizer;
 import com.tbs.shared.mapper.SystemOperateMapper;
 import org.apache.dubbo.config.annotation.DubboService;
 import org.springframework.amqp.core.Message;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
+@EnableScheduling
 public class LoggingServiceConfig {
 
     /**
@@ -112,11 +111,35 @@ public class LoggingServiceConfig {
      * @return 日志消费者
      */
     @Bean
-    public IMqConsumer<LoggingRecordForm> loggingRecordConsumer(SystemOperateMapper mapper,
+    public LoggingRecordConsumer loggingRecordConsumer(SystemOperateMapper mapper,
         IConsumerRegistry loggingRecordConsumerRegistry) {
         LoggingRecordConsumer consumer = new LoggingRecordConsumer(mapper);
         loggingRecordConsumerRegistry.register(consumer, LoggingRecordForm.class);
         return consumer;
+    }
+
+    /**
+     * 日志记录缓冲刷库后台任务：实现 IBackgroundJob，由外部调度平台按周期触发刷库
+     *
+     * @param loggingRecordConsumer 日志记录消费者
+     * @return 刷库后台任务
+     */
+    @Bean
+    public LoggingRecordFlushBackgroundJob loggingRecordFlushBackgroundJob(
+        LoggingRecordConsumer loggingRecordConsumer) {
+        return new LoggingRecordFlushBackgroundJob(loggingRecordConsumer);
+    }
+
+    /**
+     * 本地后台任务触发器：日志服务未接入 xxl-job 时，由本地线程周期触发容器内 IBackgroundJob Bean；
+     * 若宿主已引入 xxl-job 驱动（存在 RunningBackGroundExecutor），则不装配，避免双调度
+     *
+     * @return 本地后台任务触发器
+     */
+    @Bean
+    @ConditionalOnMissingClass("com.tbs.xxl.executor.RunningBackGroundExecutor")
+    public LoggingLocalBackgroundJobTrigger loggingLocalBackgroundJobTrigger() {
+        return new LoggingLocalBackgroundJobTrigger();
     }
 
     /**

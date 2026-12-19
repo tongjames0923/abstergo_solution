@@ -5,9 +5,9 @@ import com.tbs.common.BaseEnum;
 /**
  * 消息发送记录状态（v2 记录驱动模型 · 生产段）
  * <p>
- * 描述一条消息在发送侧的生命周期：建档待发 → 本地投递完成 → 投递失败。
- * 状态机：PENDING → SENT / SEND_FAILED；SENT 仅代表厂商客户端调用正常返回，
- * 不代表 broker 已确认（publisher confirm 尚未接入）。
+ * 当前流程只在投递完成后记录结果：SENT / SEND_FAILED；SENT 仅代表厂商客户端调用正常返回，
+ * 不代表 broker 已确认（publisher confirm 尚未接入）。PENDING 为早期投递前预建档状态，保留编码不再产出
+ * （枚举编码不复用、不重新编号）。
  * </p>
  *
  * @author tongj
@@ -15,7 +15,7 @@ import com.tbs.common.BaseEnum;
  */
 public enum MqSendStatusEnum implements BaseEnum<String> {
     /**
-     * 待发送：发送记录已建档，厂商投递尚未调用
+     * 待发送：早期投递前预建档状态，当前流程不再产出，保留编码不复用
      */
     PENDING(0, "pending"),
     /**

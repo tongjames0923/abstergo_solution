@@ -26,9 +26,6 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.*;
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -39,8 +36,10 @@ import java.util.*;
  *     <li>消息主记录：{@code mq_message_record}（contextId + messageId 作用域），{@link #record} 批量建档
  *     （先按 contextId + messageId 判存实现幂等去重，缺席才插入）、{@link #get} 回查；</li>
  *     <li>消费台账：{@code mq_consume_record}，记录会话内批量追加每次分发的成/败行；</li>
- *     <li>发送记录：{@code mq_send_record}（按全局 messageId 寻址），{@link #recordSend} 判存建档、
- *     {@link #updateSend} 推进状态、{@link #getSend} 回查；发送记录当前仅留痕，无补发与扫描枚举能力。</li>
+ *     <li>发送记录：{@code mq_send_record}（按全局 messageId 寻址）为 insert-only 流水表，只记录 messageId + 结果状态，
+ *     不保存发送内容与路由元信息；写路径走本地缓冲（满批触发批量插入，周期刷库由外部调度组件触发，批写失败降级逐条），
+ *     {@link #updateSend} 追加一条发送结果流水、{@link #getSend} 优先读缓冲再按主键倒序取最新流水；
+ *     发送记录仅作生产端留痕（核心可靠性在消费侧），进程崩溃可能丢失尚未刷出的发送记录。</li>
  * </ul>
  * 记录会话：{@link #openSession} 返回的会话把写入登记为待提交操作，{@link IMqRecordSession#commit()} 内通过
  * {@link TransactionUtil} 开启一个 Spring 本地事务一次性提交全部登记操作（台账落库 + 状态推进原子生效），
@@ -49,12 +48,12 @@ import java.util.*;
  * <p>
  * 落库约定：
  * <ul>
- *     <li>业务负载与消息头以 JDK 序列化后 Base64 编码存入文本列，厂商原始消息（rawMessage）不落库；</li>
+ *     <li>消费主记录的业务负载与消息头（即“收到什么”）以 JDK 序列化后 Base64 编码存入文本列，
+ *     厂商原始消息（rawMessage）不落库；发送记录只留 messageId 与结果状态；</li>
  *     <li>异常统一转为字符串摘要（类名 + 消息 + 有限层 cause + 首帧栈），不序列化异常对象；</li>
- *     <li>不设唯一索引，建档判存采用“写入前查询 + 批量插入”的业务层判重方式，并发下极端场景可能产生重复行，
- *     回查统一按创建时间倒序取首行（遵循 03 分册 3.3.3 的已知代价约定）；</li>
- *     <li>记录不做归档与物理清理：主记录保留终态行，发送记录按状态在 {@link #getSend} 读取时做保留期过滤，
- *     物理清理交由后续运维脚本/定时组件。</li>
+ *     <li>不设唯一索引，主记录建档判存采用业务层判重（写入前查询 + 批量插入）；发送记录为追加式流水不做判重，
+ *     同 messageId 可有多条结果记录，回查统一按主键/创建时间倒序取首行（遵循 03 分册 3.3.3 的已知代价约定）；</li>
+ *     <li>记录不做归档与物理清理：主记录保留终态行，发送记录保留流水行，物理清理交由后续运维脚本/定时组件。</li>
  * </ul>
  * </p>
  *
@@ -82,19 +81,29 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     private static final int IN_QUERY_BATCH = 500;
 
     /**
-     * 关键发送记录保留时长：PENDING / SEND_FAILED
-     */
-    private static final Duration SEND_KEY_RETENTION = Duration.ofDays(7);
-
-    /**
-     * 已完成发送记录保留时长：SENT
-     */
-    private static final Duration SEND_DONE_RETENTION = Duration.ofDays(3);
-
-    /**
      * 异常摘要最大长度
      */
     private static final int EXCEPTION_SUMMARY_MAX_LENGTH = 2048;
+
+    /**
+     * 发送记录缓冲批量阈值：缓冲量达到该值立即触发刷库
+     */
+    private static final int SEND_BUFFER_BATCH_SIZE = 500;
+
+    /**
+     * 发送记录缓冲锁：保护待插入记录与待更新状态
+     */
+    private final Object sendBufferLock = new Object();
+
+    /**
+     * 发送记录刷库锁：串行化批量插入与状态更新，保证刷库顺序
+     */
+    private final Object sendFlushLock = new Object();
+
+    /**
+     * 发送记录缓冲：暂存待批量插入的发送结果流水实体
+     */
+    private final List<MqSendRecordEntity> sendBuffer = new ArrayList<>();
 
     /**
      * 消息主记录 Mapper
@@ -250,43 +259,15 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 建档发送记录：同 messageId 已存在时保留首条并回 false
-     *
-     * @param record 发送记录，messageId 不为空
-     * @return true=新建建档成功，false=同 messageId 已存在
-     */
-    @Override
-    public boolean recordSend(MqSendRecordVO<T> record) {
-        AssertUtil.isTrueSystemError(record == null || StrUtil.isEmpty(record.getMessageId()))
-            .i18n("mq.v2.send.record.message.id.required").throwIt();
-        MqSendRecordEntity existing = findSendRecord(record.getMessageId());
-        if (existing != null) {
-            log.debug("[MQ-v2] db recorder.recordSend duplicated, messageId={}", record.getMessageId());
-            return false;
-        }
-        if (record.getStatus() == null) {
-            record.setStatus(MqSendStatusEnum.PENDING);
-        }
-        LocalDateTime now = LocalDateTime.now();
-        if (record.getCreateTime() == null) {
-            record.setCreateTime(now);
-        }
-        if (record.getStatusTime() == null) {
-            record.setStatusTime(now);
-        }
-        MqSendRecordEntity entity = toSendEntity(record);
-        sendRecordMapper.insert(entity);
-        log.debug("[MQ-v2] db recorder.recordSend created, messageId={}, status={}, topic={}, routeKey={}",
-            record.getMessageId(), record.getStatus(), record.getTopic(), record.getRouteKey());
-        return true;
-    }
-
-    /**
-     * 推进发送记录状态：SENT 时补记发送时间，异常时留失败摘要，记录不存在时忽略
+     * 记录一次发送结果：append-only 发送流水写入本地缓冲，满批/定时触发批量落库
+     * <p>
+     * 投递前不再预建档，每次投递结果（SENT/SEND_FAILED）追加一行；同 messageId 可有多条流水，回查取最新。
+     * 热路径不访问数据库；发送记录仅作生产端留痕（核心可靠性在消费侧），进程崩溃可能丢失尚未刷出的缓冲记录。
+     * </p>
      *
      * @param messageId 消息ID
      * @param status    目标状态
-     * @param error     失败原因，成功时为 null
+     * @param error     失败原因，成功时为 null（发送表只留结果状态，不留失败摘要）
      */
     @Override
     public void updateSend(String messageId, MqSendStatusEnum status, Exception error) {
@@ -294,36 +275,40 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             log.debug("[MQ-v2] db recorder.updateSend skip, blank messageId or status");
             return;
         }
-        MqSendRecordEntity existing = findSendRecord(messageId);
-        if (existing == null) {
-            log.debug("[MQ-v2] db recorder.updateSend miss, messageId={}", messageId);
-            return;
+        MqSendRecordEntity entity = toSendEntity(messageId, status);
+        boolean flushNeeded;
+        synchronized (sendBufferLock) {
+            sendBuffer.add(entity);
+            flushNeeded = sendBuffer.size() >= SEND_BUFFER_BATCH_SIZE;
+            log.debug("[MQ-v2] db recorder.updateSend buffered, messageId={}, status={}, bufferSize={}", messageId,
+                status, sendBuffer.size());
         }
-        Date now = new Date();
-        MqSendRecordEntity update = new MqSendRecordEntity();
-        update.setId(existing.getId());
-        update.setStatus(status.getCode());
-        update.setStatusTime(now);
-        if (status == MqSendStatusEnum.SENT) {
-            update.setSendTime(now);
+        if (flushNeeded) {
+            flushSendBuffer();
         }
-        if (error != null) {
-            update.setErrorMessage(summarizeException(error));
-        }
-        int affected = sendRecordMapper.updateByPrimaryKeySelective(update);
-        log.debug("[MQ-v2] db recorder.updateSend to {}, messageId={}, affected={}", status, messageId, affected);
     }
 
     /**
-     * 按消息ID回查发送记录，按状态保留期过滤（PENDING/SEND_FAILED 7 天、SENT 3 天，超期视为不存在）
+     * 按消息ID回查最近一次发送结果：优先从缓冲倒序查找最新流水，缓冲未命中再按主键倒序回查库
      *
      * @param messageId 消息ID
-     * @return 发送记录VO，不存在或已超期返回 null
+     * @return 发送记录VO（仅 messageId + 状态），不存在返回 null
      */
     @Override
     public MqSendRecordVO<T> getSend(String messageId) {
         if (StrUtil.isEmpty(messageId)) {
             return null;
+        }
+        synchronized (sendBufferLock) {
+            for (int i = sendBuffer.size() - 1; i >= 0; i--) {
+                MqSendRecordEntity buffered = sendBuffer.get(i);
+                if (messageId.equals(buffered.getMessageId())) {
+                    MqSendRecordVO<T> record = toSendVO(buffered);
+                    log.debug("[MQ-v2] db recorder.getSend hit buffer, messageId={}, status={}", messageId,
+                        record.getStatus());
+                    return record;
+                }
+            }
         }
         MqSendRecordEntity entity = findSendRecord(messageId);
         if (entity == null) {
@@ -331,14 +316,57 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return null;
         }
         MqSendRecordVO<T> record = toSendVO(entity);
-        LocalDateTime baseline = record.getStatusTime() == null ? record.getCreateTime() : record.getStatusTime();
-        if (baseline != null
-            && Duration.between(baseline, LocalDateTime.now()).compareTo(retentionOf(record.getStatus())) > 0) {
-            log.debug("[MQ-v2] db recorder.getSend expired, messageId={}", messageId);
-            return null;
-        }
         log.debug("[MQ-v2] db recorder.getSend hit, messageId={}, status={}", messageId, record.getStatus());
         return record;
+    }
+
+    /**
+     * 刷新发送记录缓冲：批量插入新流水（insert-only，无更新路径）；由满批触发或外部调度组件调用
+     */
+    public void flushSendBuffer() {
+        try {
+            synchronized (sendFlushLock) {
+                List<MqSendRecordEntity> newRecords;
+                synchronized (sendBufferLock) {
+                    if (sendBuffer.isEmpty()) {
+                        log.debug("[MQ-v2] db recorder flush send skip, buffer empty");
+                        return;
+                    }
+                    newRecords = new ArrayList<>(sendBuffer);
+                    sendBuffer.clear();
+                }
+                writeSendRecords(newRecords);
+                log.debug("[MQ-v2] db recorder flush send done, newRecords={}", newRecords.size());
+            }
+        } catch (Exception e) {
+            log.error("[MQ-v2] db recorder flush send buffer error", e);
+        }
+    }
+
+    /**
+     * 批量写入发送记录；批写失败降级为逐条写入
+     * <p>
+     * 本方法刻意不加事务：发送记录仅作生产端留痕（核心可靠性在消费侧），{@code insertList} 按方言上限分批执行、
+     * 不构成原子操作；整批包事务会因单条脏数据回滚已成功批次，放大失败半径，故保留尽力写入语义
+     * （见 03 分册 3.3.2 第 2 条例外口径）。
+     * </p>
+     *
+     * @param batch 待写入发送记录实体批次
+     */
+    private void writeSendRecords(List<MqSendRecordEntity> batch) {
+        try {
+            sendRecordMapper.insertList(batch);
+            log.debug("[MQ-v2] db recorder flush send batch inserted, size={}", batch.size());
+        } catch (Exception e) {
+            log.error("[MQ-v2] db recorder flush send batch failed, fallback per record, size={}", batch.size(), e);
+            for (MqSendRecordEntity entity : batch) {
+                try {
+                    sendRecordMapper.insertSelective(entity);
+                } catch (Exception ex) {
+                    log.error("[MQ-v2] db recorder flush send record failed, messageId={}", entity.getMessageId(), ex);
+                }
+            }
+        }
     }
 
     /**
@@ -476,7 +504,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 按 messageId 查询发送记录（重复行场景按创建时间、主键倒序取首行）
+     * 按 messageId 查询发送记录（重复行场景按主键倒序取首行）
      *
      * @param messageId 消息ID
      * @return 发送记录实体，不存在返回 null
@@ -486,10 +514,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             .where()
             .equal(MqSendRecordEntity::getMessageId, messageId)
             .pour();
-        builder.getOrderSupport().ifPresent(order -> {
-            order.orderByDesc(MqSendRecordEntity::getCreateTime);
-            order.orderByDesc(MqSendRecordEntity::getId);
-        });
+        builder.getOrderSupport().ifPresent(order -> order.orderByDesc(MqSendRecordEntity::getId));
         return builder.fetchOne();
     }
 
@@ -536,47 +561,29 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 发送记录VO转实体（payload/headers 序列化后落库）
+     * 构造发送结果流水实体（只落 messageId 与结果状态）
      *
-     * @param record 发送记录VO
+     * @param messageId 消息ID
+     * @param status    目标状态
      * @return 发送记录实体
      */
-    private MqSendRecordEntity toSendEntity(MqSendRecordVO<T> record) {
+    private MqSendRecordEntity toSendEntity(String messageId, MqSendStatusEnum status) {
         MqSendRecordEntity entity = new MqSendRecordEntity();
-        entity.setMessageId(record.getMessageId());
-        entity.setBusinessId(record.getBusinessId());
-        entity.setTopic(record.getTopic());
-        entity.setRouteKey(record.getRouteKey());
-        entity.setPayloadFormat(record.getPayloadFormat());
-        entity.setPayloadType(record.getPayloadType());
-        entity.setPayload(encodeObject(record.getPayload(),
-            record.getPayload() == null ? record.getPayloadType() : record.getPayload().getClass().getName()));
-        entity.setHeaders(encodeObject(record.getHeaders(), Map.class.getName()));
-        MqSendStatusEnum status = record.getStatus() == null ? MqSendStatusEnum.PENDING : record.getStatus();
+        entity.setMessageId(messageId);
         entity.setStatus(status.getCode());
-        entity.setCreateTime(toDate(record.getCreateTime()));
-        entity.setStatusTime(toDate(record.getStatusTime()));
-        entity.setSendTime(toDate(record.getSendTime()));
-        entity.setErrorMessage(record.getErrorMessage());
         return entity;
     }
 
     /**
-     * 发送记录实体转VO（payload/headers 反序列化还原）
+     * 发送记录实体转VO（只还原 messageId 与结果状态，其余字段不落库恒为空）
      *
      * @param entity 发送记录实体
      * @return 发送记录VO
      */
     private MqSendRecordVO<T> toSendVO(MqSendRecordEntity entity) {
-        T payload = decodeObject(entity.getPayload(), entity.getPayloadType());
-        Map<String, String> headers = decodeObject(entity.getHeaders(), Map.class.getName());
         MqSendStatusEnum status = entity.getStatus() == null ? null
             : EnumUtil.valueOf(MqSendStatusEnum.class, entity.getStatus());
-        return MqSendRecordVO.<T>builder().messageId(entity.getMessageId()).businessId(entity.getBusinessId())
-            .topic(entity.getTopic()).routeKey(entity.getRouteKey()).payloadFormat(entity.getPayloadFormat())
-            .payloadType(entity.getPayloadType()).payload(payload).headers(headers).status(status)
-            .createTime(toLocalDateTime(entity.getCreateTime())).statusTime(toLocalDateTime(entity.getStatusTime()))
-            .sendTime(toLocalDateTime(entity.getSendTime())).errorMessage(entity.getErrorMessage()).build();
+        return MqSendRecordVO.<T>builder().messageId(entity.getMessageId()).status(status).build();
     }
 
     /**
@@ -659,16 +666,6 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 按状态取发送记录保留时长：关键状态 7 天，已完成 3 天
-     *
-     * @param status 发送状态，可为空（按关键状态处理）
-     * @return 保留时长
-     */
-    private Duration retentionOf(MqSendStatusEnum status) {
-        return status == MqSendStatusEnum.SENT ? SEND_DONE_RETENTION : SEND_KEY_RETENTION;
-    }
-
-    /**
      * 取当前作用域键：以上下文ID隔离归属，空上下文归入 0
      *
      * @param context 当前上下文
@@ -677,26 +674,6 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     private Long scopeKey(IMqContext<R, T> context) {
         Long id = context == null ? null : context.getContextId();
         return id == null ? NULL_SCOPE : id;
-    }
-
-    /**
-     * LocalDateTime 转 Date（系统默认时区）
-     *
-     * @param time 本地时间，可为空
-     * @return 日期，空值返回 null
-     */
-    private Date toDate(LocalDateTime time) {
-        return time == null ? null : Date.from(time.atZone(ZoneId.systemDefault()).toInstant());
-    }
-
-    /**
-     * Date 转 LocalDateTime（系统默认时区）
-     *
-     * @param date 日期，可为空
-     * @return 本地时间，空值返回 null
-     */
-    private LocalDateTime toLocalDateTime(Date date) {
-        return date == null ? null : LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
     }
 
     /**

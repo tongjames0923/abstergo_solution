@@ -38,19 +38,8 @@ DROP TABLE IF EXISTS `mq_send_record`;
 CREATE TABLE `mq_send_record` (
   `id` bigint NOT NULL COMMENT '主键（雪花算法生成）',
   `message_id` varchar(128) DEFAULT NULL COMMENT '消息ID，与消费侧主记录共用',
-  `business_id` varchar(128) DEFAULT NULL COMMENT '业务标识',
-  `topic` varchar(255) DEFAULT NULL COMMENT '目标交换机',
-  `route_key` varchar(255) DEFAULT NULL COMMENT '目标路由键',
-  `payload_format` varchar(32) DEFAULT NULL COMMENT '负载格式',
-  `payload_type` varchar(255) DEFAULT NULL COMMENT '负载类型全限定名',
-  `payload` longtext COMMENT '业务负载（JDK序列化后Base64编码）',
-  `headers` longtext COMMENT '消息头（JDK序列化后Base64编码）',
   `status` int DEFAULT NULL COMMENT '发送状态：0待发送 1已发送 2发送失败',
-  `create_time` datetime(6) DEFAULT NULL COMMENT '建档时间',
-  `status_time` datetime(6) DEFAULT NULL COMMENT '状态最近推进时间',
-  `send_time` datetime(6) DEFAULT NULL COMMENT '厂商客户端调用正常返回时间',
-  `error_message` longtext COMMENT '发送失败原因摘要',
   PRIMARY KEY (`id`),
   KEY `idx_message_id` (`message_id`),
   KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ发送记录';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ发送记录流水（只记录消息ID与是否发送成功）';
