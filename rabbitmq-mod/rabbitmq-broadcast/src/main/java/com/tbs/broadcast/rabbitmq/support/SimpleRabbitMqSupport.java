@@ -3,8 +3,6 @@ package com.tbs.broadcast.rabbitmq.support;
 import com.tbs.broadcast.publisher.IPublishResult;
 import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
 import com.tbs.broadcast.publisher.impl.SimplePublishResult;
-import com.tbs.broadcast.publisher.impl.SpringManagedListenablePublishResult;
-
 /**
  * 简单RabbitMQ广播支持实现类
  * <p>

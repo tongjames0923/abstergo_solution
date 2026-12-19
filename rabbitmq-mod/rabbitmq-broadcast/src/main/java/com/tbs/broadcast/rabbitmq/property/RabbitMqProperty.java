@@ -1,11 +1,8 @@
 package com.tbs.broadcast.rabbitmq.property;
 
-import com.tbs.broadcast.publisher.impl.SimpleDistributedAcceptedPublishResult;
-import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.Data;
-import org.springframework.amqp.core.Message;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.UUID;
@@ -58,11 +55,6 @@ public class RabbitMqProperty {
     private Long recorderId = 10003L;
 
     /**
-	 * 广播消息记录器实现类，需实现IMqRecorder且提供public无参构造；为空时使用InMemoryMqRecorder
-	 */
-	private Class<? extends IMqRecorder<Message, SimpleDistributedAcceptedPublishResult>> recorderImpl;
-
-	/**
      * 消息TTL（毫秒），默认60秒
      */
     private long messageTtl = 60000;
