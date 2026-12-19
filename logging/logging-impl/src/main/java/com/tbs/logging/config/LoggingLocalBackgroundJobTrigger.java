@@ -23,7 +23,7 @@ public class LoggingLocalBackgroundJobTrigger {
     /**
      * 本地触发间隔（毫秒）
      */
-    private static final long TRIGGER_INTERVAL_MILLIS = 5000L;
+    private static final long TRIGGER_INTERVAL_MILLIS = 30000L;
 
     /**
      * 定时触发容器内全部后台任务，单个任务异常隔离不影响其他任务
