@@ -1,6 +1,7 @@
 package com.tbs.mq.db.config;
 
 import com.tbs.common.delegate.IBackgroundJob;
+import com.tbs.common.provider.vo.InstanceMeta;
 import com.tbs.mq.db.DbMqRecorder;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -25,12 +26,19 @@ public class MqSendFlushBackgroundJob implements IBackgroundJob {
     private final DbMqRecorder<?, ?> recorder;
 
     /**
+     * 实例标识：作为 RouteMeta 业务坐标后缀，供集中调度器区分同一任务在各实例上的副本
+     */
+    private final String instanceId;
+
+    /**
      * 构造发送记录刷库后台任务
      *
-     * @param recorder DB 版消息记录器，不为空
+     * @param recorder   DB 版消息记录器，不为空
+     * @param instanceId 当前进程实例标识（应用名 + 主机 + 端口），不为空
      */
-    public MqSendFlushBackgroundJob(DbMqRecorder<?, ?> recorder) {
+    public MqSendFlushBackgroundJob(DbMqRecorder<?, ?> recorder, String instanceId) {
         this.recorder = recorder;
+        this.instanceId = instanceId;
     }
 
     /**
@@ -41,6 +49,17 @@ public class MqSendFlushBackgroundJob implements IBackgroundJob {
     @Override
     public String name() {
         return "mqSendFlush";
+    }
+
+    /**
+     * 路由元信息：business 携带实例标识，远端经一次 RouteMeta RPC 即可区分各实例副本
+     *
+     * @return 实例元信息
+     */
+    @Override
+    public InstanceMeta getMeta() {
+        return IBackgroundJob.super.getMeta().setBusiness(name() + "." + instanceId)
+            .setClassFullName(getClass().getName());
     }
 
     /**

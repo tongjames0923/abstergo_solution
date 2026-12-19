@@ -170,12 +170,12 @@ public interface IJsonJobHandler<T> {
 
 | Handler | 作用 |
 | --- | --- |
-| `runningBackGroundJobHandler` | 经 common 注册中心聚合本地 Spring 与 Dubbo 远端的 `IBackgroundJob`，按 `name()` 去重（本地优先），以固定大小线程池有界并行执行；单任务异常隔离，整批完成后返回 |
+| `runningBackGroundJobHandler` | 经 common 注册中心聚合本地 Spring 与 Dubbo 远端的 `IBackgroundJob`，按 `name()` + 坐标（business/version）去重（同键本地优先），以固定大小线程池有界并行执行；单任务异常隔离，整批完成后返回 |
 
 发现与执行机制：
 
-- **统一发现**：容器存在 `IRegistryCenter` 时遍历全部贡献者调用 `getAllInstanceByTypeAndBusinessAndVersion(IBackgroundJob.class, null, null)`，`SpringRegisterContributor` 本地在前、`DubboRegisterContributor` 远端在后；未接入注册中心（开关关闭或无 Bean）时回退 `SpringUtil.getBeansByTypeSafe(IBackgroundJob.class)` 本地扫描。
-- **去重与异常隔离**：按 `job.name()` 去重，重复项记录来源/坐标/实现类告警并跳过；单个贡献者发现失败、单个任务执行异常只记录日志，不影响其他任务。
+- **统一发现**：容器存在 `IRegistryCenter` 时遍历全部贡献者调用 `getAllInstanceByTypeAndBusinessAndVersion(IBackgroundJob.class, null, null)`，`SpringRegisterContributor` 本地在前、`DubboRegisterContributor` 远端在后；未接入注册中心（开关关闭或无 Bean）时回退 `SpringUtil.getBeansByTypeSafe(IBackgroundJob.class)` 本地扫描。`IBackgroundJob` 的 Dubbo 提供者按实例逐个建立直连引用，并经一次 `IRouteMeta#getMeta()` RPC 读取各实例自述坐标，因此同组多实例均可被发现。
+- **去重与异常隔离**：按 `name()` + 坐标去重，同键重复项记录来源/坐标/实现类告警并跳过；不同坐标视为不同任务/实例副本分别执行。单个贡献者发现失败、单个任务执行异常只记录日志，不影响其他任务。
 - **有界并行**：线程池大小取 `tbs.xxl-job.background-job-threads`（默认 4，非正数回退 4）；线程池随 Bean 生命周期复用，销毁时等待在途任务结束，超时后强制关闭。每个任务在子线程执行并返回结果对象，`XxlJobHelper.log` 统一由 handler 线程汇总写入（子线程无 `XxlJobContext` ThreadLocal）。
 
 ### 业务服务接入约定（周期任务）
@@ -183,7 +183,7 @@ public interface IJsonJobHandler<T> {
 其他业务服务**无需引入 `xxl-job` 与 `async`**，只需依赖 `common` 与 Dubbo，并启用 `@EnableDubbo`：
 
 ```java
-@DubboService(group = "your-app:PushDispatchJob", version = "1.0")
+@DubboService(group = "your-app.PushDispatchJob", version = "1.0")
 public class PushDispatchBackgroundJob implements IBackgroundJob {
     @Override public String name() { return "PushDispatchJob"; }
     @Override public String description() { return "推送消息分发"; }
@@ -191,9 +191,9 @@ public class PushDispatchBackgroundJob implements IBackgroundJob {
 }
 ```
 
-- **坐标**：远端提供者使用 `@DubboService(group/version)` 声明坐标，不要通过覆盖 `getMeta()` 传递坐标；本地实现可覆盖 `IRouteMeta.getMeta()` 自述坐标（未覆盖沿用空坐标仍可被全量枚举）。
-- **避免远端元信息 RPC**：`IBackgroundJob` 继承 `IRouteMeta`，`DubboRegisterContributor` 已从提供者 URL 写入坐标并标记 `coordinatesResolved`，枚举时跳过远端 `getMeta()` 调用。
-- **命名唯一**：`name()` 全局唯一，同一服务多个任务需各自唯一的 Dubbo `group`（建议 `<app>:<jobName>`），否则同坐标会被 Dubbo 视为同一服务；重复任务名保留先命中（本地优先）项。
+- **坐标**：普通提供者以 `@DubboService(group/version)` 声明坐标；`IBackgroundJob` 按实例枚举并调用 `getMeta()` 自述坐标，无需将实例标识编进 Dubbo group。
+- **逐实例批量任务**：本地缓冲刷库等每个实例都需执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。未覆盖 `getMeta()` 的远端任务默认 business 为 `backgroundJob` + `name()`，同坐标多实例仍只执行一台。
+- **命名唯一**：同一服务多任务需可区分的 `name()` 或 `business`；同键重复项保留先命中（本地优先）项。
 - **幂等与重试**：注册中心 Dubbo 引用设置 `retries=0`，失败不自动重试，避免周期任务重复执行；提供者需自行保证幂等，多实例由 xxl-job 执行器组路由策略（如 `FIRST`/`ROUND`）单机触发、坐标内 Dubbo 负载均衡选一台。
 - **不远程暴露**：`XxlJobScheduleTrigger` 仅在接入 async 内核的服务本地作为触发适配器，不注册为 Dubbo 服务。
 

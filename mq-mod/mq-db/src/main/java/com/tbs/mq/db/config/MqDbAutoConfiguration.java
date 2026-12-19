@@ -1,10 +1,14 @@
 package com.tbs.mq.db.config;
 
+import com.tbs.common.delegate.IBackgroundJob;
 import com.tbs.mq.db.DbMqRecorder;
+import com.tbs.mq.util.MqInstanceIdUtil;
+import org.apache.dubbo.config.annotation.DubboService;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 
 /**
  * MQ v2 DB 记录器自动配置
@@ -36,14 +40,20 @@ public class MqDbAutoConfiguration {
 
     /**
      * 发送记录缓冲刷库后台任务 Bean：实现 {@code IBackgroundJob}，由外部调度平台按周期触发刷库
+     * <p>
+     * 以 Dubbo 服务导出，group 仅表达任务类型；每个实例的业务坐标由 {@code getMeta()} 经 RouteMeta
+     * 自述（携带实例标识），框架逐实例枚举提供者后按坐标区分，横向扩容无需修改任何配置即可逐实例触发。
+     * </p>
      *
      * @param dbMqRecorder DB 版消息记录器
+     * @param environment  环境配置，用于解析当前实例标识
      * @return 刷库后台任务
      */
     @Bean
+    @DubboService(group = "mqSendFlush")
     @ConditionalOnMissingBean(MqSendFlushBackgroundJob.class)
-    public MqSendFlushBackgroundJob mqSendFlushBackgroundJob(DbMqRecorder<?, ?> dbMqRecorder) {
-        return new MqSendFlushBackgroundJob(dbMqRecorder);
+    public IBackgroundJob mqSendFlushBackgroundJob(DbMqRecorder<?, ?> dbMqRecorder, Environment environment) {
+        return new MqSendFlushBackgroundJob(dbMqRecorder, MqInstanceIdUtil.resolve(environment));
     }
 
 }

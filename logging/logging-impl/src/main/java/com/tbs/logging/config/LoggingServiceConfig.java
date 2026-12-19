@@ -3,6 +3,7 @@ package com.tbs.logging.config;
 import com.tbs.app.service.log.ISystemLogService;
 import com.tbs.common.data.ITableDataHandler;
 import com.tbs.common.delegate.IBackgroundJob;
+import com.tbs.common.provider.vo.InstanceMeta;
 import com.tbs.logging.core.ILogExtractor;
 import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.logging.impl.DbLogExtractor;
@@ -12,6 +13,7 @@ import com.tbs.logging.v2.LoggingRecordConsumer;
 import com.tbs.logging.v2.LoggingRecordMessageProcessor;
 import com.tbs.logging.v2.LoggingRecordMessageReceiver;
 import com.tbs.logging.v2.LoggingRecordRabbitMqContext;
+import com.tbs.mq.util.MqInstanceIdUtil;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
 import com.tbs.mq.v2.core.IMqMessageProcessor;
@@ -24,6 +26,7 @@ import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
@@ -133,12 +136,18 @@ public class LoggingServiceConfig {
     }
 
     @Bean
-    @DubboService
-    public IBackgroundJob logFlushJob(LoggingRecordConsumer loggingRecordConsumer) {
+    @DubboService(group = "logFlush")
+    public IBackgroundJob logFlushJob(LoggingRecordConsumer loggingRecordConsumer, Environment environment) {
+        String instanceId = MqInstanceIdUtil.resolve(environment);
         return new IBackgroundJob() {
             @Override
             public String name() {
-                return "logging flush job";
+                return "logFlush";
+            }
+
+            @Override
+            public InstanceMeta getMeta() {
+                return IBackgroundJob.super.getMeta().setBusiness(name() + "." + instanceId);
             }
 
             @Override
