@@ -6,7 +6,6 @@ import com.tbs.broadcast.rabbitmq.support.SimpleRabbitMqSupport;
 import com.tbs.common.i18n.AbstractMessageSourceProvider;
 import com.tbs.logging.core.ILogRecorder;
 import com.tbs.logging.rabbitmq.RabbitMqLoggingRecorder;
-import com.tbs.redis.mq.RedisMqRecorder;
 import com.tbs.schedule.RedisTaskStore;
 import com.tbs.schedule.api.ScheduleTrigger;
 import com.tbs.schedule.api.TaskStore;
@@ -62,11 +61,6 @@ public class AppConfig {
     @Bean
     SimpleRabbitMqSupport rabbitMqSupport() {
         return new SimpleRabbitMqSupport();
-    }
-
-    @Bean
-    public RedisMqRecorder redisMqRecorder() {
-        return new RedisMqRecorder();
     }
 
     @Bean

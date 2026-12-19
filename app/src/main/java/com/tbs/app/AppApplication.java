@@ -46,7 +46,8 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
 @EnableScriptEngine
 @EnableTbsPush
 @EnableTbsPushSse
-@SqlEntityScan({"com.tbs.shared.pojo.entity", "com.tbs.struct.tree.closure.impl.entity"})
+@SqlEntityScan({"com.tbs.shared.pojo.entity", "com.tbs.struct.tree.closure.impl.entity",
+    "com.tbs.mq.db.entity"})
 public class AppApplication {
 
     public static void main(String[] args) {

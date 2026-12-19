@@ -1,6 +1,7 @@
 package com.tbs.app.config;
 
 import com.tbs.cdc.model.CdcEvent;
+import com.tbs.mq.db.DbMqRecorder;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqMessageMonopolizer;
@@ -12,7 +13,6 @@ import com.tbs.rabbitmq.v2.RabbitMqContext;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProcessor;
 import com.tbs.rabbitmq.v2.RabbitMqMessageReceiver;
 import com.tbs.redis.mq.RedisMqMessageMonopolizer;
-import com.tbs.redis.mq.RedisMqRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.context.annotation.Bean;
@@ -23,9 +23,9 @@ import org.springframework.context.annotation.DependsOn;
  * CDC 事件 v2 消费链路装配（替代 v1 {@code AbstractMqConsumer} 直连消费）
  * <p>
  * 按 v2 记录驱动模型组装接收→台账→分发全链路，消费队列 {@code cdc.erp.e10}（交换机与绑定由 cdc-service 生产端声明，本侧仅挂队列，与 v1 形态一致）。记录器由上下文声明记录器ID并从注册表解析（选用
- * Redis 实现：多实例共享主记录/台账），单飞抢占器为 Redis 实现（跨实例单飞），消费者注册表仍为进程内实现（路由对象无法跨实例序列化）；
- * 协作者均刻意不加 {@code @Component}，集中由本 config 装配；消费动作为 log 输出（沿用原 {@code sqlServerConsumer} 行为），
- * 业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
+ * DB 实现：mq-db 自动装配的 {@link DbMqRecorder}，主记录/台账/发送记录落表），单飞抢占器为 Redis 实现（跨实例单飞），
+ * 消费者注册表仍为进程内实现（路由对象无法跨实例序列化）；协作者均刻意不加 {@code @Component}，集中由本 config 装配；
+ * 消费动作为 log 输出（沿用原 {@code sqlServerConsumer} 行为），业务消费者实现 {@link IMqConsumer} 注册进注册表即可替换。
  * </p>
  *
  * @author tongj
@@ -132,13 +132,13 @@ public class CdcV2ConsumerConfig {
         }
 
         /**
-         * 上下文声明使用的记录器ID：CDC 链路使用 Redis 记录器，缺失即启动失败
+         * 上下文声明使用的记录器ID：CDC 链路使用 DB 记录器，缺失即启动失败
          *
          * @return 记录器ID
          */
         @Override
         public Long getRecorderId() {
-            return RedisMqRecorder.RECORDER_ID;
+            return DbMqRecorder.RECORDER_ID;
         }
 
         @Override

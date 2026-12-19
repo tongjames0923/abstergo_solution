@@ -162,7 +162,7 @@ DB 版记录器已由 `mq-mod/mq-db` 提供：`com.tbs.mq.db.DbMqRecorder`（记
 
 ## 快速开始
 
-以下装配形态与 `app` 模块 `CdcV2ConsumerConfig`（CDC 消费链路）一致：协作者全部 `@Bean` 集中装配（实现类本身不加 `@Component`，装配选择权留给使用方；app 的 CDC/广播链路与 logging 服务的日志链路记录器/抢占器均为 Redis 实现）。上下文必须声明 `getRecorderId()`，且容器内存在记录器ID匹配的 `IMqRecorder` Bean，否则上下文启动阶段解析记录器失败即启动失败。
+以下装配形态与 `app` 模块 `CdcV2ConsumerConfig`（CDC 消费链路）一致：协作者全部 `@Bean` 集中装配（实现类本身不加 `@Component`，装配选择权留给使用方；app 的 CDC/广播链路与 logging 服务的日志链路记录器均为 DB 实现 `mq-db`，抢占器为 Redis 实现）。上下文必须声明 `getRecorderId()`，且容器内存在记录器ID匹配的 `IMqRecorder` Bean，否则上下文启动阶段解析记录器失败即启动失败。
 
 ```java
 @Configuration

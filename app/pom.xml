@@ -75,6 +75,10 @@
         </dependency>
         <dependency>
             <groupId>com.tbs</groupId>
+            <artifactId>mq-db</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.tbs</groupId>
             <artifactId>closure-list-impl</artifactId>
         </dependency>
         <dependency>
