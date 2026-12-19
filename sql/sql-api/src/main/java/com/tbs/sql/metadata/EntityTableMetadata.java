@@ -1,6 +1,5 @@
 package com.tbs.sql.metadata;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -23,7 +22,6 @@ import java.util.List;
  * @since 3.0.0
  */
 @Data
-@AllArgsConstructor
 @NoArgsConstructor
 public class EntityTableMetadata {
     /** 表名 */
@@ -33,6 +31,36 @@ public class EntityTableMetadata {
 
     /** 持久化列清单，不含 {@code @Transient} 与静态、final 字段 */
     private List<EntityColumnMetadata> columns;
+
+    /** 数据源标识，来自 {@code @Table.catalog}，为空表示默认数据源 */
+    private String dataSourceId;
+
+    /**
+     * 构造实体表元数据（默认数据源）。
+     *
+     * @param tableName   表名
+     * @param entityClass 实体类型
+     * @param columns     持久化列清单
+     */
+    public EntityTableMetadata(String tableName, Class<?> entityClass, List<EntityColumnMetadata> columns) {
+        this(tableName, entityClass, columns, null);
+    }
+
+    /**
+     * 构造实体表元数据。
+     *
+     * @param tableName    表名
+     * @param entityClass  实体类型
+     * @param columns      持久化列清单
+     * @param dataSourceId 数据源标识，可为 null
+     */
+    public EntityTableMetadata(String tableName, Class<?> entityClass, List<EntityColumnMetadata> columns,
+                               String dataSourceId) {
+        this.tableName = tableName;
+        this.entityClass = entityClass;
+        this.columns = columns;
+        this.dataSourceId = dataSourceId;
+    }
 
     /**
      * 获取主键列。

@@ -1,5 +1,7 @@
 package com.tbs.sql.builder;
 
+import com.tbs.common.context.IContext;
+
 import java.util.Map;
 
 /**
@@ -42,11 +44,12 @@ import java.util.Map;
  * </ul>
  *
  * @author abstergo
- * @since 2.0.0
  * @see AbstractISqlBuildContext
  * @see ImportedISqlBuildContext
+ * @since 2.0.0
  */
-public interface ISqlBuildContext {
+public interface ISqlBuildContext extends IContext {
+
     /**
      * 获取实体类类型。
      *
@@ -74,7 +77,6 @@ public interface ISqlBuildContext {
      * @return 上下文参数映射，键为参数名，值为参数值
      */
     Map<String, Object> getContextParams();
-
 
     /**
      * 判断上下文是否有效。

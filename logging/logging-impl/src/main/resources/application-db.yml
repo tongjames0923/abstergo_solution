@@ -9,6 +9,7 @@ jkit:
       packages:
         - com.tbs.shared.pojo.entity
         - com.tbs.shared.pojo.entity.view
+        - com.tbs.mq.db.entity
       show-sql: ${JKIT_SHOW_SQL:true}
       fail-fast: true
 spring:

@@ -105,6 +105,7 @@ public class EntitySqlDriver extends AbstractSqlDriver {
             SelectInfoModel copy = new SelectInfoModel(cached.getRawSql(), cached.getTableName(),
                 cached.getTableAlias(), projected, cached.getEntityClass());
             copy.setEntityClass(context.getEntityClass());
+            copy.setDataSourceId(cached.getDataSourceId());
             return copy;
         }
 

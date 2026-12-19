@@ -89,6 +89,7 @@ public class RabbitMqMessageProducer implements IMqMessageProducer {
             StrUtil.isEmpty(message.getPayloadType()) ? payload.getClass().getName() : message.getPayloadType();
         String messageId =
             StrUtil.isEmpty(message.getMessageId()) ? UuidUtil.getInstance().getUuidString() : message.getMessageId();
+        message.setMessageId(messageId);
 
         IMqMessagePayloadConverter converter = converterRegistry.resolve(message.getPayloadFormat());
         byte[] body = converter.convert(payload, (Class<Object>)payload.getClass());

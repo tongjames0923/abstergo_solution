@@ -1,16 +1,23 @@
 package com.tbs.mq.v2.impl;
 
+import com.tbs.common.error.AssertUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.mq.v2.core.IMqContext;
+import com.tbs.mq.v2.core.IMqRecordSession;
 import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
+import com.tbs.mq.v2.enums.MqSendStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
+import com.tbs.mq.v2.vo.MqSendRecordVO;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.Serializable;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -20,13 +27,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 消息记录器的内存基本实现（v2 记录驱动模型 · 可靠性真源的进程内落地）
  * <p>
- * 以"上下文ID"为一级作用域隔离不同队列的归属，进程内维护两层记录：
+ * 以"上下文ID"为一级作用域隔离不同队列的归属，进程内维护两层记录，另按 messageId 单列发送记录：
  * <ul>
  *     <li>主记录：{@code contextId → (messageId → MqMessageVO)}，{@link #record} 建档（幂等：同 ID 重复建档
- *     保留首条并仍回成功）、{@link #updateFlag} 推进状态、{@link #errorFlag} 置 FAILED 并留痕异常、{@link #get} 回查；</li>
- *     <li>消费台账：{@code contextId → List<MqConsumeVO>}，{@link #recordConsume} 追加每次分发的成/败行。</li>
+ *     保留首条并仍回成功）、处理会话内经 {@link IMqRecordSession#updateFlag} 推进状态与 {@link IMqRecordSession#errorFlag} 置 FAILED 并留痕异常、{@link #get} 回查；</li>
+ *     <li>消费台账：{@code contextId → List<MqConsumeVO>}，处理会话内经 {@link IMqRecordSession#recordConsume} 追加每次分发的成/败行。</li>
+ *     <li>发送记录：{@code messageId → MqSendRecordVO}，{@link #updateSend} 直接记录发送结果（不存在则新建、存在则覆盖最新结果）、
+ *     {@link #getSend} 回查时按状态推进时间过滤：PENDING/SEND_FAILED 保留 7 天，SENT 保留 3 天，超期直接移除。</li>
  * </ul>
- * 事务方法沿用接口默认的 no-op（内存无跨语句原子性需求）。所有结构均为并发安全容器，适配接收线程与处理线程并发访问。
+ * 记录会话：{@link #openSession} 返回内存会话，写入先在会话内暂存，commit 时统一生效，rollback 丢弃未提交写入并关闭会话；
+ * 所有结构均为并发安全容器，适配接收线程与处理线程并发访问。
  * </p>
  * <p>
  * 定位为单机/开发/自检用开箱即用实现，进程重启后记录清空、不跨实例共享；生产环境应替换为基于 DB 的
@@ -47,9 +57,21 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     private static final Long NULL_SCOPE = Long.MIN_VALUE;
 
     /**
+     * 关键发送记录保留时长：PENDING / SEND_FAILED
+     */
+    private static final Duration SEND_KEY_RETENTION = Duration.ofDays(7);
+
+    /**
+     * 已完成发送记录保留时长：SENT
+     */
+    private static final Duration SEND_DONE_RETENTION = Duration.ofDays(3);
+
+    public static final Long DEFAULT_RECORDER_ID = 10001L;
+
+    /**
      * 记录器身份ID，多记录器共存时用于寻址，默认为 0
      */
-    private Long recorderId = 0L;
+    private Long recorderId = DEFAULT_RECORDER_ID;
 
     /**
      * 主记录存储：上下文ID → (messageId → 消息主记录VO)
@@ -67,6 +89,11 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     private final Map<Long, List<MqConsumeVO<T>>> consumeLedgers = new ConcurrentHashMap<>();
 
     /**
+     * 发送记录：messageId → 发送记录VO，全局寻址，与消费侧主记录同 ID 关联
+     */
+    private final Map<String, MqSendRecordVO<T>> sendRecords = new ConcurrentHashMap<>();
+
+    /**
      * 获取记录器ID
      *
      * @return 记录器ID
@@ -74,15 +101,6 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     @Override
     public Long getRecorderId() {
         return recorderId;
-    }
-
-    /**
-     * 设置记录器ID（供装配期注入，多记录器共存时区分身份）
-     *
-     * @param recorderId 记录器ID
-     */
-    public void setRecorderId(Long recorderId) {
-        this.recorderId = recorderId;
     }
 
     /**
@@ -103,6 +121,11 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         int created = 0;
         int duplicated = 0;
         for (MqMessageIncomeVO<R, T> vo : messages) {
+            if (vo != null) {
+                log.debug("[MQ-v2] recorder.record item, messageId={}, businessId={}, payloadType={}",
+                    vo.getMessageId(), vo.getBusinessId(),
+                    vo.getPayload() == null ? null : vo.getPayload().getClass().getName());
+            }
             MqRecordVO<T> result = new MqRecordVO<>();
             if (vo == null || StrUtil.isEmpty(vo.getMessageId())) {
                 result.setMessageId(vo == null ? null : vo.getMessageId());
@@ -131,17 +154,27 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     }
 
     /**
+     * 打开内存记录会话：写入暂存会话内，commit 统一生效，rollback 丢弃
+     *
+     * @param context 会话归属的消费上下文（队列级作用域）
+     * @return 记录会话，不为空
+     */
+    @Override
+    public IMqRecordSession<R, T> openSession(IMqContext<R, T> context) {
+        return new InMemoryRecordSession(context);
+    }
+
+    /**
      * 推进主记录状态
      *
      * @param context   当前上下文
      * @param messageId 消息ID
      * @param flag      目标状态
      */
-    @Override
-    public void updateFlag(IMqContext<R, T> context, String messageId, MqMessageStatusEnum flag) {
+    private void applyUpdateFlag(IMqContext<R, T> context, String messageId, MqMessageStatusEnum flag) {
         if (flag == null || StrUtil.isEmpty(messageId)) {
-            log.debug("[MQ-v2] recorder.updateFlag skip, blank flag/messageId, scope={}, messageId={}", scopeKey(context),
-                messageId);
+            log.debug("[MQ-v2] recorder.updateFlag skip, blank flag/messageId, scope={}, messageId={}",
+                scopeKey(context), messageId);
             return;
         }
         MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
@@ -160,8 +193,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      * @param messageId 消息ID
      * @param e         失败原因异常
      */
-    @Override
-    public void errorFlag(IMqContext<R, T> context, String messageId, Exception e) {
+    private void applyErrorFlag(IMqContext<R, T> context, String messageId, Exception e) {
         if (StrUtil.isEmpty(messageId)) {
             log.debug("[MQ-v2] recorder.errorFlag skip, blank messageId, scope={}", scopeKey(context));
             return;
@@ -171,7 +203,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             vo.setFlag(MqMessageStatusEnum.FAILED.getCode());
         }
         errorStoreOf(context).put(messageId, e);
-        log.debug("[MQ-v2] recorder.errorFlag to FAILED, scope={}, messageId={}", scopeKey(context), messageId, e);
+        log.debug("[MQ-v2] recorder.errorFlag to FAILED, scope={}, messageId={}, error={}", scopeKey(context), messageId,
+            e == null ? null : e.getClass().getName());
     }
 
     /**
@@ -179,20 +212,17 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      *
      * @param context 当前上下文
      * @param record  消费台账批次
-     * @return 追加的行数
      */
-    @Override
-    public int recordConsume(IMqContext<R, T> context, List<MqConsumeVO<T>> record) {
+    private void applyRecordConsume(IMqContext<R, T> context, List<MqConsumeVO<T>> record) {
         if (CollUtil.isEmpty(record)) {
             log.debug("[MQ-v2] recorder.recordConsume skip empty ledger, scope={}", scopeKey(context));
-            return 0;
+            return;
         }
-        List<MqConsumeVO<T>> ledger = consumeLedgers.computeIfAbsent(scopeKey(context),
-            k -> new CopyOnWriteArrayList<>());
+        List<MqConsumeVO<T>> ledger =
+            consumeLedgers.computeIfAbsent(scopeKey(context), k -> new CopyOnWriteArrayList<>());
         ledger.addAll(record);
         log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", record.size(),
             scopeKey(context), ledger.size());
-        return record.size();
     }
 
     /**
@@ -215,6 +245,77 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     }
 
     /**
+     * 记录一次发送结果：不存在时新建记录并写入结果，存在时覆盖为最新结果；SENT 补记发送时间，异常留摘要
+     *
+     * @param messageId 消息ID
+     * @param status    目标状态
+     * @param error     失败原因，成功时为 null
+     */
+    @Override
+    public void updateSend(String messageId, MqSendStatusEnum status, Exception error) {
+        if (StrUtil.isEmpty(messageId) || status == null) {
+            log.debug("[MQ-v2] recorder.updateSend skip, blank messageId or status");
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        MqSendRecordVO<T> record = sendRecords.get(messageId);
+        if (record == null) {
+            record = new MqSendRecordVO<>();
+            record.setMessageId(messageId);
+            record.setCreateTime(now);
+            sendRecords.put(messageId, record);
+        }
+        record.setStatus(status);
+        record.setStatusTime(now);
+        if (status == MqSendStatusEnum.SENT) {
+            record.setSendTime(now);
+        }
+        if (error != null) {
+            record.setErrorMessage(error.getMessage());
+        }
+        log.debug("[MQ-v2] recorder.updateSend to {}, messageId={}, retention={}", status, messageId,
+            retentionOf(status));
+    }
+
+    /**
+     * 按消息ID回查发送记录
+     *
+     * @param messageId 消息ID
+     * @return 发送记录VO，不存在返回 null
+     */
+    @Override
+    public MqSendRecordVO<T> getSend(String messageId) {
+        if (StrUtil.isEmpty(messageId)) {
+            return null;
+        }
+        MqSendRecordVO<T> record = sendRecords.get(messageId);
+        if (record == null) {
+            return null;
+        }
+        LocalDateTime baseline = record.getStatusTime() == null ? record.getCreateTime() : record.getStatusTime();
+        if (baseline == null) {
+            return record;
+        }
+        if (Duration.between(baseline, LocalDateTime.now()).compareTo(retentionOf(record.getStatus())) > 0) {
+            log.debug("[MQ-v2] recorder.getSend expired, messageId={}", messageId);
+            sendRecords.remove(messageId, record);
+            return null;
+        }
+        log.debug("[MQ-v2] recorder.getSend hit, messageId={}", messageId);
+        return record;
+    }
+
+    /**
+     * 按状态取发送记录保留时长：关键状态 7 天，已完成 3 天
+     *
+     * @param status 发送状态
+     * @return 保留时长
+     */
+    private Duration retentionOf(MqSendStatusEnum status) {
+        return status == MqSendStatusEnum.SENT ? SEND_DONE_RETENTION : SEND_KEY_RETENTION;
+    }
+
+    /**
      * 取当前作用域键：以上下文ID隔离归属，空上下文归入 null 键
      *
      * @param context 当前上下文
@@ -223,6 +324,112 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     private Long scopeKey(IMqContext<R, T> context) {
         Long id = context == null ? null : context.getContextId();
         return id == null ? NULL_SCOPE : id;
+    }
+
+    /**
+     * 内存记录会话：写入先登记闭环操作，commit 时按登记顺序统一生效，rollback 丢弃未提交写入
+     * <p>
+     * 会话由处理线程独占持有，非线程安全。内存实现无跨语句失败点，commit 不会中途失败，故语义等价于内存事务。
+     * </p>
+     */
+    private final class InMemoryRecordSession implements IMqRecordSession<R, T> {
+
+        /**
+         * 会话绑定的消费上下文（队列级作用域）
+         */
+        private final IMqContext<R, T> context;
+
+        /**
+         * 待提交的写入操作队列
+         */
+        private final List<Runnable> pending = new ArrayList<>();
+
+        /**
+         * 会话是否已关闭（提交成功/失败或回滚后置真）
+         */
+        private boolean closed;
+
+        /**
+         * 构造内存记录会话
+         *
+         * @param context 会话绑定的消费上下文
+         */
+        private InMemoryRecordSession(IMqContext<R, T> context) {
+            this.context = context;
+        }
+
+        /**
+         * 登记主记录状态推进，提交时生效
+         *
+         * @param messageId 消息ID
+         * @param flag      目标状态
+         */
+        @Override
+        public void updateFlag(String messageId, MqMessageStatusEnum flag) {
+            assertOpen();
+            pending.add(() -> applyUpdateFlag(context, messageId, flag));
+        }
+
+        /**
+         * 登记失败留痕，提交时生效
+         *
+         * @param messageId 消息ID
+         * @param e         失败原因异常
+         */
+        @Override
+        public void errorFlag(String messageId, Exception e) {
+            assertOpen();
+            pending.add(() -> applyErrorFlag(context, messageId, e));
+        }
+
+        /**
+         * 登记消费台账行，提交时落库
+         *
+         * @param record 消费台账批次
+         * @return 本次登记的待落库行数
+         */
+        @Override
+        public int recordConsume(List<MqConsumeVO<T>> record) {
+            assertOpen();
+            List<MqConsumeVO<T>> rows = new ArrayList<>();
+            if (record != null) {
+                record.stream().filter(row -> row != null).forEach(rows::add);
+            }
+            if (!rows.isEmpty()) {
+                pending.add(() -> applyRecordConsume(context, rows));
+            }
+            return rows.size();
+        }
+
+        /**
+         * 提交会话：按登记顺序统一生效并关闭会话；重复提交或提交已关闭会话抛断言异常
+         */
+        @Override
+        public void commit() {
+            assertOpen();
+            closed = true;
+            pending.forEach(Runnable::run);
+            pending.clear();
+        }
+
+        /**
+         * 回滚会话：丢弃未提交写入并关闭；已关闭会话调用无效果
+         */
+        @Override
+        public void rollback() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            pending.clear();
+        }
+
+        /**
+         * 校验会话未关闭
+         */
+        private void assertOpen() {
+            AssertUtil.isTrueSystemError(closed).i18n("mq.v2.record.session.closed").throwIt();
+        }
     }
 
     /**

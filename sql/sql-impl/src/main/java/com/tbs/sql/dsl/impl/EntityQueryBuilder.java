@@ -9,11 +9,13 @@ import com.tbs.common.util.function.LambdaUtil;
 import com.tbs.sql.builder.EntitySqlDriver;
 import com.tbs.sql.builder.ImportedISqlBuildContext;
 import com.tbs.sql.builder.SqlWithParams;
+import com.tbs.sql.datasource.context.SqlSourceContext;
 import com.tbs.sql.dsl.IOrderClause;
 import com.tbs.sql.dsl.IPageClause;
 import com.tbs.sql.dsl.IQueryBuilder;
 import com.tbs.sql.dsl.IWhereClause;
 import com.tbs.sql.mapper.impl.FetchMapper;
+import com.tbs.sql.metadata.EntityMetadataExtractor;
 import com.tbs.sql.model.group.GroupModel;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.sql.util.SqlUtils;
@@ -31,8 +33,29 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
     private Set<String> includeColumns;
     /** 投影：需排除的列（物理列名），为空表示不排除 */
     private Set<String> excludeColumns;
+    /** 构建时确定并捕获的数据源标识，支持跨线程延迟执行时显式恢复路由上下文 */
+    private final String dataSourceId;
 
-    public EntityQueryBuilder(T entity) { this.entity = entity; }
+    public EntityQueryBuilder(T entity) {
+        this.entity = entity;
+        this.dataSourceId = resolveDataSourceId(entity);
+    }
+
+    /**
+     * 解析并捕获构建查询时的数据源标识：优先实体元数据，其次当前线程路由上下文。
+     *
+     * @param entity 查询实体模板，可为 null
+     * @return 数据源标识，null 表示默认数据源
+     */
+    private static String resolveDataSourceId(Object entity) {
+        if (entity != null) {
+            String entitySourceId = EntityMetadataExtractor.resolveDataSourceId(entity.getClass());
+            if (entitySourceId != null) {
+                return entitySourceId;
+            }
+        }
+        return SqlSourceContext.current();
+    }
 
     public static <T> IPageClause<T> topOne(IQueryBuilder<T> builder) {
         return new EntityPageClause<>(builder).limit(0L, 1L);
@@ -136,6 +159,15 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
 
     @Override
     public List<T> fetch() {
+        return SqlSourceContext.callWithExplicit(dataSourceId, this::doFetch);
+    }
+
+    /**
+     * 在当前已绑定数据源上下文中执行取数。
+     *
+     * @return 查询结果列表
+     */
+    private List<T> doFetch() {
         if (entity == null) {
             return CollUtil.newArrayList();
         }
@@ -149,6 +181,15 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
 
     @Override
     public T fetchOne() {
+        return SqlSourceContext.callWithExplicit(dataSourceId, this::doFetchOne);
+    }
+
+    /**
+     * 在当前已绑定数据源上下文中执行单条取数。
+     *
+     * @return 单条结果，不存在时返回 null
+     */
+    private T doFetchOne() {
         if (entity == null) {
             return null;
         }
@@ -163,6 +204,15 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
 
     @Override
     public Integer count() {
+        return SqlSourceContext.callWithExplicit(dataSourceId, this::doCount);
+    }
+
+    /**
+     * 在当前已绑定数据源上下文中执行统计。
+     *
+     * @return 记录数
+     */
+    private Integer doCount() {
         if (entity == null) {
             return 0;
         }
@@ -186,6 +236,15 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
 
     @Override
     public String toSql() {
+        return SqlSourceContext.callWithExplicit(dataSourceId, this::doToSql);
+    }
+
+    /**
+     * 在当前已绑定数据源上下文中生成 SQL。
+     *
+     * @return SQL 文本
+     */
+    private String doToSql() {
         if (entity == null) {
             return "SELECT 1 WHERE 1=0";
         }
@@ -199,6 +258,15 @@ public class EntityQueryBuilder<T> implements IQueryBuilder<T> {
 
     @Override
     public SqlWithParams toSqlWithParams() {
+        return SqlSourceContext.callWithExplicit(dataSourceId, this::doToSqlWithParams);
+    }
+
+    /**
+     * 在当前已绑定数据源上下文中生成 SQL 与参数。
+     *
+     * @return SQL 与参数
+     */
+    private SqlWithParams doToSqlWithParams() {
         if (entity == null) {
             return new SqlWithParams("SELECT 1 WHERE 1=0", new java.util.HashMap<>());
         }
