@@ -376,6 +376,8 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
         String localHost = NetUtils.getLocalHost();
         return URL.valueOf("dubbo://" + localHost + "/" + interfaceName)
             .addParameter(CommonConstants.INTERFACE_KEY, interfaceName)
+            .addParameter(CommonConstants.GROUP_KEY, CommonConstants.ANY_VALUE)
+            .addParameter(CommonConstants.VERSION_KEY, CommonConstants.ANY_VALUE)
             .addParameter(RegistryConstants.CATEGORY_KEY, RegistryConstants.DEFAULT_CATEGORY)
             .addParameter(CommonConstants.CHECK_KEY, String.valueOf(false));
     }
