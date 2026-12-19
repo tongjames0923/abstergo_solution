@@ -1,6 +1,6 @@
 package com.tbs.shared.pojo.entity.oss;
 
-import com.tbs.shared.pojo.IBaseEntity;
+import com.tbs.service.template.entity.IBaseEntity;
 import com.tbs.sql.annotation.autofill.AutoSetDate;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;
@@ -14,10 +14,8 @@ import java.util.Date;
 /**
  * OSS文件登记实体
  * <p>
- * 对应表sys_file，记录对象存储中每个对象的归属（桶、对象键、创建人）与内容指纹（大小、MD5），
- * 用于越权追溯、配额统计与孤儿对象比对。登记台账不等于业务数据，不做删除语义，
- * flag仅作状态标记（1-正常，0-已删除），故不标注{@code @LogicDeleteEntity}：
- * 对象被删除后记录仍需保留对账，且同键重新上传需按主键覆盖更新而非插入新行。
+ * 对应表sys_file，记录对象存储中每个对象的归属（桶、对象键、创建人）与内容指纹（大小、MD5）， 用于越权追溯、配额统计与孤儿对象比对。登记台账不等于业务数据，不做删除语义，
+ * flag仅作状态标记（1-正常，0-已删除），故不标注{@code @LogicDeleteEntity}： 对象被删除后记录仍需保留对账，且同键重新上传需按主键覆盖更新而非插入新行。
  * </p>
  *
  * @author abstergo

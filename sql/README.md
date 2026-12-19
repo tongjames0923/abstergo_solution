@@ -561,12 +561,6 @@ public class DangerousDdlInterceptor implements JdbcExecutionInterceptor {
 - 拒绝只需返回 `InterceptVerdict.deny(i18nKey, params...)`，框架统一经 `AssertUtil` 抛 i18n 异常（`messages-sql.properties` / `messages-sql_en_US.properties`）
 - 内置参考实现 `FullTableUpdateBlockInterceptor`（`enable-full-table-update-block=true` 启用）：拒绝无 WHERE 的 UPDATE / DELETE
 
-### 替换数据源装饰器
-
-- 数据源包装逻辑由 `IDatasourceProxyDecorator`（`sql-api`）承载，多个装饰器 Bean 按 `@Order` 顺序串联，前一个输出作为下一个输入；返回 `null` 视为配置错误直接失败
-- 容器未提供任何装饰器时自动注册内置的 `TbsDataSourceDecorator`（保留 JDBC 拦截与观测）；自定义装饰器 Bean 存在时默认实现自动让位（`@ConditionalOnMissingBean`）
-- 装饰器入参可能是携带 Bean 名称的 `DataSourceDecorationPostProcessor.NamedDataSource`，可用 `getBeanName()` 取目标 Bean 名；解包真实目标走 `DelegatingDataSource#getTargetDataSource()`
-
 ### 能力边界（重要）
 
 1. **仅见 SQL 文本**：上下文只含最终 SQL（含 `?` 占位符），不捕获 PreparedStatement 参数值
