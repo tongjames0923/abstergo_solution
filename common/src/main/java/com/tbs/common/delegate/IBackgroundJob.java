@@ -1,6 +1,7 @@
 package com.tbs.common.delegate;
 
 import com.tbs.common.provider.IRouteMeta;
+import com.tbs.common.provider.vo.InstanceMeta;
 
 /**
  * 后台定时任务接口
@@ -31,4 +32,9 @@ public interface IBackgroundJob extends IRouteMeta {
      * 执行方法
      */
     void execute();
+
+    @Override
+    default InstanceMeta getMeta() {
+        return IRouteMeta.super.getMeta().setBusiness("backgroundJob" + name());
+    }
 }
