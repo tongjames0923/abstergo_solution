@@ -140,6 +140,7 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
             proxy.setInstance(instance);
             proxy.setBusiness(coordinate.getBusiness());
             proxy.setVersion(coordinate.getVersion());
+            proxy.setCoordinatesResolved(true);
             proxy.setContributor(this);
             instanceProxies.add(proxy);
         }
@@ -284,6 +285,7 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
      * 构建指向指定坐标的集群引用
      * <p>
      * 不指定直连地址，由注册中心发现同坐标的多个提供者并交给 Dubbo 负载均衡； check 关闭使提供者缺失时启动不受影响，窗口期内调用失败由上层降级处理。
+     * 重试关闭：注册中心只负责取得实例，失败补偿由上层处理，避免后台任务等非幂等调用被自动重试重复执行。
      * </p>
      *
      * @param type       类型，不能为null
@@ -294,6 +296,7 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
         ReferenceConfig<Object> reference = new ReferenceConfig<>();
         reference.setInterface(type);
         reference.setTimeout(ProviderConstant.DEFAULT_DUBBO_TIMEOUT);
+        reference.setRetries(0);
         reference.setCheck(false);
         if (StrUtil.isNotBlank(coordinate.getBusiness())) {
             reference.setGroup(coordinate.getBusiness());

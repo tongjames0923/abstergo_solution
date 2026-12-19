@@ -54,7 +54,7 @@ public abstract class AbstractRegisterContributor implements IRegisterContributo
             instanceProxy.setInterfaceFullName(type.getName());
             String targetTypeName = instanceProxy.getInstance().getClass().getName();
             instanceProxy.setTargetTypeFullName(targetTypeName);
-            if (instanceProxy.getInstance() instanceof IRouteMeta) {
+            if (!instanceProxy.isCoordinatesResolved() && instanceProxy.getInstance() instanceof IRouteMeta) {
                 IRouteMeta routeMeta = (IRouteMeta)(instanceProxy.getInstance());
                 InstanceMeta meta;
                 try {
