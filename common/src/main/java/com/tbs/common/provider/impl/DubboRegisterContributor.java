@@ -26,10 +26,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
@@ -77,19 +74,34 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
     private static final String DEFAULT_REGISTRY_PROTOCOL = "dubbo";
 
     /**
+     * 下线引用的回收宽限期（毫秒）：大于单次 RPC 超时，避免提供者刚下线时误伤在途调用
+     */
+    private static final long STALE_REFERENCE_GRACE_MILLIS = 30_000L;
+
+    /**
      * 容器 Bean 工厂，用于取 Dubbo 应用配置
      */
     private final ListableBeanFactory beanFactory;
 
     /**
-     * 「接口 + 坐标」到集群引用的缓存，同一坐标复用同一引用
+     * 「接口 + 坐标/实例」到远程引用的缓存，同键复用同一引用
      */
     private final ConcurrentMap<String, ReferenceConfig<Object>> references = new ConcurrentHashMap<>();
 
     /**
-     * 接口全限定名到坐标快照的缓存，按发现间隔重新拉取
+     * 已从注册中心消失、等待宽限期回收的引用键到首次发现缺失时刻的映射
+     */
+    private final ConcurrentMap<String, Long> missingSince = new ConcurrentHashMap<>();
+
+    /**
+     * 接口全限定名到提供者快照的缓存，按发现间隔重新拉取
      */
     private final ConcurrentMap<String, ProviderSnapshot> snapshots = new ConcurrentHashMap<>();
+
+    /**
+     * 按接口分段的发现互斥锁，避免并发刷新重复发现与重复清理
+     */
+    private final ConcurrentMap<String, Object> discoveryLocks = new ConcurrentHashMap<>();
 
     /**
      * 构造 Dubbo 注册贡献者
@@ -200,9 +212,75 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
         if (cached != null && now - cached.getDiscoverAt() < refreshIntervalOf(cached)) {
             return cached.getProviders();
         }
-        List<URL> providers = discover(type);
-        snapshots.put(type.getName(), new ProviderSnapshot(now, providers));
+        List<URL> providers;
+        List<StaleReference> staleReferences = new ArrayList<>();
+        Object lock = discoveryLocks.computeIfAbsent(type.getName(), key -> new Object());
+        synchronized (lock) {
+            now = System.currentTimeMillis();
+            cached = snapshots.get(type.getName());
+            if (cached != null && now - cached.getDiscoverAt() < refreshIntervalOf(cached)) {
+                return cached.getProviders();
+            }
+            DiscoveryResult result = discover(type);
+            providers = result.providers();
+            snapshots.put(type.getName(), new ProviderSnapshot(now, providers));
+            if (result.success()) {
+                staleReferences = collectStaleReferences(type, providers, now);
+            }
+        }
+        if (!staleReferences.isEmpty()) {
+            for (StaleReference stale : staleReferences) {
+                log.info("[DubboContributor] 提供者已下线，清理远程引用: interface={}, key={}", type.getName(),
+                    stale.cacheKey());
+                destroyReference(stale.cacheKey(), stale.reference());
+            }
+        }
         return providers;
+    }
+
+    /**
+     * 按最新提供者集合回收过期引用
+     * <p>
+     * 仍在集合内的引用解除缺失标记；已消失的引用登记首次缺失时刻，超过宽限期后移除并销毁，
+     * 避免缩容/重启实例的直连引用与连接长期驻留；发现失败时不执行回收，防止注册中心瞬断误伤引用。
+     * </p>
+     *
+     * @param type      查询类型，不能为空
+     * @param providers 最新提供者 URL 列表，不能为空
+     * @param now       本次发现时刻（毫秒）
+     * @return 待销毁的过期引用列表，不会为null
+     */
+    private List<StaleReference> collectStaleReferences(Class<?> type, List<URL> providers, long now) {
+        Set<String> aliveKeys = new HashSet<>();
+        if (IBackgroundJob.class.isAssignableFrom(type)) {
+            for (URL providerUrl : providers) {
+                aliveKeys.add(instanceReferenceKeyOf(type, providerUrl));
+            }
+        } else {
+            for (URL providerUrl : providers) {
+                aliveKeys.add(referenceKeyOf(type, coordinateOf(providerUrl)));
+            }
+        }
+        String prefix = type.getName() + KEY_DELIMITER;
+        aliveKeys.forEach(missingSince::remove);
+        List<StaleReference> staleReferences = new ArrayList<>();
+        for (Map.Entry<String, ReferenceConfig<Object>> entry : references.entrySet()) {
+            String cacheKey = entry.getKey();
+            if (!cacheKey.startsWith(prefix) || aliveKeys.contains(cacheKey)) {
+                continue;
+            }
+            long missingAt = missingSince.computeIfAbsent(cacheKey, key -> now);
+            if (now - missingAt < STALE_REFERENCE_GRACE_MILLIS) {
+                continue;
+            }
+            ReferenceConfig<Object> stale = entry.getValue();
+            if (references.remove(cacheKey, stale)) {
+                missingSince.remove(cacheKey);
+                staleReferences.add(new StaleReference(cacheKey, stale));
+            }
+        }
+        missingSince.keySet().removeIf(key -> key.startsWith(prefix) && !references.containsKey(key));
+        return staleReferences;
     }
 
     /**
@@ -238,17 +316,18 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
     /**
      * 从注册中心拉取提供者
      * <p>
-     * 任何失败（配置缺失、注册中心不可达）均降级为空列表并记录日志，不影响其他来源。
+     * 区分「发现成功但无提供者」与「发现失败」：后者返回失败标记，供上层跳过引用回收，
+     * 避免注册中心瞬断导致已有引用被误清理。
      * </p>
      *
      * @param type 类型，不能为空
-     * @return 提供者 URL 列表，不会为null
+     * @return 发现结果，不会为null
      */
-    private List<URL> discover(Class<?> type) {
+    private DiscoveryResult discover(Class<?> type) {
         Optional<RegistryConfig> registryConfig = findRegistryConfig();
         if (registryConfig.isEmpty() || StrUtil.isBlank(registryConfig.get().getAddress())) {
             log.debug("[DubboContributor] 未发现Dubbo注册中心配置, 跳过接口[{}]的实例枚举", type.getName());
-            return CollUtil.emptyList();
+            return DiscoveryResult.failure();
         }
         try {
             RegistryFactory registryFactory =
@@ -256,13 +335,14 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
             Registry registry = registryFactory.getRegistry(buildRegistryUrl(registryConfig.get()));
             List<URL> providers = registry.lookup(buildLookupUrl(type.getName()));
             if (CollUtil.isEmpty(providers)) {
-                return CollUtil.emptyList();
+                return DiscoveryResult.ok(CollUtil.emptyList());
             }
-            return providers.stream().filter(url -> !RegistryConstants.EMPTY_PROTOCOL.equals(url.getProtocol()))
-                .collect(Collectors.toList());
+            return DiscoveryResult.ok(providers.stream()
+                .filter(url -> !RegistryConstants.EMPTY_PROTOCOL.equals(url.getProtocol()))
+                .collect(Collectors.toList()));
         } catch (Exception e) {
             log.warn("[DubboContributor] 接口[{}]实例发现失败, 原因: {}", type.getName(), e.getMessage());
-            return CollUtil.emptyList();
+            return DiscoveryResult.failure();
         }
     }
 
@@ -330,6 +410,7 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
             return type.cast(reference.get());
         } catch (Exception e) {
             references.remove(cacheKey, reference);
+            missingSince.remove(cacheKey);
             log.warn("[DubboContributor] 接口[{}]坐标[{}]的远程引用构建失败, 原因: {}", type.getName(),
                 coordinate.describe(), e.getMessage());
             return null;
@@ -352,6 +433,7 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
             return type.cast(reference.get());
         } catch (Exception e) {
             references.remove(cacheKey, reference);
+            missingSince.remove(cacheKey);
             log.warn("[DubboContributor] 接口[{}]实例[{}]的直连引用构建失败, 原因: {}", type.getName(),
                 providerUrl.getAddress(), e.getMessage());
             return null;
@@ -477,16 +559,19 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
     }
 
     /**
-     * 销毁全部集群引用
+     * 销毁全部远程引用
      * <p>
-     * 进程关闭时取消订阅并释放连接资源。坐标下线后其引用保留至停机统一释放： ponytail: 已知上限为「旧坐标引用驻留内存与连接直到停机」，升级路径为发现后按接口比对存活坐标并即时释放。
+     * 进程关闭时取消订阅并释放连接资源；运行期已下线的提供者引用由发现刷新按存活集合延迟回收，
+     * 不再驻留到进程停机。
      * </p>
      */
     @Override
     public void destroy() {
         references.forEach(this::destroyReference);
         references.clear();
+        missingSince.clear();
         snapshots.clear();
+        discoveryLocks.clear();
     }
 
     /**
@@ -546,5 +631,25 @@ public class DubboRegisterContributor extends AbstractRegisterContributor implem
          * 提供者 URL 集合
          */
         private final List<URL> providers;
+    }
+
+    /**
+     * 提供者发现结果：success=false 表示注册中心不可达或配置缺失，不可据此回收引用
+     */
+    private record DiscoveryResult(boolean success, List<URL> providers) {
+
+        private static DiscoveryResult ok(List<URL> providers) {
+            return new DiscoveryResult(true, providers);
+        }
+
+        private static DiscoveryResult failure() {
+            return new DiscoveryResult(false, CollUtil.emptyList());
+        }
+    }
+
+    /**
+     * 待销毁的过期引用
+     */
+    private record StaleReference(String cacheKey, ReferenceConfig<Object> reference) {
     }
 }

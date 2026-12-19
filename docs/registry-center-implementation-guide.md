@@ -224,7 +224,7 @@ return result;
 
 失败降级：注册中心地址缺失、不可达、接口查不到实例、单个坐标引用构建失败，均只记录日志并跳过，**不影响其他来源和其他坐标**。
 
-释放：坐标下线的引用保留到停机，由 `DisposableBean#destroy()` 统一销毁（`ponytail:` 注释已标注该已知上限）。
+释放：发现刷新时按最新存活提供者/坐标集合回收；已下线引用超过 30 秒宽限期（大于单次 RPC 超时，避免误伤在途调用）后销毁并从缓存移除；发现失败（注册中心不可达/配置缺失）时跳过回收，避免瞬断误清理；进程停机由 `DisposableBean#destroy()` 统一兜底释放。
 
 ### 5.3 两个来源的坐标差异（重要）
 
@@ -348,7 +348,7 @@ public class ZookeeperRegisterContributor extends AbstractRegisterContributor {
 | 本地坐标无兜底 | 未实现 `IRouteMeta` 的本地 Bean，business/version 为 `null` | 按 business 寻址时查不到它；要么实现 `IRouteMeta`，要么寻址时不传 business |
 | 无变更事件 | 无监听器，调用期重新问贡献者 | Dubbo 侧有 5s/1s 快照；Spring 侧每次扫容器，开销低但非零 |
 | 去泛型 | `InstanceProxy#getInstance()` 返回 `Object` | 消费方自行 cast，类型错误在运行期暴露 |
-| 远程引用驻留 | 坐标下线后引用保留至停机 | 已在 `destroy()` 统一释放，代码里以 `ponytail:` 标注升级路径 |
+| 远程引用驻留 | 已下线提供者/坐标的引用曾驻留至停机 | `DubboRegisterContributor` 发现刷新时按存活集合回收，30 秒宽限期后销毁并移除缓存，`destroy()` 兜底 |
 | 同坐标多实例重复候选 | `DubboCoordinate` 未重写 `equals`，`distinct()` 对同坐标的多个提供者不生效 | 引用仍复用同一个 `ReferenceConfig`，首命中结果不受影响；若消费方要按实例计数需自行去重 |
 | 配置未接线 | `ObjectProviderProperty` 的 `dubboTimeout` / `dubboDiscoveryRefreshMillis` 当前无消费方，实际取常量 | 改超时/刷新间隔现在只能改常量；需要时可把属性类接入贡献者 |
 

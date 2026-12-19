@@ -275,7 +275,7 @@ GET /public/provider/contributors?type=com.tbs.common.data.ITableDataHandler&bus
 - 发现：`category=providers` 的 lookup，结果按坐标去重；
 - 刷新：非空快照 5 秒、空快照 1 秒重新发现；
 - 降级：注册中心不可达、查不到实例、单坐标引用构建失败，都只记录日志并跳过；
-- 释放：坐标下线的引用保留到停机，由 `destroy()` 统一销毁（已知上限）。
+- 释放：发现刷新时按存活提供者/坐标集合回收；已下线引用登记缺失时刻，超过 30 秒宽限期后在刷新线程销毁并移除缓存，注册中心瞬断（发现失败）时不回收，避免误伤在途调用；进程停机时 `destroy()` 兜底销毁全部引用。
 
 ---
 
