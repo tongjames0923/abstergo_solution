@@ -7,12 +7,13 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.enums.CommonFlagEnum;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.condition.ConditionRuleMapper;
 import com.tbs.shared.pojo.entity.condition.SystemConditionRuleEntity;
 import com.tbs.sql.service.QueryEngine;
@@ -21,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
@@ -40,8 +42,8 @@ import static com.tbs.app.service.impl.CacheNamesConstants.CONDITION_RULE_CODE;
  * @author abstergo
  */
 @Slf4j
-public class ConditionRuleServiceImpl extends
-    AbstractLogicDeleteFullFeatureServiceTemplate<SystemConditionRuleEntity, Long, ConditionRuleMapper>
+public class ConditionRuleServiceImpl
+    extends AbstractLogicDeleteFullFeatureServiceTemplate<SystemConditionRuleEntity, Long, ConditionRuleMapper>
     implements IConditionRuleService {
 
     /**
@@ -110,6 +112,7 @@ public class ConditionRuleServiceImpl extends
     @Caching(evict = {
         @CacheEvict(cacheNames = CONDITION_RULE, key = "#entity.id", condition = "#entity!=null&&#entity.id!=null"),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemConditionRuleEntity> save(SystemConditionRuleEntity entity) {
         return super.save(entity);
@@ -124,27 +127,28 @@ public class ConditionRuleServiceImpl extends
 
     @Caching(evict = {@CacheEvict(cacheNames = CONDITION_RULE, key = "#id"),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public SystemConditionRuleEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 
     @Caching(evict = {@CacheEvict(cacheNames = CONDITION_RULE, allEntries = true),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(Collection<Long> ids) {
         return super.deleteByIds(ids);
     }
 
     @Override
-    protected SystemConditionRuleEntity insertNew(SystemConditionRuleEntity entity) {
+    protected SystemConditionRuleEntity handleInsertBeforeCommit(SystemConditionRuleEntity entity)
+        throws FormattedRuntimeException {
         validateForSave(entity, true);
         entity.setRuleCode(entity.getRuleCode().trim());
         entity.setEnabled(entity.getEnabled() == null ? ENABLED : entity.getEnabled());
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        log.info("条件规则创建完成, ruleCode={}, getterId={}", entity.getRuleCode(), entity.getGetterId());
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
@@ -152,7 +156,7 @@ public class ConditionRuleServiceImpl extends
         SystemConditionRuleEntity oldOne) {
         if (StrUtil.isNotEmpty(newOne.getRuleCode()) && !newOne.getRuleCode().equals(oldOne.getRuleCode())) {
             validateRuleCode(newOne.getRuleCode());
-            AssertUtil.isTrue(queryByCode(newOne.getRuleCode().trim()) != null)
+            AssertUtil.isTrue(getInstance().queryByCode(newOne.getRuleCode().trim()) != null)
                 .i18n("condition.rule.code.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
             oldOne.setRuleCode(newOne.getRuleCode().trim());
         }
@@ -189,11 +193,10 @@ public class ConditionRuleServiceImpl extends
         if (StrUtil.isEmpty(ruleCode)) {
             return null;
         }
-        List<SystemConditionRuleEntity> rules = QueryEngine.getEntityQueryWrapper(new SystemConditionRuleEntity())
-            .query().where()
-            .equal(SystemConditionRuleEntity::getRuleCode, ruleCode.trim())
-            .equal(SystemConditionRuleEntity::getFlag, CommonFlagEnum.ACTIVE.getCode())
-            .pour().fetch();
+        List<SystemConditionRuleEntity> rules =
+            QueryEngine.getEntityQueryWrapper(new SystemConditionRuleEntity()).query().where()
+                .equal(SystemConditionRuleEntity::getRuleCode, ruleCode.trim())
+                .equal(SystemConditionRuleEntity::getFlag, CommonFlagEnum.ACTIVE.getCode()).pour().fetch();
         return CollUtil.getFirst(rules);
     }
 
@@ -201,11 +204,11 @@ public class ConditionRuleServiceImpl extends
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
     @Override
     public void setEnabled(Long id, boolean enabled) {
-        AssertUtil.isTrue(id == null).i18n("condition.rule.id.required")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(id == null).i18n("condition.rule.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         SystemConditionRuleEntity entity = getInstance().queryById(id);
-        AssertUtil.isTrue(entity == null).i18n("condition.rule.not.exists")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(entity == null).i18n("condition.rule.not.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         entity.setEnabled(enabled ? ENABLED : DISABLED);
         getMapper().updateByPrimaryKey(entity);
         log.info("条件规则状态变更, ruleCode={}, enabled={}", entity.getRuleCode(), enabled);
@@ -215,9 +218,9 @@ public class ConditionRuleServiceImpl extends
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, key = "#ruleCode")})
     @Override
     public void deleteByCode(String ruleCode) {
-        SystemConditionRuleEntity entity = queryByCode(ruleCode);
-        AssertUtil.isTrue(entity == null).i18n("condition.rule.not.exists")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        SystemConditionRuleEntity entity = getInstance().queryByCode(ruleCode);
+        AssertUtil.isTrue(entity == null).i18n("condition.rule.not.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         getInstance().deleteById(entity.getId());
         log.info("条件规则已删除, ruleCode={}", ruleCode);
     }
@@ -225,12 +228,12 @@ public class ConditionRuleServiceImpl extends
     /**
      * 保存前校验。
      *
-     * @param entity     规则实体
+     * @param entity      规则实体
      * @param checkExists 是否校验编码唯一
      */
     private void validateForSave(SystemConditionRuleEntity entity, boolean checkExists) {
-        AssertUtil.isTrue(entity == null).i18n("condition.rule.required")
-            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(entity == null).i18n("condition.rule.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+            .throwIt();
         validateRuleCode(entity.getRuleCode());
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getRuleName())).i18n("condition.rule.name.required")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
@@ -239,8 +242,8 @@ public class ConditionRuleServiceImpl extends
         validateEditor(entity.getEditorJson());
         validateEnabled(entity.getEnabled());
         if (checkExists) {
-            AssertUtil.isTrue(queryByCode(entity.getRuleCode()) != null).i18n("condition.rule.code.exists")
-                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            AssertUtil.isTrue(getInstance().queryByCode(entity.getRuleCode()) != null)
+                .i18n("condition.rule.code.exists").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         }
     }
 
@@ -252,8 +255,8 @@ public class ConditionRuleServiceImpl extends
     private void validateRuleCode(String ruleCode) {
         AssertUtil.isTrue(StrUtil.isEmpty(ruleCode)).i18n("condition.rule.code.required")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
-        AssertUtil.isTrue(!RULE_CODE_PATTERN.matcher(ruleCode.trim()).matches())
-            .i18n("condition.rule.code.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(!RULE_CODE_PATTERN.matcher(ruleCode.trim()).matches()).i18n("condition.rule.code.invalid")
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
     /**
@@ -284,7 +287,7 @@ public class ConditionRuleServiceImpl extends
         } catch (Exception e) {
             parsed = null;
         }
-        AssertUtil.isTrue(!(parsed instanceof List) || ((List<?>) parsed).isEmpty())
+        AssertUtil.isTrue(!(parsed instanceof List) || ((List<?>)parsed).isEmpty())
             .i18n("condition.rule.invocation.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
@@ -302,8 +305,8 @@ public class ConditionRuleServiceImpl extends
         try {
             JsonUtils.parseObject(json, Object.class);
         } catch (Exception e) {
-            AssertUtil.isTrue(true).i18n("condition.rule.editor.invalid")
-                .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+            AssertUtil.isTrue(true).i18n("condition.rule.editor.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
+                .throwIt();
         }
     }
 
@@ -316,8 +319,12 @@ public class ConditionRuleServiceImpl extends
         if (enabled == null) {
             return;
         }
-        AssertUtil.isTrue(!ENABLED.equals(enabled) && !DISABLED.equals(enabled))
-            .i18n("condition.rule.enabled.invalid").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
+        AssertUtil.isTrue(!ENABLED.equals(enabled) && !DISABLED.equals(enabled)).i18n("condition.rule.enabled.invalid")
+            .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
     }
 
+    @Override
+    protected ConditionRuleServiceImpl getInstance() {
+        return this;
+    }
 }

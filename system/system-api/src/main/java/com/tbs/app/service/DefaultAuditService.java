@@ -1,6 +1,6 @@
 package com.tbs.app.service;
 
-import com.tbs.shared.interfaces.service.AbstractAuditService;
+import com.tbs.service.template.AbstractAuditService;
 
 /**
  * 默认审计服务

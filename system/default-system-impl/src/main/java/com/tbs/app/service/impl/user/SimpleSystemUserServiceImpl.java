@@ -10,15 +10,16 @@ import com.tbs.cache.expire.annotation.ExpireOn;
 import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.i18n.I18nUtil;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.function.EnumUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.enums.SystemUserStatusEnum;
 import com.tbs.shared.interfaces.constraint.IUserNamePasswordValidator;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.SystemUserMapper;
 import com.tbs.shared.pojo.entity.SystemUserEntity;
 import com.tbs.sql.builder.ISqlBuildContext;
@@ -29,6 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +69,7 @@ public class SimpleSystemUserServiceImpl
     }
 
     @Override
-    protected SystemUserEntity insertNew(SystemUserEntity entity) {
+    protected SystemUserEntity handleInsertBeforeCommit(SystemUserEntity entity) throws FormattedRuntimeException {
         if (featureFlagService.isEnableValue(UserServiceFeatureFlagConstants.USER_NAME_PASSWORD_VALIDATOR,
             UserServiceFeatureFlagConstants.USER_NAME_PASSWORD_VALIDATOR_ENABLE_VALUE)) {
             AssertUtil.isTrue(!userNamePasswordValidator.validateUserName(entity.getUserName()))
@@ -84,8 +86,7 @@ public class SimpleSystemUserServiceImpl
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setPassword(encrypt.encrypt(entity.getPassword()));
         entity.setFlag(SystemUserStatusEnum.LOCKED.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Caching(
@@ -94,6 +95,7 @@ public class SimpleSystemUserServiceImpl
                 condition = "#entity!=null&&#entity.userName!=null"),
             @CacheEvict(value = USER_NAME_TO_ID, key = "#entity.userName",
                 condition = "#entity!=null&&#entity.userName!=null")})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemUserEntity> save(SystemUserEntity entity) {
         return super.save(entity);
@@ -192,8 +194,9 @@ public class SimpleSystemUserServiceImpl
     @Caching(evict = {@CacheEvict(value = SYSTEM_USER, key = "#id"),
         @CacheEvict(value = USER_NAME_ID_MAP, allEntries = true),
         @CacheEvict(value = USER_NAME_TO_ID, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public SystemUserEntity deleteById(Long id) {
+    public int deleteById(Long id) {
         return super.deleteById(id);
     }
 
@@ -206,6 +209,7 @@ public class SimpleSystemUserServiceImpl
     @Caching(evict = {@CacheEvict(value = SYSTEM_USER, allEntries = true),
         @CacheEvict(value = USER_NAME_ID_MAP, allEntries = true),
         @CacheEvict(value = USER_NAME_TO_ID, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public int deleteByIds(java.util.Collection<Long> ids) {
         return super.deleteByIds(ids);

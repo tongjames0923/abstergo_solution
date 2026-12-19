@@ -15,6 +15,7 @@ jkit:
         - com.tbs.struct.tree.closure.impl.entity
         - com.tbs.dic.entity
         - com.tbs.app.entity
+        - com.tbs.mq.db.entity
       # 建表 SQL 日志，生产环境建议 -DJKIT_SHOW_SQL=false；业务 SQL 观测仍由 tbs.sql 装饰层负责
       show-sql: ${JKIT_SHOW_SQL:true}
       fail-fast: true

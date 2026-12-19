@@ -14,11 +14,11 @@ import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.function.EnumUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.enums.SystemDataScopeEnum;
 import com.tbs.shared.enums.SystemRoleFlagEnum;
 import com.tbs.shared.enums.SystemRoleTypeEnum;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.SystemRoleMapper;
 import com.tbs.shared.pojo.entity.SystemRoleEntity;
 import jakarta.annotation.Resource;
@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Objects;
@@ -70,8 +71,7 @@ public class SimpleSystemRoleServiceImpl
     }
 
     @Override
-    protected SystemRoleEntity insertNew(SystemRoleEntity entity) {
-
+    protected SystemRoleEntity handleInsertBeforeCommit(SystemRoleEntity entity) throws FormattedRuntimeException {
         AssertUtil.isTrue(entity.getType() == null).i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_TYPE_EMPTY)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
 
@@ -87,13 +87,13 @@ public class SimpleSystemRoleServiceImpl
         AssertUtil.isTrue(old != null).i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_CODE_EXISTS)
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(SystemRoleFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        return entity;
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Caching(evict = {
         @CacheEvict(cacheNames = SYSTEM_ROLE, key = "#entity.id", condition = "#entity!=null&&#entity.id!=null"),
         @CacheEvict(cacheNames = SYSTEM_ROLE_NAME, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public List<SystemRoleEntity> save(SystemRoleEntity entity) {
         var result = super.save(entity);
@@ -148,23 +148,8 @@ public class SimpleSystemRoleServiceImpl
         return oldOne;
     }
 
-    @Override
-    protected void deletePending(SystemRoleEntity entity) throws FormattedRuntimeException {
-        AssertUtil.isTrue(SystemRoleFlagEnum.SYSTEMED.getCode().equals(entity.getFlag()))
-            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_SYSTEM_NOT_DELETE).throwIt();
-        AssertUtil.isTrue(SpringUtil.getBean(ISystemRoleGroupService.class).isRoleInGroupAnyGroup(entity.getId()))
-            .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
-            .i18n(com.tbs.app.constant.SystemI18nConstant.PERMISSION_IN_USE_NOT_DELETE).throwIt();
-    }
-
     @Caching(evict = {@CacheEvict(cacheNames = SYSTEM_ROLE, key = "#id"),
         @CacheEvict(cacheNames = SYSTEM_ROLE_NAME, allEntries = true)})
-
-    @Override
-    public SystemRoleEntity deleteById(Long id) {
-        return super.deleteById(id);
-    }
 
     @Cacheable(cacheNames = SYSTEM_ROLE, key = "#id", unless = "#result==null")
     @ExpireOn(cacheNames = SYSTEM_ROLE, value = 10, timeUnit = java.util.concurrent.TimeUnit.MINUTES)

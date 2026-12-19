@@ -60,6 +60,7 @@ tbs:
   xxl-job:
     enable: true                     # 总开关（必须有，默认关闭）
     enable-json-job-executor: true   # 是否启用 JSON 任务执行器
+    background-job-threads: 4        # 后台任务并行线程数（默认 4，非正数回退默认值）
     config:
       admin-address: http://127.0.0.1:9898/xxl-job-admin   # 管理地址（必填，缺失启动抛异常）
       app-name: your-app             # 执行器应用名（可空）
@@ -118,6 +119,7 @@ public IXXLJobsConfig xxlJobsConfig() {
 | --- | --- | --- | --- |
 | `enable` | boolean | `false` | 执行器总开关；`true` 才装配 `XxlJobSpringExecutor` 与 `JsonJobExecutor` |
 | `enable-json-job-executor` | boolean | `false` | JSON 任务执行器开关（还需 enable=true 生效） |
+| `background-job-threads` | Integer | `4` | 后台任务有界并行线程数；`null` 或 `<=0` 回退 4 并告警 |
 | `config.admin-address` | String | - | 调度中心地址（**必填**，缺失由 `AssertUtil.hasText` 抛异常） |
 | `config.app-name` / `config.address` / `config.ip` / `config.port` | 见说明 | 空/空/空/null | 执行器网络与应用标识，非空才 set 到执行器 |
 | `config.access-token` | String | - | 访问令牌，非空才 set |
@@ -164,13 +166,44 @@ public interface IJsonJobHandler<T> {
 
 ## 后台任务执行器
 
-`RunningBackGroundExecutor` 提供单个 XXL-Job 入口，用于批量驱动 common 模块的 `IBackgroundJob` Bean：
+`RunningBackGroundExecutor` 提供单个 XXL-Job 入口，用于统一发现并批量驱动 `IBackgroundJob`：
 
 | Handler | 作用 |
 | --- | --- |
-| `runningBackGroundJobHandler` | 取容器内全部 `IBackgroundJob` Bean，逐个调用 `execute()`；单任务异常被捕获记日志后继续执行下一个，不影响整体 |
+| `runningBackGroundJobHandler` | 经 common 注册中心聚合本地 Spring 与 Dubbo 远端的 `IBackgroundJob`，按 `name()` + 坐标（business/version）去重（同键本地优先），以固定大小线程池有界并行执行；单任务异常隔离，整批完成后返回 |
 
-典型用途：把多个定时后台任务注册为 `IBackgroundJob`，在 XXL-Job 控制台仅配置一个 cron 触发 `runningBackGroundJobHandler`，统一驱动（与 logging 等定时刷盘场景配合）。
+### 发现与执行机制
+
+- **统一发现**：容器存在 `IRegistryCenter` 时遍历全部贡献者调用 `getAllInstanceByTypeAndBusinessAndVersion(IBackgroundJob.class, null, null)`，`SpringRegisterContributor` 本地在前、`DubboRegisterContributor` 远端在后；未接入注册中心（开关关闭或无 Bean）时回退 `SpringUtil.getBeansByTypeSafe(IBackgroundJob.class)` 本地扫描。
+- **Dubbo 远端枚举（`IBackgroundJob` 专属）**：
+  - 注册中心查询使用 `interface + category=providers + group=* + version=*` 通配，保证任意 `group/version` 下导出的任务提供者都能被列出；Nacos 等注册中心不会把空 `group/version` 当通配，因此通配参数必不可少；
+  - 对普通接口仍按坐标合并为一个集群引用（同坐标由 Dubbo 负载均衡选一台）；对 `IBackgroundJob` 则按提供者 URL **逐个实例建立直连引用**（直连 `host:port` + 该 URL 的 `group/version`），同组多实例不再合并成一个集群引用；
+  - 枚举时每个实例实现 `IRouteMeta` 就调用一次 `getMeta()`（远端即一次 RPC），读取实例自述的 `business/version/classFullName`；非空字段覆盖 URL 坐标，异常时按空坐标退化并告警。
+- **去重与异常隔离**：按 `name()` + 坐标去重，同键重复项记录来源/坐标/实现类告警并跳过；不同坐标视为不同任务/实例副本分别执行。单贡献者发现失败、单任务执行异常只记录日志，不影响其他任务。本地 Bean 与自身远端同坐标时本地优先，跳过远程重复项。
+- **有界并行**：线程池大小取 `tbs.xxl-job.background-job-threads`（默认 4，非正数回退 4）；线程池随 Bean 生命周期复用，销毁时等待在途任务结束，超时后强制关闭。每个任务在子线程执行并返回结果对象，`XxlJobHelper.log` 统一由 handler 线程汇总写入（子线程无 `XxlJobContext` ThreadLocal）。
+- **引用生命周期**：发现快照非空 5 秒、空快照 1 秒刷新；提供者下线后先登记缺失，超过 30 秒宽限期（大于单次 RPC 超时）在后续发现刷新中销毁并移出缓存；注册中心瞬断（发现失败）时跳过回收，避免误清理在途引用；进程停机由 `destroy()` 统一兜底释放。
+
+### 业务服务接入约定（周期任务）
+
+其他业务服务**无需引入 `xxl-job` 与 `async`**，只需依赖 `common` 与 Dubbo，并启用 `@EnableDubbo`：
+
+```java
+@DubboService(group = "your-app.PushDispatchJob", version = "1.0")
+public class PushDispatchBackgroundJob implements IBackgroundJob {
+    @Override public String name() { return "PushDispatchJob"; }
+    @Override public String description() { return "推送消息分发"; }
+    @Override public void execute() { /* 周期任务逻辑 */ }
+}
+```
+
+- **坐标**：普通接口提供者用 `@DubboService(group/version)` 声明坐标；`IBackgroundJob` 最终坐标以 `getMeta()` 自述为准，`@DubboService(group = "任务类型")` 只承担服务分组（group 只允许字母/数字/`-`/`_`/`.`）。多实例场景无需把实例标识编进 group。
+- **逐实例批量任务**：本地缓冲刷库等每个实例都必须执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。横向扩容后新实例以新地址/端口自动生成新标识，下次发现即可被纳入批量触发，无需改任何配置。
+- **单机单次任务**：希望一个坐标下只执行一台的普通周期任务，使用固定 `group/version` 且不覆盖 `getMeta()`（默认 business 为 `backgroundJob` + `name()`）；同坐标多实例由 Dubbo 负载均衡选一台。
+- **命名冲突**：同一服务多个任务需可区分的 `name()` 或 `business`；同 `name()` + 同坐标的重复项保留先命中（本地优先）项并告警。
+- **幂等与重试**：注册中心 Dubbo 引用设置 `retries=0`，失败不自动重试，避免周期任务重复执行；提供者需自行保证幂等。
+- **不远程暴露**：`XxlJobScheduleTrigger` 仅在接入 async 内核的服务本地作为触发适配器，不注册为 Dubbo 服务。
+
+典型用途：多个业务服务只实现并注册 `IBackgroundJob` 提供者，由一个全量服务在 XXL-Job 控制台配置 cron 触发 `runningBackGroundJobHandler` 集中驱动，避免各服务重复引入调度组件或自建周期线程池；由 `mq-db` 自动装配的 `MqSendFlushBackgroundJob`（group=`mqSendFlush`，`business=mqSendFlush.<实例标识>`）与日志服务的 `logFlushJob`（group=`logFlush`，`business=logFlush.<实例标识>`）均按此机制被逐实例批量调用。
 
 ## async 任务调度外部驱动
 
@@ -204,6 +237,8 @@ public interface IJsonJobHandler<T> {
 7. **任务异常全部落入 `handleFail`**：`jsonJobHandler` 外层 catch 异常后 `handleFail`，不向上抛出。
 8. **`XxlJobScheduleTrigger` 为外部驱动模式**：若同时启用 async 内置本地触发器会造成重复驱动，需按 async `tbs.schedule.embedded-trigger` 等策略正确选择单一驱动。
 9. **日志路径目录自动创建**：配置了 `log-path` 且目录不存在时，装配时自动 `mkdirs`，避免 `XxlJobFileAppender` 写日志抛 IOException。
+10. **`IBackgroundJob` 批量执行是有界并行的**：默认 4 线程，可通过 `tbs.xxl-job.background-job-threads` 调整；任务数量多时按批次排队，handler 等待整批完成后返回。
+11. **注册中心开关关闭时降级本地扫描**：`tbs.common.object-provider.enable=false` 或容器无 `IRegistryCenter` 时，`RunningBackGroundExecutor` 只执行本地 Spring 容器内的 `IBackgroundJob`，不会拉取远端提供者。
 
 ## 包结构
 
@@ -215,7 +250,7 @@ com.tbs.xxl
 │   │                    XxlJobConfig（装配执行器/JSON/后台执行器）
 │   └── property/        XxlJobProperty（tbs.xxl-job）、XxlJobConfigForm（config 嵌套表单）
 ├── executor/            JsonJobExecutor（JSON 任务入口，IStartup）、
-│   │                    RunningBackGroundExecutor（后台任务批量执行）
+│   │                    RunningBackGroundExecutor（后台任务聚合发现与有界并行执行）
 └── model/               ExecuteInfo（任务入参：method + params）
 
 com.tbs.schedule.xxl

@@ -18,7 +18,7 @@ import com.tbs.script.api.expressible.orchestration.vo.EventEnvelope;
 import com.tbs.script.api.expressible.orchestration.vo.EventReportResult;
 import com.tbs.script.api.expressible.vo.EventMeta;
 import com.tbs.script.api.expressible.vo.TriggerMeta;
-import com.tbs.shared.interfaces.service.IServiceTemplate;
+import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.criteria.EventSubscriptionCriteria;
 import com.tbs.shared.pojo.entity.event.SystemEventSubscriptionEntity;
 import com.tbs.web.result.AjaxResult;

@@ -202,40 +202,55 @@ return result;
 ```
 容器内第一个 RegistryConfig → 补默认协议 dubbo://
   → ApplicationModel 取 RegistryFactory 自适应扩展
-  → registry.lookup(interface + category=providers + check=false)
+  → registry.lookup(interface + category=providers + group=* + version=* + check=false)
   → 过滤 EMPTY_PROTOCOL 占位 URL
-  → 每个 URL 折算坐标 (group → business, version → version)
-  → 按坐标归并（同一坐标的多个提供者共享一个引用，但当前会在枚举结果里重复出现，见第九节）
+  → 普通类型：每个 URL 折算坐标 (group → business, version → version)，按坐标复用集群引用
+    IBackgroundJob：每个提供者 URL 建独立直连引用（不按坐标合并）
+  → AbstractRegisterContributor#getStream：
+       实例实现 IRouteMeta → 调用一次 getMeta()（远端为一次 RPC）
+       非空 business/version/classFullName 覆盖 URL 坐标；异常按空坐标退化并告警
 ```
+
+> `lookup` 必须携带 `group=*` 与 `version=*` 通配：Nacos 的 `NacosServiceName` 会把空字符串 group/version 视为**具体服务名**而非通配，缺失通配参数时只匹配默认空坐标的服务，非空 group（如 `mqSendFlush`、`logFlush`）的提供者会全部查不到。
 
 引用构建：
 
-- 每个坐标一个 `ReferenceConfig` 集群引用，缓存键为 `接口全名#business#version`，同一坐标复用同一引用；
-- 不指定直连地址，同坐标的多个提供者由 Dubbo 自身负载均衡；
+- **普通类型**：每个坐标一个 `ReferenceConfig` 集群引用，缓存键 `接口全名#business#version`，同一坐标复用同一引用；不指定直连地址，同坐标多提供者由 Dubbo 负载均衡；
+- **`IBackgroundJob`**：按提供者实例逐个建立直连引用，缓存键 `接口全名#business#version#协议://地址`（`setUrl(协议://host:port)`，group/version 取自该提供者 URL）；同一坐标下的多实例不再合并为集群引用，便于集中调度器逐实例触发；
 - `check=false`：提供者暂缺不阻塞启动，窗口期内调用失败由上层处理；
+- `retries=0`：失败不自动重试，避免周期任务重复执行；
 - `timeout` 取 `ProviderConstant.DEFAULT_DUBBO_TIMEOUT`（10000ms），当前**不读配置项**。
 
-快照刷新：
+快照刷新与并发：
 
 | 快照状态 | 有效期 | 说明 |
 |----------|--------|------|
 | 非空 | `DEFAULT_DISCOVERY_REFRESH_MILLIS` = 5000ms | 提供者上下线最迟 5 秒后可见 |
 | 空 | `EMPTY_DISCOVERY_RETRY_MILLIS` = 1000ms | 提供者尚未上线时不会长期沿用空结果 |
 
-失败降级：注册中心地址缺失、不可达、接口查不到实例、单个坐标引用构建失败，均只记录日志并跳过，**不影响其他来源和其他坐标**。
+- 按接口维度使用 `discoveryLocks` 串行化发现刷新，避免并发重复发现与重复清理；
+- 发现结果区分 `success`：注册中心配置缺失/不可达视为**发现失败**，接口查无提供者视为**成功空集合**。
 
-释放：坐标下线的引用保留到停机，由 `DisposableBean#destroy()` 统一销毁（`ponytail:` 注释已标注该已知上限）。
+失败降级：注册中心地址缺失、不可达、单个坐标/实例引用构建失败，均只记录日志并跳过，**不影响其他来源和其他实例/坐标**；发现失败时不回收已有引用。
+
+释放：
+
+- 发现刷新时按最新存活提供者/坐标集合计算存活引用键（普通类型按坐标，`IBackgroundJob` 按实例直连键）；
+- 不在存活集合的引用登记首次缺失时刻，超过 30 秒宽限期（大于单次 RPC 超时，避免误伤在途调用）后在刷新线程销毁并从缓存移除；
+- 提供者重新上线会自动解除缺失标记并复用原引用；引用构建失败时同步清理缓存与缺失标记；
+- 发现失败（注册中心不可达/配置缺失）时跳过回收，避免瞬断误清理；
+- 进程停机由 `DisposableBean#destroy()` 兜底释放全部引用并清理 `missingSince`/`snapshots`/`discoveryLocks`；若 Dubbo 扩展目录先于本 Bean 销毁，`ReferenceConfig.destroy()` 会抛 `ExtensionDirector is destroyed`，当前按告警记录，不影响运行期功能。
 
 ### 5.3 两个来源的坐标差异（重要）
 
 | 维度 | Spring 来源 | Dubbo 来源 |
 |------|-------------|------------|
-| business 写在哪 | 实现类的 `IRouteMeta.getMeta()` | 提供者 URL 的 `group` |
-| version 写在哪 | 同上 | 提供者 URL 的 `version` |
-| 未声明时 | `null` | 空串 |
-| 谁负责对齐 | 实现方 | 提供方（`@DubboService(group=..., version=...)`） |
+| business 写在哪 | 实现类的 `IRouteMeta.getMeta()` | 提供者 URL 的 `group`；随后可被实例 `IRouteMeta.getMeta()` RPC 返回的非空值覆盖 |
+| version 写在哪 | 同上 | 提供者 URL 的 `version`；同样可被 `getMeta()` 覆盖 |
+| 未声明时 | `null` | 空串（`getMeta()` 返回空则保留 URL 坐标） |
+| 谁负责对齐 | 实现方 | 提供方（`@DubboService(group=..., version=...)` 或 `getMeta()`） |
 
-同一个接口的本地实现与远端实现，如果想在同一个坐标上互相顶替，**两边的 business/version 必须写成同一个值**；否则它们只是两个不同坐标下的实例，互相兜不了底。
+同一个接口的本地实现与远端实现，如果想在同一个坐标上互相顶替，**两边的 business/version 必须写成同一个值**；否则它们只是两个不同坐标下的实例，互相兜不了底。`IBackgroundJob` 这类要求逐实例区分的任务，则由各实例在 `getMeta()` 中自述带实例标识的坐标（如 `MqInstanceIdUtil` 生成的 `任务名.应用名.主机.端口`）。
 
 ---
 
@@ -344,12 +359,13 @@ public class ZookeeperRegisterContributor extends AbstractRegisterContributor {
 
 | 项 | 现状 | 影响 / 规避 |
 |----|------|-------------|
-| 枚举期远程调用 | `getStream` 对每个实例调用 `getMeta()`；Dubbo 代理若实现 `IRouteMeta`，每次枚举每个远程实例一次 RPC | 远端坐标应交给 URL（group/version），远程实现类不要再实现 `IRouteMeta`；后续可把 `getMeta()` 限定为仅本地实例 |
+| 枚举期远程调用 | `getStream` 对所有实现 `IRouteMeta` 的实例调用一次 `getMeta()`；Dubbo 代理每次枚举每个实例一次 RPC（包括 `IBackgroundJob` 逐实例枚举） | 这是逐实例自述坐标（如 `MqSendFlushBackgroundJob`/`logFlushJob`）的基础；普通类型如无实例级坐标需求，`getMeta()` 返回空即可保留 URL group/version 坐标，但 RPC 调用仍会发生 |
 | 本地坐标无兜底 | 未实现 `IRouteMeta` 的本地 Bean，business/version 为 `null` | 按 business 寻址时查不到它；要么实现 `IRouteMeta`，要么寻址时不传 business |
 | 无变更事件 | 无监听器，调用期重新问贡献者 | Dubbo 侧有 5s/1s 快照；Spring 侧每次扫容器，开销低但非零 |
 | 去泛型 | `InstanceProxy#getInstance()` 返回 `Object` | 消费方自行 cast，类型错误在运行期暴露 |
-| 远程引用驻留 | 坐标下线后引用保留至停机 | 已在 `destroy()` 统一释放，代码里以 `ponytail:` 标注升级路径 |
-| 同坐标多实例重复候选 | `DubboCoordinate` 未重写 `equals`，`distinct()` 对同坐标的多个提供者不生效 | 引用仍复用同一个 `ReferenceConfig`，首命中结果不受影响；若消费方要按实例计数需自行去重 |
+| 远程引用驻留 | 已下线提供者/坐标的引用曾驻留至停机 | `DubboRegisterContributor` 发现刷新时按存活集合回收，30 秒宽限期后销毁并移除缓存，`destroy()` 兜底；发现失败跳过回收 |
+| 关闭期销毁告警 | Spring 销毁顺序可能使 Dubbo 扩展目录先于本 Bean 销毁 | `ReferenceConfig.destroy()` 抛 `ExtensionDirector is destroyed`，当前按 WARN 记录，不影响运行期功能 |
+| 同坐标多实例重复候选（普通类型） | `DubboCoordinate` 未重写 `equals`，`distinct()` 对同坐标的多个提供者不生效 | 普通类型仍复用同一集群 `ReferenceConfig`，仅候选列表出现重复项；`IBackgroundJob` 已改为按提供者实例直连，不受此限制 |
 | 配置未接线 | `ObjectProviderProperty` 的 `dubboTimeout` / `dubboDiscoveryRefreshMillis` 当前无消费方，实际取常量 | 改超时/刷新间隔现在只能改常量；需要时可把属性类接入贡献者 |
 
 ---

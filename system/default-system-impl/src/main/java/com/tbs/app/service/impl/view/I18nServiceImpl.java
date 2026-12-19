@@ -8,13 +8,15 @@ import com.tbs.common.delegate.IDelegateInvoker;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.error.ExceptionUtil;
+import com.tbs.common.exception.FormattedRuntimeException;
 import com.tbs.common.i18n.I18nContextHolder;
 import com.tbs.common.i18n.I18nUtil;
+import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.function.EnumUtil;
+import com.tbs.service.template.AbstractLogicDeleteFullFeatureServiceTemplate;
+import com.tbs.service.template.IAuditService;
 import com.tbs.shared.enums.CommonFlagEnum;
-import com.tbs.shared.interfaces.service.AbstractLogicDeleteFullFeatureServiceTemplate;
-import com.tbs.shared.interfaces.service.IAuditService;
 import com.tbs.shared.mapper.SystemI18nMapper;
 import com.tbs.shared.pojo.entity.SystemI18nMessageEntity;
 import jakarta.annotation.Resource;
@@ -208,8 +210,8 @@ public class I18nServiceImpl
     }
 
     @Override
-    protected SystemI18nMessageEntity insertNew(SystemI18nMessageEntity entity) {
-
+    protected SystemI18nMessageEntity handleInsertBeforeCommit(SystemI18nMessageEntity entity)
+        throws FormattedRuntimeException {
         AssertUtil.isTrue(StrUtil.isEmpty(entity.getMessageKey()) ||
                 StrUtil.isEmpty(entity.getMessageLocale()) ||
                 StrUtil.isEmpty(entity.getMessageValue())).i18n("i18n.message.empty")
@@ -227,20 +229,36 @@ public class I18nServiceImpl
             .params(entity.getMessageKey(), entity.getMessageLocale()).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
-        getMapper().insert(entity);
-        log.info("国际化消息新增: code={}, locale={}, value={}", entity.getMessageKey(), entity.getMessageLocale(),
-            entity.getMessageValue());
-        refreshCacheAfterCommit();
-        return entity;
+
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
-    protected List<SystemI18nMessageEntity> updateBy(SystemI18nMessageEntity entity) {
-        getMapper().updateByPrimaryKey(entity);
-        log.info("国际化消息更新: id={}, code={}, locale={}, value={}, flag={}", entity.getId(), entity.getMessageKey(),
-            entity.getMessageLocale(), entity.getMessageValue(), entity.getFlag());
+    protected List<SystemI18nMessageEntity> commitInsert(List<SystemI18nMessageEntity> entityList) {
+
+        var i = super.commitInsert(entityList);
+        if (CollUtil.isNotEmpty(i)) {
+            i.forEach(entity -> {
+                log.info("国际化消息新增: code={}, locale={}, value={}", entity.getMessageKey(),
+                    entity.getMessageLocale(), entity.getMessageValue());
+            });
+        }
+
         refreshCacheAfterCommit();
-        return List.of(entity);
+        return i;
+    }
+
+    @Override
+    protected int commitUpdate(List<SystemI18nMessageEntity> entityList) {
+        var i = super.commitUpdate(entityList);
+        if (i > 0) {
+            entityList.forEach(entity -> {
+                log.info("国际化消息更新: id={}, code={}, locale={}, value={}, flag={}", entity.getId(),
+                    entity.getMessageKey(), entity.getMessageLocale(), entity.getMessageValue(), entity.getFlag());
+                refreshCacheAfterCommit();
+            });
+        }
+        return i;
     }
 
     @Override

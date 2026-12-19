@@ -1,8 +1,8 @@
 package com.tbs.shared.pojo.entity.push;
 
-import com.tbs.shared.pojo.ICreateTimeAuditable;
-import com.tbs.shared.pojo.IIdentifiable;
-import com.tbs.shared.pojo.IUpdateTimeAuditable;
+import com.tbs.service.template.entity.ICreateTimeAuditable;
+import com.tbs.service.template.entity.IIdentifiable;
+import com.tbs.service.template.entity.IUpdateTimeAuditable;
 import com.tbs.sql.annotation.autofill.SqlAutoValue;
 import com.tbs.sql.provider.impl.IdAutoProvider;
 import jakarta.persistence.*;

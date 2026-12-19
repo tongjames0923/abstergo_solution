@@ -31,7 +31,7 @@ public interface IMqConsumer<T extends Serializable> {
     /**
      * 消费业务负载
      * <p>
-     * 由上下文在消息级单飞保护与 PROCESSING 状态内调用；实现必须幂等（同一条消息可能因重试被多次投递）。
+     * 由上下文在消息级单飞保护内调用（处理中语义由单飞锁表达，主记录不落中间态）；实现必须幂等（同一条消息可能因重试被多次投递）。
      * 失败时抛 {@code MqConsumeException} 并用 retryFlag 声明是否允许按记录重试；
      * 不得在消费内做任何厂商侧确认动作。
      * </p>

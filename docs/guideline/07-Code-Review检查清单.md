@@ -29,6 +29,7 @@
 | [必须] | 代码使用 Java（项目已全面 Java 化，禁止新增 Kotlin 代码与 Kotlin 依赖） |
 | [必须] | 类与公共方法有块注释：功能说明 + `@param`/`@return`，含 `@author` |
 | [必须] | 字段含义不直观时有块注释；枚举值/状态值注释 `@see` 对应枚举 |
+| [必须] | 枚举编码（code）非必要不重新编号：删除枚举值后其 code 跳过空置不复用，新增值不占用空号（03 分册 3.7） |
 | [必须] | 新增类落入职责匹配的包；新建模块按 02 分册 2.1.2 标准包结构与分包粒度分包（总纲铁律 12） |
 | [必须] | Hutool 字符串/集合/Bean/Spring/日期能力统一使用 `com.tbs.common.util` 下项目封装，禁止直接 import `cn.hutool.**` 对应原始类（总纲铁律 16 / 02 分册 2.7） |
 | [禁止] | 对外方法签名、返回值或 DTO 字段出现 Hutool 特有类型（`DateTime`、`DateUnit`、`DateField`、`DatePattern` 等）；日期时间须用 JDK `Date`/`LocalDateTime`/`LocalDate`/`long`/`String` |

@@ -26,6 +26,7 @@
         <module>push-mod</module>
         <module>shared</module>
         <module>tree-struct</module>
+        <module>service-template</module>
         <module>xxl-job-mod</module>
         <module>open-api-starter</module>
         <module>dynamic-view-route</module>
@@ -244,6 +245,11 @@
             </dependency>
             <dependency>
                 <groupId>com.tbs</groupId>
+                <artifactId>mq-db</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
                 <artifactId>push-api</artifactId>
                 <version>${tbs.version}</version>
             </dependency>
@@ -265,6 +271,11 @@
             <dependency>
                 <groupId>com.tbs</groupId>
                 <artifactId>shared-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>service-template</artifactId>
                 <version>${tbs.version}</version>
             </dependency>
             <dependency>

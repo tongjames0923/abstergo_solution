@@ -31,6 +31,10 @@
         </dependency>
         <dependency>
             <groupId>com.tbs</groupId>
+            <artifactId>service-template</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.tbs</groupId>
             <artifactId>common</artifactId>
         </dependency>
         <dependency>

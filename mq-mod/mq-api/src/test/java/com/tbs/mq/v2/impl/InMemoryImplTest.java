@@ -2,6 +2,8 @@ package com.tbs.mq.v2.impl;
 
 import com.tbs.mq.v2.consume.IMqConsumer;
 import com.tbs.mq.v2.core.IMqContext;
+import com.tbs.mq.v2.core.IMqRecordSession;
+import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.enums.MqMessageConsumeStatusEnum;
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
@@ -44,6 +46,16 @@ class InMemoryImplTest {
         @Override
         public Long getContextId() {
             return contextId;
+        }
+
+        @Override
+        public Long getRecorderId() {
+            return null;
+        }
+
+        @Override
+        public IMqRecorder<Object, String> getRecorder() {
+            return null;
         }
 
         @Override
@@ -102,10 +114,14 @@ class InMemoryImplTest {
         assertEquals("p1", results.get(0).getBody(), "结果 body 应为业务负载");
         assertSame(message, recorder.get(context, "m1"), "get 应回查到建档的主记录");
 
-        recorder.updateFlag(context, "m1", MqMessageStatusEnum.PROCESSING);
-        assertEquals(MqMessageStatusEnum.PROCESSING.getCode(), message.getFlag(), "状态应推进为 PROCESSING");
+        IMqRecordSession<Object, String> session = recorder.openSession(context);
+        session.updateFlag("m1", MqMessageStatusEnum.PROCESSED);
+        session.commit();
+        assertEquals(MqMessageStatusEnum.PROCESSED.getCode(), message.getFlag(), "状态应推进为 PROCESSED");
 
-        recorder.errorFlag(context, "m1", new IllegalStateException("boom"));
+        session = recorder.openSession(context);
+        session.errorFlag("m1", new IllegalStateException("boom"));
+        session.commit();
         assertEquals(MqMessageStatusEnum.FAILED.getCode(), message.getFlag(), "errorFlag 应置 FAILED 留痕");
     }
 
@@ -143,7 +159,9 @@ class InMemoryImplTest {
         MqConsumeVO<String> row = MqConsumeVO.<String>builder().messageId("m1").consumeId(9)
             .flag(MqMessageConsumeStatusEnum.SUCCESS.getCode()).build();
 
-        int written = recorder.recordConsume(context, new LinkedList<>(Collections.singletonList(row)));
+        IMqRecordSession<Object, String> session = recorder.openSession(context);
+        int written = session.recordConsume(new LinkedList<>(Collections.singletonList(row)));
+        session.commit();
         assertEquals(1, written, "台账应记录追加行数");
     }
 

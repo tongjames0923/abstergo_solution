@@ -98,7 +98,8 @@ public abstract class AbstractRabbitMqContext<T extends Serializable> extends Ab
         }
         try {
             channel.basicNack(deliveryTag, false, false);
-            log.debug("[MQ-v2] basicNack success (no requeue), contextId={}, deliveryTag={}", getContextId(), deliveryTag);
+            log.debug("[MQ-v2] basicNack success (no requeue), contextId={}, deliveryTag={}", getContextId(),
+                deliveryTag);
         } catch (Exception e) {
             log.error("[MQ-v2] basicNack error, contextId={}, deliveryTag={}", getContextId(), deliveryTag, e);
         }

@@ -43,7 +43,7 @@ public class AppConfig {
      */
     @Bean
     public ConnectionAdmissionLimiter connectionAllowInterceptor(
-            @Value("${tbs.sql.conn-limit.max-waiters:100}") int maxWaiters) {
+        @Value("${tbs.sql.conn-limit.max-waiters:100}") int maxWaiters) {
         // 只保留「在途数上限 + 秒拒」这一个 Hikari 给不了的闸门；
         // 连接数与获取超时交回 Hikari（maximum-pool-size / connection-timeout）
         return new ConnectionAdmissionLimiter(maxWaiters);

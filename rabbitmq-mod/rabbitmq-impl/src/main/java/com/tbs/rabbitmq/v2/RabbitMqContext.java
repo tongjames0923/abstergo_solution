@@ -19,8 +19,8 @@ import java.util.List;
 /**
  * RabbitMQ 消费上下文（v2 记录驱动模型 · 容器推送 / 原生批量监听形态）
  * <p>
- * 与 RabbitMQ Broker 的公共对接（传输层固定 {@link Message}、逐条 {@code basicAck}/{@code basicNack}、
- * {@link ThreadLocal} 通道承载）已上提至 {@link AbstractRabbitMqContext}；本类只负责
+ * 与 RabbitMQ Broker 的公共对接（传输层固定 {@link Message}、逐条 {@code basicAck}/{@code basicNack}、 {@link ThreadLocal} 通道承载）已上提至
+ * {@link AbstractRabbitMqContext}；本类只负责
  * <b>自装配监听容器</b>这一种接入形态：
  * <ol>
  *     <li>连接装配：{@link #afterPropertiesSet()} 先启动父类处理线程，再按需自动声明资源并拉起
@@ -32,8 +32,9 @@ import java.util.List;
  * 若倾向用 {@code @RabbitListener} 注解接入而非自建容器，改用 {@link RabbitMqListenerContext}。
  * </p>
  * <p>
- * 抽象类，业务子类绑定负载类型 T，提供 {@link #getMqConsumerProperties()}、{@code getMessagePayloadType()}
- * 与 {@code getContextId()}，并声明为 Spring Bean；receiver/processor/recorder/monopolizer 等协作 Bean 由父类按类型注入。
+ * 抽象类，业务子类绑定负载类型 T，提供 {@link #getMqConsumerProperties()}、{@code getMessagePayloadType()}、
+ * {@code getContextId()} 与 {@code getRecorderId()}，并声明为 Spring Bean；receiver/processor/monopolizer 等协作 Bean
+ * 由父类按类型注入，记录器按上下文声明的记录器ID从注册表解析。
  * </p>
  *
  * @param <T> 业务负载类型（消费者面对的类型）
@@ -152,8 +153,8 @@ public abstract class RabbitMqContext<T extends Serializable> extends AbstractRa
             listenerContainer.setBatchSize(Math.max(1, props.getBatchSize()));
             listenerContainer.setBatchReceiveTimeout(props.getBatchReceiveTimeout());
         }
-        log.debug("[MQ-v2] container created, contextId={}, queue={}, ackMode={}, concurrency={}, prefetch={}, "
-            + "batchEnabled={}, batchSize={}", getContextId(), props.getQueueName(), props.getAcknowledgeMode(),
+        log.debug("[MQ-v2] container created, contextId={}, queue={}, ackMode={}, concurrency={}, prefetch={}, " +
+                "batchEnabled={}, batchSize={}", getContextId(), props.getQueueName(), props.getAcknowledgeMode(),
             props.getConcurrency(), props.getPrefetchCount(), props.isConsumerBatchEnabled(), props.getBatchSize());
         return listenerContainer;
     }
