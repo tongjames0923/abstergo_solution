@@ -77,7 +77,8 @@ tbs:
     enable: true
     show-url: true
   rabbitmq:
-    node-id: core-app
+    # 广播队列节点标识：多实例部署必须每台唯一，未配置时启动自动生成UUID（每次重启队列名变化，建议按实例配置稳定的APP_NODE_ID）
+    node-id: ${APP_NODE_ID:}
   oss:
     enable: ${OSS_ENABLE:true}
     type: ${OSS_TYPE:minio}
@@ -100,6 +101,8 @@ tbs:
   push:
     transport: sse
     heartbeat-timeout-millis: 600000
+    cluster:
+      enabled: true
     dispatch:
       scheduler: job
   common:

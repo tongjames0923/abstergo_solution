@@ -187,6 +187,11 @@ public final class PushI18nConstant {
      */
     public static final String UPLOAD_DENIED = "push.upload.denied";
 
+    /**
+     * 已开启推送集群广播但未找到广播器实现
+     */
+    public static final String CLUSTER_BROADCASTER_REQUIRED = "push.cluster.broadcaster.required";
+
     private PushI18nConstant() {
     }
 
