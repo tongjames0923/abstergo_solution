@@ -365,6 +365,8 @@ cacheUtils.cacheableEvict("key");
 cacheUtils.cacheableEvictAll();
 ```
 
+> **类型信息例外（仅 CACHE_UTILS_SET）**：该缓存存的是泛型擦除后的实体列表，不带类型信息读回 `LinkedHashMap` 会 `ClassCastException`。`CacheUtils` 在类内使用独立的受限 default typing `ObjectMapper`（`@class`，白名单 `com.tbs.`/`java.`/`[`）将值序列化为 JSON 字符串存入缓存、读取时反序列化还原；该 mapper 不注册为 Bean，不进入全局 ObjectMapper，不影响 HTTP 契约。其余缓存与 Redis 普通值仍不携带类型信息。
+
 **淘汰限流**（`SimpleCacheLimiter`）：每 128 次手动缓存操作检查一次，当条目数超过 2048 时，按 `lastGetTime` 越早越先淘汰（从未被 get 的条目最后淘汰，同序按 putCount 少者先），一次多淘汰 `maxSize/8`（256）个，防止手动缓存无限增长。
 
 ## 配置参考

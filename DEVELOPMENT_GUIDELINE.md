@@ -71,7 +71,7 @@
 18. **JSON 处理统一（强制）**：应用级 JSON 序列化、反序列化、对象转换与树节点处理统一走 `com.tbs.common.util.base.JsonUtils`；
     Spring Boot 容器中的 `ObjectMapper` 使用 Boot 自动配置的唯一 `jacksonObjectMapper`，由 common 的 `JsonMapperConfig` 等 customizer 统一注入配置，`JsonUtils` 优先复用该 Bean；禁止业务代码自行 `new ObjectMapper()`、额外注册第二个 Primary ObjectMapper 或直接使用 fastjson/Gson/Hutool JSON。
     MQ/cache/redis 等跨进程或持久化场景的 bytes 序列化统一以 common `ITransformer` 为 SPI，默认实现 `JsonTransformer` 委托 `JsonUtils`，各模块只做薄适配；
-    JSON 默认不携带类型信息（不启用 Jackson default typing）；RedisMqRecorder、DB 历史 Base64 格式、Dubbo RPC 及跨语言 SDK/前端作为书面例外纳入例外清单，细则见 [02 分册 2.8](docs/guideline/02-中间件模块开发规范.md)。
+    JSON 默认不携带类型信息（不启用 Jackson default typing）；唯一例外是 `CACHE_UTILS_SET` 在 `CacheUtils` 类内使用独立受限 default typing mapper 将泛型擦除实体列表序列化为带 `@class` 的 JSON 字符串存储、读取还原，不进入全局 ObjectMapper。RedisMqRecorder、DB 历史 Base64 格式、Dubbo RPC 及跨语言 SDK/前端作为书面例外纳入例外清单，细则见 [02 分册 2.8](docs/guideline/02-中间件模块开发规范.md)。
 
 ## AI 辅助开发使用说明
 
@@ -105,12 +105,13 @@ AI 助手在本项目中工作时：
 
 ---
 
-**版本**: 1.15.2　**最后更新**: 2026-12　**维护人**: abstergo
+**版本**: 1.15.3　**最后更新**: 2026-12　**维护人**: abstergo
 
 ## 变更记录
 
 | 版本 | 时间 | 说明 |
 |------|------|------|
+| 1.15.3 | 2026-12 | 明确 `CACHE_UTILS_SET` 类型信息唯一例外：`CacheUtils` 类内使用独立受限 default typing mapper 序列化为 JSON 字符串存储、读取还原，不进入全局 mapper（配合 02 分册 1.5.3） |
 | 1.15.2 | 2026-12 | 取消 default typing / `@class` 类型信息方案，停用 `tbs.json.*` 与专用序列化 mapper；Redis 普通值使用 Boot 统一 ObjectMapper，JSON 不携带类型信息（推翻 1.15.0 中受控 `@class` 的表述） |
 | 1.15.1 | 2026-12 | 修正铁律 18 的 ObjectMapper 口径：不额外注册 `tbsObjectMapper`，复用 Boot 唯一 `jacksonObjectMapper`，由 common customizer 统一配置，避免双 Primary 启动失败（推翻 1.14.0 中「common 提供唯一 @Primary Bean」的表述） |
 | 1.15.0 | 2026-12 | 铁律 18 补充统一序列化 SPI：MQ/cache/redis 以 `ITransformer` 为 bytes 序列化入口、默认 `JsonTransformer`/`JsonUtils`，统一 ObjectMapper 通过 `tbs.json.*` 全局启用受控 `@class` 类型信息；MQ 默认格式切 JSON 并保留 JDK 兼容读取 |
