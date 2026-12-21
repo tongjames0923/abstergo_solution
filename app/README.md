@@ -309,7 +309,6 @@ app:
 | `logCacheListenner` | 全量缓存操作日志监听（debug 观测用） |
 | `xxlJobTrigger` | `XxlJobScheduleTrigger`：async 调度内核的外部驱动 |
 | `redisTaskStore` | `RedisTaskStore`：async 任务持久化存储 |
-| `redissonCodec` | `Kryo5Codec`：Redisson 序列化编解码器 |
 
 ### DubboGenericCallConfig
 

@@ -13,8 +13,6 @@ import com.tbs.sql.datasource.interceptor.impl.ConnectionAdmissionLimiter;
 import com.tbs.web.security.token.IRefreshTokenService;
 import com.tbs.web.security.user.IUserLoginInfoService;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.client.codec.Codec;
-import org.redisson.codec.Kryo5Codec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -193,11 +191,6 @@ public class AppConfig {
     @Bean
     TaskStore redisTaskStore() {
         return new RedisTaskStore();
-    }
-
-    @Bean
-    Codec redissonCodec() {
-        return new Kryo5Codec();
     }
 }
 
