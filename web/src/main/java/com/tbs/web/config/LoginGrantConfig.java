@@ -1,6 +1,5 @@
 package com.tbs.web.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tbs.web.security.user.access.grant.ILoginGrantProvider;
 import com.tbs.web.security.user.access.grant.LoginGrantRegistry;
 import com.tbs.web.security.user.access.grant.LoginGrantService;
@@ -38,13 +37,12 @@ public class LoginGrantConfig {
     /**
      * 登录授权统一门面
      *
-     * @param registry     登录授权注册表
-     * @param objectMapper JSON 映射器（复用 Spring Boot 容器实例）
+     * @param registry 登录授权注册表
      * @return 门面实例
      */
     @Bean
     @ConditionalOnMissingBean(LoginGrantService.class)
-    public LoginGrantService loginGrantService(LoginGrantRegistry registry, ObjectMapper objectMapper) {
-        return new LoginGrantService(registry, objectMapper);
+    public LoginGrantService loginGrantService(LoginGrantRegistry registry) {
+        return new LoginGrantService(registry);
     }
 }

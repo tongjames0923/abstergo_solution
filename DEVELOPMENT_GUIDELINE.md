@@ -68,6 +68,9 @@
     前端管理列表优先 `QuickUseManagementView` + `DynamicForm` + `DynamicTable`，请求统一走 `request.js`，响应式统一走 `ResponsiveMixin`。
     只有默认能力确实无法满足时才允许定制，且必须通过配置项、props、插槽、服务钩子或覆写后调用 `super.*` 扩展，并在 MR 中说明理由；
     **禁止复制默认实现另起一套**。能力与用法见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md)。
+18. **JSON 处理统一（强制）**：应用级 JSON 序列化、反序列化、对象转换与树节点处理统一走 `com.tbs.common.util.base.JsonUtils`；
+    Spring Boot 容器中的 `ObjectMapper` 由 common 提供唯一 `@Primary` Bean，与 `JsonUtils` 同源配置，禁止业务代码自行 `new ObjectMapper()` 或直接使用 fastjson/Gson/Hutool JSON。
+    Redis/MQ/HTTP/SDK/XXL-Job 等框架绑定、Dubbo RPC 及跨语言 SDK/前端作为书面例外纳入例外清单，细则见 [02 分册 2.8](docs/guideline/02-中间件模块开发规范.md)。
 
 ## AI 辅助开发使用说明
 
@@ -101,12 +104,13 @@ AI 助手在本项目中工作时：
 
 ---
 
-**版本**: 1.13.0　**最后更新**: 2026-12　**维护人**: abstergo
+**版本**: 1.14.0　**最后更新**: 2026-12　**维护人**: abstergo
 
 ## 变更记录
 
 | 版本 | 时间 | 说明 |
 |------|------|------|
+| 1.14.0 | 2026-12 | 新增铁律 18「JSON 处理统一」：应用级 JSON 走 common `JsonUtils`，Spring Boot `ObjectMapper` 由 common 提供唯一 `@Primary` Bean；框架绑定、Dubbo RPC 与跨语言 SDK/前端列入例外清单（细则见 02 分册 2.8 / 07 清单） |
 | 1.13.0 | 2026-12 | AI 辅助开发说明新增第 7 条「方案收敛（ponytail）」：YAGNI / 复用 / 最少文件阶梯与根因修复要求；明确其「可运行自检」让位于第 6 条「不主动写测试」，原第 7 条顺延为第 8 条；07 清单 7.1 同步新增检查项 |
 | 1.12.0 | 2026-11 | 新增全局铁律 17「默认能力优先」：项目已提供的默认能力能使用就使用，禁止复制默认实现；后端 CRUD 走 `AbstractCrudController` + 服务模板，前端管理页走 `QuickUseManagementView` + `DynamicForm` + `DynamicTable`，扩展走配置/插槽/钩子/`super.*` 并在 MR 说明原因；细则见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md) |
 | 1.11.0 | 2026-11 | AI 交付校验边界收紧：**AI 不主动执行编译/构建/lint**（`mvn compile`/`npm run lint`/`go build`/`go test` 等），由用户自行决定是否执行，仅用户明确要求时 AI 才运行；推翻 1.7.0/1.8.0/1.10.0 中「编译由 AI 执行确认」口径，未编译时交付结论标注「编译待用户自行执行」 |

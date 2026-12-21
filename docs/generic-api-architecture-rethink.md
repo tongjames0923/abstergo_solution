@@ -102,6 +102,9 @@ com.tbs.web.genric.GenericArgumentAssembler 纯装配
     入参：GenericApiConfig + Jackson JsonNode（对象=命名式 / 数组=位置式）
     出参：String[] paramTypes + Object[] args
 ```
+
+> `JsonNode` 仅用于 HTTP/泛化入参边界，底层 mapper 来自 common 统一 Bean；Dubbo RPC 与 hessian2 不纳入 JSON 工具迁移，参数装配最终走 `JsonUtils.convertValue`。
+
 分流全交 Dubbo 原生：服务发现（Directory，接口级/应用级皆可）、实例负载均衡（LoadBalance）、集群容错（`setCluster`）、
 group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2）、试机直连指定实例（`ReferenceConfigBase.setUrl("dubbo://h:p")`，可逗号多地址）、
 标签分流（`AbstractInterfaceConfig.setTag`）。因此**不需要** contributor 枚举与 `IRouteCoordinator` 裁决。

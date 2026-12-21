@@ -24,6 +24,6 @@ public class JacksonCustomConfig implements Jackson2ObjectMapperBuilderCustomize
         longToStringModule.addDeserializer(Long.class, new ToStringOrNumberDeserializer());
         longToStringModule.addDeserializer(Long.TYPE, new ToStringOrNumberDeserializer());
 
-        jacksonObjectMapperBuilder.modules(longToStringModule);
+        jacksonObjectMapperBuilder.modulesToInstall(longToStringModule);
     }
 }

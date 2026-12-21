@@ -1,7 +1,6 @@
 package com.tbs.common.data.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tbs.common.constant.CommonI18nConstant;
 import com.tbs.common.data.ITableDataAdapter;
 import com.tbs.common.data.structs.TableData;
@@ -10,7 +9,6 @@ import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.JsonUtils;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -52,15 +50,7 @@ public class JsonTableDataAdapter implements ITableDataAdapter {
             .i18n("table.adapter.stream.null")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .throwIt();
-        try {
-            return doAdapt(stream);
-        } catch (IOException e) {
-            throw AssertUtil.isTrue(true)
-                .i18n(CommonI18nConstant.TABLE_ADAPTER_JSON_PARSE_FAILED)
-                .errorLevel(ErrorLevelEnum.SYSTEM_ERROR)
-                .cause(e)
-                .build();
-        }
+        return doAdapt(stream);
     }
 
     /**
@@ -75,15 +65,12 @@ public class JsonTableDataAdapter implements ITableDataAdapter {
             .i18n("table.adapter.write.data.null")
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
             .throwIt();
-        try {
-            return JsonUtils.getMapperInstance().writeValueAsBytes(tableData);
-        } catch (IOException e) {
-            throw AssertUtil.isTrue(true)
-                .i18n(CommonI18nConstant.TABLE_ADAPTER_WRITE_FAILED)
-                .errorLevel(ErrorLevelEnum.SYSTEM_ERROR)
-                .cause(e)
-                .build();
-        }
+        byte[] bytes = JsonUtils.toJSONBytes(tableData);
+        AssertUtil.isTrue(bytes == null)
+            .i18n(CommonI18nConstant.TABLE_ADAPTER_WRITE_FAILED)
+            .errorLevel(ErrorLevelEnum.SYSTEM_ERROR)
+            .throwIt();
+        return bytes;
     }
 
     /**
@@ -93,9 +80,12 @@ public class JsonTableDataAdapter implements ITableDataAdapter {
      * @return TableData 实例
      * @throws IOException 解析异常
      */
-    private TableData doAdapt(InputStream stream) throws IOException {
-        ObjectMapper mapper = JsonUtils.getMapperInstance();
-        JsonNode root = mapper.readTree(new InputStreamReader(stream, StandardCharsets.UTF_8));
+    private TableData doAdapt(InputStream stream) {
+        JsonNode root = JsonUtils.readTree(new InputStreamReader(stream, StandardCharsets.UTF_8));
+        AssertUtil.isTrue(root == null)
+            .i18n(CommonI18nConstant.TABLE_ADAPTER_JSON_PARSE_FAILED)
+            .errorLevel(ErrorLevelEnum.SYSTEM_ERROR)
+            .throwIt();
 
         TableData.Builder builder = TableData.builder();
 

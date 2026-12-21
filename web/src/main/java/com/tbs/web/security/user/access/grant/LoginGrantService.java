@@ -3,6 +3,7 @@ package com.tbs.web.security.user.access.grant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.util.base.JsonUtils;
 import com.tbs.web.constant.WebI18nConstant;
 import com.tbs.web.security.token.ITokenModel;
 
@@ -28,23 +29,31 @@ public class LoginGrantService {
 
     private final LoginGrantRegistry registry;
 
-    private final ObjectMapper objectMapper;
-
     /**
      * 构建统一门面
      *
-     * @param registry     登录授权注册表
-     * @param objectMapper JSON 映射器（复用 Spring 容器实例）
+     * @param registry 登录授权注册表
      */
-    public LoginGrantService(LoginGrantRegistry registry, ObjectMapper objectMapper) {
+    public LoginGrantService(LoginGrantRegistry registry) {
         this.registry = registry;
-        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * 构建统一门面（保留旧构造器兼容）
+     *
+     * @param registry     登录授权注册表
+     * @param objectMapper 兼容参数，已由 JsonUtils 统一入口替代
+     * @deprecated 请使用 {@link #LoginGrantService(LoginGrantRegistry)}
+     */
+    @Deprecated
+    public LoginGrantService(LoginGrantRegistry registry, ObjectMapper objectMapper) {
+        this(registry);
     }
 
     /**
      * 按授权类型换取访问令牌
      * <p>
-     * 类型安全收敛在提供者内部：请求体经 {@link ObjectMapper#convertValue} 转为提供者声明的强类型表单，
+     * 类型安全收敛在提供者内部：请求体经 {@link JsonUtils#convertValue} 转为提供者声明的强类型表单，
      * 再交由提供者执行既有令牌签发模板。
      * </p>
      *
@@ -86,7 +95,7 @@ public class LoginGrantService {
      */
     private Object convertPayload(ILoginGrantProvider<?> provider, Map<String, Object> payload) {
         try {
-            return objectMapper.convertValue(payload == null ? Collections.emptyMap() : payload, provider.getFormType());
+            return JsonUtils.convertValue(payload == null ? Collections.emptyMap() : payload, provider.getFormType());
         } catch (IllegalArgumentException e) {
             AssertUtil.isTrue(true).i18n(WebI18nConstant.LOGIN_GRANT_PAYLOAD_INVALID).params(provider.getGrantType())
                 .cause(e).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();

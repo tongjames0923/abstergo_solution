@@ -130,6 +130,10 @@
 | [禁止] | 业务代码重复 declare 交换机/队列；自建 RedisTemplate/锁用法绕过框架抽象 |
 | [建议] | 提供 Noop/内存兜底实现保证未配置中间件可启动；扩展点面向接口 + 配置驱动替换 |
 | [建议] | 模块 README 同步更新（概述/快速开始/配置说明/核心组件） |
+| [必须] | 应用级 JSON 走 `JsonUtils`；Spring Bean 使用 common 提供的 `@Primary ObjectMapper`，禁止 `new ObjectMapper()`（总纲铁律 18 / 02 分册 2.8） |
+| [禁止] | 业务代码直接 import fastjson/Gson/Hutool JSON，或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外） |
+| [禁止] | Jackson 模块注册使用 `modules` 覆盖其它模块；必须使用 `modulesToInstall` |
+| [建议] | Dubbo/框架绑定/跨语言 SDK 例外在 MR 中说明并登记到 02 分册 2.8.2 |
 
 ## 7.8 后端 - Dubbo
 
@@ -202,6 +206,7 @@
 
 | 版本     | 时间 | 说明 |
 |--------|------|------|
+| 1.23.0 | 2026-12 | 7.7 新增 JSON 统一检查项：应用级 JSON 走 `JsonUtils`、Spring Bean 用 common `@Primary ObjectMapper`、禁止 fastjson/Gson/Hutool JSON 与 `new ObjectMapper()`、模块注册用 `modulesToInstall`、例外需书面登记（配合总纲铁律 18 / 02 分册 2.8） |
 | 1.22.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onPut` 与 `onGet` 一样禁止发布事件（同为同步缓存回调路径，发事件经 bridge 取审计主体再读写缓存导致无限递归），只能本地派发（配合 03 分册 1.19.0） |
 | 1.21.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onGet` 禁止发布事件（经 RabbitMQ bridge 同步取审计主体再读缓存导致无限递归 `StackOverflowError`），只能本地派发；推翻 1.19.0 中 GET 走广播链的口径（配合 03 分册 1.18.0） |
 | 1.20.0 | 2026-12 | 7.5 新增缓存失效通知事件边界的 [必须] 检查项（真实清除后才发/静默不发/成功≠删到内容/未装配不发/禁止改发请求事件递归/value 不保型），配合 03 分册 3.4.3 第 8 条 |

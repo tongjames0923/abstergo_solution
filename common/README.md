@@ -32,7 +32,7 @@ Common 模块（`com.tbs:common`）是 Abstergo Solution 平台的基础通用�
 </dependency>
 ```
 
-基础依赖：`hutool-all`、`fastjson2`、`spring-context`、`spring-boot-autoconfigure`（随父 POM 继承 `spring-boot-starter`、`dubbo-nacos-spring-boot-starter` 等）。
+基础依赖：`hutool-all`、`jackson-databind`、`spring-web`、`spring-context`、`spring-boot-autoconfigure`（随父 POM 继承 `spring-boot-starter`、`dubbo-nacos-spring-boot-starter` 等）。
 
 ## 启用方式
 
@@ -490,7 +490,9 @@ Collection<IErrorTransformer> ts = SpringUtil.getBeansByTypeSafe(IErrorTransform
 UserService s2 = SpringUtil.getBeanSafe(UserService.class, e -> log.warn("缺失", e));       // 失败回调
 ```
 
-#### JSON - JsonUtils（Jackson 封装，优先复用 Spring 容器 ObjectMapper）
+#### JSON - JsonUtils（Jackson 统一入口，与 Spring 统一 OM Bean 同源）
+
+应用级 JSON 一律走 `JsonUtils`；Spring Boot 容器中的 `ObjectMapper` 由 `JsonMapperConfig` 提供唯一 `@Primary` Bean，与 `JsonUtils` 的 fallback mapper 同源配置。业务代码禁止 `new ObjectMapper()` 或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外）。
 
 ```java
 String json = JsonUtils.toJSONString(user);
@@ -500,6 +502,9 @@ User user = JsonUtils.parseObject(json, User.class);
 List<User> users = JsonUtils.parseArray(json, User.class);
 Map<String, Object> map = JsonUtils.parseMap(json);
 List<User> list2 = JsonUtils.parseObject(json, new TypeReference<List<User>>() {});
+UserForm form = JsonUtils.convertValue(payload, UserForm.class);
+JsonNode node = JsonUtils.readTree(json);
+UserForm form2 = JsonUtils.treeToValue(node, UserForm.class);
 boolean ok = JsonUtils.isJson(json);
 ```
 

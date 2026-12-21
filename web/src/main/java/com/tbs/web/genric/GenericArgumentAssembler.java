@@ -153,7 +153,7 @@ public final class GenericArgumentAssembler {
         if (node == null || node.isNull()) {
             return null;
         }
-        return JsonUtils.getMapperInstance().convertValue(node, Object.class);
+        return JsonUtils.convertValue(node, Object.class);
     }
 
     /**
