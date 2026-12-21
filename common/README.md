@@ -492,7 +492,7 @@ UserService s2 = SpringUtil.getBeanSafe(UserService.class, e -> log.warn("缺失
 
 #### JSON - JsonUtils（Jackson 统一入口，与 Spring 统一 OM Bean 同源）
 
-应用级 JSON 一律走 `JsonUtils`；Spring Boot 容器中的 `ObjectMapper` 由 `JsonMapperConfig` 提供唯一 `@Primary` Bean，与 `JsonUtils` 的 fallback mapper 同源配置。业务代码禁止 `new ObjectMapper()` 或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外）。
+应用级 JSON 一律走 `JsonUtils`；Spring Boot 容器中的 `ObjectMapper` 使用 Boot 自动配置的唯一 `jacksonObjectMapper`，由 common 的 `JsonMapperConfig` 等 customizer 统一注入配置，`JsonUtils` 优先复用该 Bean。`Long`/`long` 字符串化由 `JacksonCustomConfig` 统一提供（原 web 配置已迁入 common），反序列化兼容字符串与数字两种形式。业务代码禁止 `new ObjectMapper()`、禁止再注册第二个 Primary ObjectMapper，也禁止直接使用 `JsonUtils.getMapperInstance()`（框架适配除外）。
 
 ```java
 String json = JsonUtils.toJSONString(user);
@@ -507,6 +507,12 @@ JsonNode node = JsonUtils.readTree(json);
 UserForm form2 = JsonUtils.treeToValue(node, UserForm.class);
 boolean ok = JsonUtils.isJson(json);
 ```
+
+#### 统一序列化入口 - ITransformer
+
+跨进程或持久化场景的 bytes ↔ 对象序列化统一使用 `com.tbs.common.data.ITransformer`，默认 Bean `jsonTransformer` 由 `JsonTransformer` 委托 `JsonUtils` 实现；各模块（MQ/Redis/cache）只做薄适配，不再各自维护 JSON 序列化实现。业务可提供同名 Bean 覆盖默认实现。
+
+统一 ObjectMapper 不启用 Jackson default typing，JSON 序列化结果不携带类型信息；日期格式仍沿用 `spring.jackson.*`。
 
 #### 时间 - TimeUtil
 

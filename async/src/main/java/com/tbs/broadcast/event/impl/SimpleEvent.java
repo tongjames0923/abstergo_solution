@@ -1,9 +1,11 @@
 package com.tbs.broadcast.event.impl;
 
 import com.tbs.broadcast.event.IEvent;
+import com.tbs.common.data.ITransformer;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.base.StrUtil;
+import com.tbs.common.util.framework.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
@@ -106,7 +108,9 @@ public class SimpleEvent implements IEvent {
         if (data == null) {
             return;
         }
-        setEventData(JsonUtils.toJSONBytes(data), data.getClass());
+        ITransformer<Object> transformer = resolveTransformer();
+        byte[] bytes = transformer == null ? JsonUtils.toJSONBytes(data) : transformer.transform(data);
+        setEventData(bytes, data.getClass());
     }
 
     /**
@@ -116,8 +120,26 @@ public class SimpleEvent implements IEvent {
      *
      * @return 反序列化后的事件数据对象
      */
+    @SuppressWarnings("unchecked")
     public Object getDeserializedData() {
-        return getEventDataClass().map(clazz -> JsonUtils.parseObject(eventData, clazz)).orElse(null);
+        ITransformer<Object> transformer = resolveTransformer();
+        return getEventDataClass()
+            .map(clazz -> transformer == null ? JsonUtils.parseObject(eventData, clazz)
+                : transformer.reverseTransform(eventData, (Class<Object>)clazz))
+            .orElse(null);
+    }
+
+    /**
+     * 获取公共默认序列化入口
+     *
+     * @return 默认 ITransformer，容器不可用或未配置时返回 null
+     */
+    private static ITransformer<Object> resolveTransformer() {
+        try {
+            return SpringUtil.getBean("jsonTransformer", ITransformer.class);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

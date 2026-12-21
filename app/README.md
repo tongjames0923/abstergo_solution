@@ -217,6 +217,8 @@ tbs:
     # ... 连接项见环境变量表
 ```
 
+> MQ v2 默认 `payloadFormat` 已切换为 `json`，生产端继续写 `payloadType`/`payloadFormat`/`contentType`；存量 `jdk` 消息由消费端双读兼容。跨服务滚动升级期间保持新旧节点对 `payloadFormat` 头的识别即可。
+
 ### 应用自有配置（app.*）
 
 ```yaml

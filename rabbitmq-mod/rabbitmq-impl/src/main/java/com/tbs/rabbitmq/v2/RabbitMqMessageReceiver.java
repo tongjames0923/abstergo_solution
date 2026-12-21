@@ -24,9 +24,10 @@ import java.util.Map;
  * <ul>
  *     <li>{@link #getPayload} —— 对称于 v2 生产端：消息头携带 {@code payloadType} 时走 {@link MqPayloadConverterRegistry}
  *         按 {@code payloadFormat} 选定的 {@link IMqMessagePayloadConverter} 将字节还原为业务负载（T）；
+ *         无 {@code payloadFormat} 头时先按默认 JSON 读取，失败再回落 JDK 兼容格式；
  *         无 {@code payloadType} 头（如 v1 生产端经厂商 {@link MessageConverter} 投递）时沿用厂商转换器兜底；</li>
- *     <li>{@link #genMessageId} —— 优先复用厂商投递携带的 messageId 作为记录主键（跨节点同 ID 天然去重），缺失时回落框架 UUID；</li>
- *     <li>{@link #resolveBusinessId} —— 默认按消息头 {@code businessId} 取值，其次回落厂商 messageId，均无时返回空由基类拒收。</li>
+ *     <li>{@link #genMessageId} —— 优先复用厂商投递携带的 messageId 作为记录主键（跨节点同 ID 天然去重），缺失时回落 deliveryTag；</li>
+ *     <li>{@link #resolveBusinessId} —— 默认按消息头 {@code businessId} 取值，其次回落消费者队列名，均无时返回空由基类拒收。</li>
  * </ul>
  * 组装/校验/建档/配对/确认的编排均由父类 {@link AbstractMqMessageReceiver} 承担，本类不涉及。
  * 抽象类，业务子类绑定具体负载类型 T 并声明为 Spring Bean 即可，recorder 由构造器传入。
@@ -57,7 +58,8 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
      * 反序列化业务负载
      * <p>
      * 消息头携带 {@code payloadType} 时走 v2 原生负载转换器（与生产端对称）：按 {@code payloadFormat} 选定转换器，以 {@code payloadType}
-     * 为目标类将消息体字节还原；无 {@code payloadType} 头时沿用厂商 {@link MessageConverter} 兜底（兼容 v1 生产端直投）。
+     * 为目标类将消息体字节还原；无 {@code payloadFormat} 头时先按默认 JSON 读取，失败再回落 JDK 兼容格式；
+     * 无 {@code payloadType} 头时沿用厂商 {@link MessageConverter} 兜底（兼容 v1 生产端直投）。
      * </p>
      *
      * @param message 厂商原始消息
@@ -77,9 +79,24 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
         String payloadType = String.valueOf(payloadTypeHeader);
         Object formatHeader = message.getMessageProperties().getHeaders().get(MqHeaderConstants.PAYLOAD_FORMAT);
         String payloadFormat = formatHeader == null ? null : String.valueOf(formatHeader);
-        IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(payloadFormat);
+        byte[] body = message.getBody();
         try {
-            T payload = (T)converter.convert(message.getBody(), Class.forName(payloadType));
+            Class<?> payloadClass = Class.forName(payloadType);
+            if (StrUtil.isEmpty(payloadFormat)) {
+                T payload = tryConvert(MqPayloadConverterRegistry.JSON_PAYLOAD_FORMAT, body, payloadClass, payloadType);
+                if (payload != null) {
+                    log.debug("[MQ-v2] deserialize via default json converter (no payloadFormat header), payloadType={}",
+                        payloadType);
+                    return payload;
+                }
+                log.warn("[MQ-v2] fallback to jdk converter for legacy message without payloadFormat, payloadType={}, length={}",
+                    payloadType, body.length);
+                IMqMessagePayloadConverter legacyConverter =
+                    mqPayloadConverterRegistry.resolve(MqPayloadConverterRegistry.JDK_PAYLOAD_FORMAT);
+                return (T)legacyConverter.convert(body, payloadClass);
+            }
+            IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(payloadFormat);
+            T payload = (T)converter.convert(body, payloadClass);
             log.debug("[MQ-v2] deserialize via payload converter, format={}, payloadType={}", payloadFormat,
                 payloadType);
             return payload;
@@ -88,6 +105,28 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
                 new FormattedRuntimeException(e, I18nUtil.get("mq.v2.payload.deserialize.failed", payloadType));
             AssertUtil.throwError(() -> error);
             throw error;
+        }
+    }
+
+    /**
+     * 按指定格式尝试反序列化，失败返回 null 供上层回落
+     *
+     * @param format      负载格式标识
+     * @param body        消息体字节
+     * @param payloadClass 目标类型
+     * @param payloadType 目标类型名，仅用于日志
+     * @param <R>         返回值泛型
+     * @return 反序列化结果，失败返回 null
+     */
+    @SuppressWarnings("unchecked")
+    private <R> R tryConvert(String format, byte[] body, Class<?> payloadClass, String payloadType) {
+        try {
+            IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(format);
+            return (R)converter.convert(body, payloadClass);
+        } catch (Exception e) {
+            log.debug("[MQ-v2] try convert failed, format={}, payloadType={}, length={}", format, payloadType,
+                body.length, e);
+            return null;
         }
     }
 

@@ -452,7 +452,7 @@ public class MyGenricController extends AbstractAuthGenricApiController {
 
 ## 其他组件
 
-- **JacksonCustomConfig**：实现 `Jackson2ObjectMapperBuilderCustomizer`，`Long`/`long` 序列化为字符串（解决雪花 ID 前端精度丢失），反序列化兼容字符串与数字两种形式（`ToStringOrNumberDeserializer`）。
+- **JacksonCustomConfig**：已迁移至 common 模块（`com.tbs.common.config.JacksonCustomConfig`），由 common 统一提供 `Long`/`long` 字符串化配置，反序列化兼容字符串与数字两种形式（`ToStringOrNumberDeserializer`）。
 - **DubboConfig**：注册 `ServiceDiscovery`（`NacosServiceDiscovery`），地址取 `${dubbo.registry.address}`。
 - **异常类**（`com.tbs.web.exception`）：`NoLoginException`（未登录）、`NotFoundTokenException`（令牌缺失）、`InvalidTokenException`（令牌非法）、`ReLoginRequestException`（需重新登录，转 405）、`SimpleAuthException`（通用认证异常）。
 
@@ -574,7 +574,7 @@ com.tbs.web
 ├── annotation/            @EnableWebPack（启用入口）
 ├── aop/                   ApiInvokeAop（API 调用拦截切面）
 ├── config/                WebConfig（Security）、AuthConfig、TokenSetConfig、
-│                          JacksonCustomConfig、DubboConfig、WebAutoRegister、
+│                          DubboConfig、WebAutoRegister、
 │                          ContextPropagatorConfig（传播器装配，独立于 WebConfig 断开依赖环）、
 │                          WebAsyncConfig（MVC 异步执行器接入上下文传播链）
 │   └── property/          WebProperty / WebAuthProperty

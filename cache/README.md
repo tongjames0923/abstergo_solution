@@ -338,6 +338,8 @@ public class User { ... }
 
 `AbstractTtlCache` 在 `get(Object key)` 时执行 `bridge.unbridge`（TRANSFORM_READ）、`put` 时执行 `bridge.bridge`（TRANSFORM_WRITE，null 跳过）。桥接器经 Spring 容器获取，解析结果缓存在 `CacheUtils` 手动缓存中（key 为 `CACHE_TRANSFORM_INFO` + 类名）。
 
+> `IDataBridge` 只负责对象↔对象的值形态适配，不是 bytes 序列化 SPI；缓存失效事件的字节序列化统一走 common `ITransformer`（默认 `jsonTransformer`），Caffeine 不新增序列化，Redis 层级缓存沿用 Redisson client codec。
+
 ### 7. CacheUtils 手动缓存
 
 `@Component` + `IStartup`（启动时初始化静态单例），底层走 `IManualCacheHandler`（默认 `MapCacheHandler`，内存 HashMap），每次操作以 `LockUtil.lockThen(this)` 串行化，并联动操作记录器与淘汰限流器：

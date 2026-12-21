@@ -102,7 +102,7 @@
 | `IConsumerRegistry` | 按负载类型的消费者路由表：`register` / `unregister` / `getConsumers` |
 | `IMqMessageProducer` | 厂商无关发送契约：`send(MqMessageOutcomeVO)` |
 | `IMqMessagePayloadConverter` | 负载 ⇄ 字节双向转换契约：`payloadFormat()` + `convert(T,Class)` / `convert(byte[],Class)` |
-| `MqPayloadConverterRegistry` | 按 `payloadFormat` 路由转换器（默认格式 `jdk`），收发两端共用 |
+| `MqPayloadConverterRegistry` | 按 `payloadFormat` 路由转换器（默认格式 `json`，JDK 格式保留兼容读取），收发两端共用 |
 | `MqMessageVO<R,T>` / `MqMessageIncomeVO<R,T>` / `MqConsumeVO<T>` / `MqRecordVO<T>` / `MqSendRecordVO<T>` | 主记录 / 接收段流入消息 / 台账行 / 建档逐条结果 / 发送记录 |
 | `MqMessageStatusEnum` / `MqMessageConsumeStatusEnum` / `MqSendStatusEnum` | 主记录状态机（RECEIVED/PROCESSED/FAILED，处理中由单飞锁表达不落中间态）/ 台账成败（SUCCESS/FAIL）/ 发送记录状态（PENDING/SENT/SEND_FAILED） |
 | `MqConsumeException` | 消费失败信号：携带 `consumeId`/`businessId`/`retryFlag`，提供 `retryable`/`discard`/`*I18n` 工厂 |
@@ -140,9 +140,9 @@
 
 v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`），负载序列化由自建契约承担：
 
-- 实现声明唯一 `payloadFormat()` 标识（内置默认 `JdkMqPayloadConverter` → `"jdk"`）；
-- 发送端按信封 `payloadFormat` 经 `MqPayloadConverterRegistry.resolve(...)` 选定实现序列化，接收端按同一头选定实现反序列化，两端严格对称；
-- 容器内全部 `IMqMessagePayloadConverter` Bean 会被注册表自动汇集，新增格式（如 JSON）只需注册新 Bean。
+- 实现声明唯一 `payloadFormat()` 标识（默认 `JsonMqPayloadConverter` → `"json"`，委托 common `ITransformer`；`JdkMqPayloadConverter` → `"jdk"` 保留旧消息读取）；
+- 发送端按信封 `payloadFormat` 经 `MqPayloadConverterRegistry.resolve(...)` 选定实现序列化，接收端按同一头选定实现反序列化，两端严格对称；无 `payloadFormat` 头的历史消息先 JSON 后 JDK 双读；
+- 容器内全部 `IMqMessagePayloadConverter` Bean 会被注册表自动汇集，新增格式只需注册新 Bean；Rabbit 侧按 Bean 名称分别覆盖 `jsonMqPayloadConverter`/`jdkMqPayloadConverter`。
 
 ## 内存基本实现（com.tbs.mq.v2.impl）
 

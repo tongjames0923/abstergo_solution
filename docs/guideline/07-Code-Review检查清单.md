@@ -130,10 +130,13 @@
 | [禁止] | 业务代码重复 declare 交换机/队列；自建 RedisTemplate/锁用法绕过框架抽象 |
 | [建议] | 提供 Noop/内存兜底实现保证未配置中间件可启动；扩展点面向接口 + 配置驱动替换 |
 | [建议] | 模块 README 同步更新（概述/快速开始/配置说明/核心组件） |
-| [必须] | 应用级 JSON 走 `JsonUtils`；Spring Bean 使用 common 提供的 `@Primary ObjectMapper`，禁止 `new ObjectMapper()`（总纲铁律 18 / 02 分册 2.8） |
+| [必须] | 应用级 JSON 走 `JsonUtils`；Spring Bean 复用 Boot 唯一 `jacksonObjectMapper`，由 common customizer 统一配置，禁止 `new ObjectMapper()` 或再注册第二个 Primary ObjectMapper（总纲铁律 18 / 02 分册 2.8） |
 | [禁止] | 业务代码直接 import fastjson/Gson/Hutool JSON，或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外） |
 | [禁止] | Jackson 模块注册使用 `modules` 覆盖其它模块；必须使用 `modulesToInstall` |
 | [建议] | Dubbo/框架绑定/跨语言 SDK 例外在 MR 中说明并登记到 02 分册 2.8.2 |
+| [必须] | MQ 默认 `payloadFormat=json`，继续写 `payloadType`/`payloadFormat`/`contentType`；无 format 时 JSON 优先、JDK 兜底双读 |
+| [必须] | Redis 普通值序列化使用统一 ObjectMapper 构建的 JSON 序列化器，不启用 default typing、不写入类型信息 |
+| [禁止] | 将 `RedisMqRecorder`、DB 历史 Base64 格式切到统一 JSON；把 `IDataBridge` 与 bytes 序列化职责混用 |
 
 ## 7.8 后端 - Dubbo
 
@@ -206,6 +209,9 @@
 
 | 版本     | 时间 | 说明 |
 |--------|------|------|
+| 1.24.2 | 2026-12 | 修正 7.7 Redis 检查项：不启用 default typing、不写入类型信息，停用 `tbs.json.*` 配置（配合总纲 1.15.2 / 02 分册 1.5.2） |
+| 1.24.1 | 2026-12 | 修正 7.7 JSON 检查项：复用 Boot 唯一 `jacksonObjectMapper`，禁止再注册 `@Primary tbsObjectMapper`；避免双 Primary 启动失败（配合总纲 1.15.1 / 02 分册 1.5.1） |
+| 1.24.0 | 2026-12 | 7.7 新增统一序列化入口检查项：MQ 默认 JSON 与双读、Redis 统一 ObjectMapper/@class 白名单、RedisMqRecorder/DB 历史格式/IDataBridge 例外禁止项（配合总纲 1.15.0 / 02 分册 2.8.3） |
 | 1.23.0 | 2026-12 | 7.7 新增 JSON 统一检查项：应用级 JSON 走 `JsonUtils`、Spring Bean 用 common `@Primary ObjectMapper`、禁止 fastjson/Gson/Hutool JSON 与 `new ObjectMapper()`、模块注册用 `modulesToInstall`、例外需书面登记（配合总纲铁律 18 / 02 分册 2.8） |
 | 1.22.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onPut` 与 `onGet` 一样禁止发布事件（同为同步缓存回调路径，发事件经 bridge 取审计主体再读写缓存导致无限递归），只能本地派发（配合 03 分册 1.19.0） |
 | 1.21.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onGet` 禁止发布事件（经 RabbitMQ bridge 同步取审计主体再读缓存导致无限递归 `StackOverflowError`），只能本地派发；推翻 1.19.0 中 GET 走广播链的口径（配合 03 分册 1.18.0） |

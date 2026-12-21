@@ -412,7 +412,7 @@ List<User> users = userMapper.query().where()
 | IN 列表 | 统一按 1000 项分批（Oracle 的 ORA-01795 硬限制） |
 | 主键 | 应用侧雪花生成，不开 `useGeneratedKeys`，插入后实体上直接可取 |
 
-> 实体主键统一使用 `@SqlAutoValue(insertOnly = true, value = IdAutoProvider.class)`，不再使用 `@GeneratedValue`。雪花 Long 由 web 模块的 `JacksonCustomConfig` 全局序列化为字符串，前端无精度风险。
+> 实体主键统一使用 `@SqlAutoValue(insertOnly = true, value = IdAutoProvider.class)`，不再使用 `@GeneratedValue`。雪花 Long 由 common 模块的 `JacksonCustomConfig` 全局序列化为字符串，前端无精度风险。
 
 #### GenericMapper 的语义约定
 

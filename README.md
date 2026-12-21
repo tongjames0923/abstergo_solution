@@ -93,7 +93,7 @@ flowchart LR
 | 对象存储 | MinIO（Java SDK） | 8.5.7 |
 | API 文档 | Knife4j（OpenAPI3） | 4.5.0 |
 | 脚本引擎 | Spring Expression | - |
-| 工具库 | Hutool / Jackson（common `JsonUtils` 统一入口） | 5.8.22 / 2.17.x |
+| 工具库 | Hutool / Jackson（common `JsonUtils` + `ITransformer` 统一序列化入口） | 5.8.22 / 2.17.x |
 | 前端 | Vue / Element UI / vue-i18n / ECharts | 2.6.10 / 2.15.14 / 8.x / 6.x |
 | 客户端 SDK（Java） | OkHttp + okhttp-sse + Jackson（无 Spring 依赖） | - |
 | 客户端 SDK（C#） | netstandard2.0 + System.Text.Json | .NET 6/8 |

@@ -36,6 +36,7 @@ IMqContext<R, T extends Serializable>
 - 传输层（R）与业务层（T）在**接收段一次性切开**，消费者只接触 T、不感知厂商类型；
   消费者按负载类型（`getMessagePayloadType()`）注册到 `IConsumerRegistry`，分发时回查路由。
 - payload 信封与转换器属于 MQ 框架绑定，保留 Jackson 契约并使用 common 统一 ObjectMapper；业务侧 JSON 处理走 `JsonUtils`，不直接复用裸字符串工具。
+- `payloadFormat` 默认 `json`，JSON 转换器委托 common `ITransformer`；`jdk` 格式保留用于旧消息。生产者继续写 `payloadType`/`payloadFormat`/`contentType`，消费者按格式选转换器；无 `payloadFormat` 头的历史消息先 JSON 后 JDK 双读，避免滚动升级期格式不兼容。
 - 一个上下文实例 = 一个队列 = 一个消费环境；多队列/扩容靠注册多个上下文实例，
   不做跨厂商统一抽象（厂商确认语义由各厂商子类实现 `ackMessage`/`nakMessage` 承担）。
 - **上下文是装配门面**：`AbstractMqContext` 只保留"待处理队列 + 处理线程 + 生命周期"，

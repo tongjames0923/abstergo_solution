@@ -1,5 +1,6 @@
 package com.tbs.redis.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tbs.common.util.base.BeanUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.redis.codec.DefaultSystemCodec;
@@ -42,6 +43,12 @@ public class BasicRedisConfig {
 
     @Resource
     RedisProperty property;
+
+    /**
+     * Spring Boot 统一 ObjectMapper，JSON 正文不携带类型信息
+     */
+    @Resource
+    private ObjectMapper objectMapper;
 
     @Bean
     RedissonAutoConfigurationCustomizer redissonAutoConfigurationCustomizer() {
@@ -87,8 +94,8 @@ public class BasicRedisConfig {
     /**
      * 创建Redis值序列化器
      * <p>
-     * 使用BeanUtil从配置属性构建GenericJackson2JsonRedisSerializer实例
-     * 仅当tbs.redis.enable属性为true且不存在REDIS_VALUE_SERIALIZER实例时创建
+     * 默认使用公共统一 ObjectMapper 构建 GenericJackson2JsonRedisSerializer，JSON 不携带类型信息；
+     * 可通过 tbs.redis.value-serializer 指定自定义实现，仅当不存在 REDIS_VALUE_SERIALIZER 实例时创建。
      * </p>
      *
      * @return Redis值序列化器
@@ -98,7 +105,7 @@ public class BasicRedisConfig {
     @ConditionalOnMissingBean(name = RedisBeanNameConstants.REDIS_VALUE_SERIALIZER)
     @ConditionalOnProperty(prefix = "tbs.redis", value = "enable", havingValue = "true", matchIfMissing = true)
     RedisSerializer valueSerializer() throws Throwable {
-        return BeanUtil.buildBeanFromProperties(() -> new GenericJackson2JsonRedisSerializer(),
+        return BeanUtil.buildBeanFromProperties(() -> new GenericJackson2JsonRedisSerializer(objectMapper),
             property.getValueSerializer(),
             BeanUtil::buildByEmptyArgs);
     }
