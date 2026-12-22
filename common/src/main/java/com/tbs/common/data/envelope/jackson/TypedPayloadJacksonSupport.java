@@ -66,26 +66,25 @@ final class TypedPayloadJacksonSupport {
     }
 
     /**
-     * 非 final 元素包装为类型化信封
+     * 集合/Map 元素包装为类型化信封
+     * <p>
+     * 容器元素处在泛型擦除后的匿名位置，无法依赖声明类型反序列化；除 String、数组和排除类型外统一套信封，
+     * 避免 Long、时间等 final 类型被全局定制序列化后在 Object 读取时丢失运行时类型。
+     * </p>
      *
      * @param value 元素内容
      * @return 包装后的元素
      */
     private static Object wrapIfNeeded(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof TypedPayloadEnvelope) {
+        if (value == null || value instanceof TypedPayloadEnvelope) {
             return value;
         }
-        if (value.getClass().isArray()) {
-            // ponytail: 数组按非 final 类型规则的显式例外保持原样，不套元素信封；需多态元素时改用集合字段
+        if (value instanceof String || value.getClass().isArray()
+            || TypedPayloadUtils.getPolicy().isExcludedType(value.getClass())) {
+            // ponytail: String/数组/排除类型保持原样，不套元素信封；需多态元素时改用集合字段
             return value;
         }
-        if (TypedPayloadUtils.getPolicy().shouldEnvelope(value.getClass())) {
-            return new TypedPayloadEnvelope(value.getClass().getName(), normalizePayload(value));
-        }
-        return value;
+        return new TypedPayloadEnvelope(value.getClass().getName(), normalizePayload(value));
     }
 
     /**
