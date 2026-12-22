@@ -76,8 +76,9 @@ tbs:
   knife4j:
     enable: true
     show-url: true
-  rabbitmq:
-    node-id: core-app
+  # 分布式实例标识（框架级，顶层）：广播队列名、消费台账三元身份键、后台任务实例坐标共用；
+  # 多实例部署必须每台唯一；留空则按应用名+主机+端口自动生成稳定标识（重启不变）
+  node-id: ${APP_NODE_ID:}
   oss:
     enable: ${OSS_ENABLE:true}
     type: ${OSS_TYPE:minio}
@@ -100,6 +101,8 @@ tbs:
   push:
     transport: sse
     heartbeat-timeout-millis: 600000
+    cluster:
+      enabled: true
     dispatch:
       scheduler: job
   common:

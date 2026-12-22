@@ -231,6 +231,61 @@
                 <artifactId>web</artifactId>
                 <version>${tbs.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-core-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-core-impl</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-result-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-result-impl</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-context-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-context-impl</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-security-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-security-impl</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-generic-api</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tbs</groupId>
+                <artifactId>web-generic-impl</artifactId>
+                <version>${tbs.version}</version>
+            </dependency>
 
             <!-- ========== 内部模块 — 契约层 ========== -->
             <dependency>

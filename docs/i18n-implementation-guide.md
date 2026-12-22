@@ -53,7 +53,7 @@
 
 ### 4.1 识别优先级
 
-`web/src/main/java/com/tbs/web/gate/I18nFilter.java`（`@Order(HIGHEST_PRECEDENCE + 10)`，在 Spring Security 之前执行）按以下顺序解析，命中即停止：
+`web/web-context-impl/src/main/java/com/tbs/web/context/filter/I18nFilter.java`（`@Order(HIGHEST_PRECEDENCE + 10)`，在 Spring Security 之前执行）按以下顺序解析，命中即停止：
 
 | 优先级 | 来源 | 示例 |
 |--------|------|------|
@@ -64,14 +64,14 @@
 
 解析规则：统一由 `I18nUtil.parseLocale` / `I18nUtil.parseAcceptLanguage` 处理，`-` 归一为 `_`，语言小写、地区大写；`en-us` → `en_US`，单独的 `en` → `en`。`Accept-Language` 使用 JDK `Locale.LanguageRange` 解析权重，解析异常时回退到首段兼容处理。
 
-`web/src/main/java/com/tbs/web/gate/intercept/I18nInterceptor.java` 是 AOP 层备份：仅当 `I18nContextHolder.hasLocale()` 为 `false` 时才按同样规则解析，避免在 Filter 已设置时重复覆盖。
+`web/web-context-impl/src/main/java/com/tbs/web/context/intercept/impl/I18nInterceptor.java` 是 AOP 层备份：仅当 `I18nContextHolder.hasLocale()` 为 `false` 时才按同样规则解析，避免在 Filter 已设置时重复覆盖。
 
 配置边界：URL 参数覆盖默认关闭（`url-param-override=false`），避免同一 URL 按参数返回不同语言导致 CDN/代理缓存与 SEO 问题；内部后台通过 `app/src/main/resources/application-tbs.yml` 显式开启以保留手工切换能力。详见 10.4。
 
 ### 4.2 上下文生命周期
 
 - `common/src/main/java/com/tbs/common/i18n/I18nContextHolder.java`：`ThreadLocal<Locale>` + 静态默认语言；`getLocale()` 未设置时返回默认值，`getLocaleNullable()` 返回真实设置值。
-- `web/src/main/java/com/tbs/web/context/I18nContextClean.java`（`getOrder()=10`）：在 `RequestContextLifecycleFilter`（`HIGHEST_PRECEDENCE + 5`）的 finally 清理管道中调用 `clear()`；该过滤器比 `I18nFilter` 更早进入、更晚退出，保证清理发生在所有下游阶段之后。
+- `web/web-context-impl/src/main/java/com/tbs/web/context/impl/I18nContextClean.java`（`getOrder()=10`）：在 `RequestContextLifecycleFilter`（`com.tbs.web.context.filter`，`HIGHEST_PRECEDENCE + 5`）的 finally 清理管道中调用 `clear()`；该过滤器比 `I18nFilter` 更早进入、更晚退出，保证清理发生在所有下游阶段之后。
 - 异步任务：`common/src/main/java/com/tbs/common/i18n/I18nContextPropagator.java` 注册为 `ContextPropagator`，提交任务时快照 Locale、工作线程执行前恢复、finally 恢复工作线程原值（兼容 `CallerRunsPolicy` 回退执行）。
 - 前端：`app-ui-vue/src/i18n/index.js` 从 cookie `language` 取语言（默认 `zh`）；`app-ui-vue/src/utils/request.js` 在请求拦截器中将其转换为 `Accept-Language: en_US / zh_CN`。
 

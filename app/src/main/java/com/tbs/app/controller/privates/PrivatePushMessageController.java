@@ -1,9 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import java.util.List;
-
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.PushMessageOperateForm;
 import com.tbs.app.form.PushMessageQueryForm;
 import com.tbs.app.form.PushNotifySendForm;
@@ -14,11 +10,13 @@ import com.tbs.app.vo.PushSendResultVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 推送消息中心（私有）控制器

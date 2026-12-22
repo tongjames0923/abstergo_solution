@@ -1,11 +1,5 @@
 package com.tbs.app.controller.privates.dev;
 
-import java.util.List;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.ValueGetterForm;
 import com.tbs.app.vo.ValueGetterMetaVO;
 import com.tbs.common.error.AssertUtil;
@@ -17,7 +11,6 @@ import com.tbs.script.api.expressible.vo.result.ResultValue;
 import com.tbs.web.BaseController;
 import com.tbs.web.exception.NotFoundTokenException;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,6 +18,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 值获取器管理控制器

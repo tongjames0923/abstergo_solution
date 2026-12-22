@@ -9,12 +9,12 @@ import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import java.io.*;
 
 /**
- * JDK 序列化消息体转换器（v2 记录驱动模型 · 默认负载转换实现）
+ * JDK 序列化消息体转换器（v2 记录驱动模型 · 存量格式兼容实现）
  * <p>
  * 以 JDK 原生序列化在负载（{@link java.io.Serializable}）与字节之间双向转换，格式标识为
- * {@link MqPayloadConverterRegistry#DEFAULT_PAYLOAD_FORMAT}（{@code jdk}）。零外部依赖、与传输层
- * {@code SerializerMessageConverter} 同源语义，作为单机/开发开箱即用的默认转换器；
- * 生产可另注册 JSON 等格式实现由 {@link MqPayloadConverterRegistry} 按格式路由，两端格式须一致。
+ * {@link MqPayloadConverterRegistry#JDK_PAYLOAD_FORMAT}（{@code jdk}）。零外部依赖、与传输层
+ * {@code SerializerMessageConverter} 同源语义，用于读取存量 {@code payloadFormat=jdk} 消息；
+ * 新消息默认使用 JSON 格式，由 {@link MqPayloadConverterRegistry} 按格式路由。
  * 序列化失败按系统错误抛出并携带原因，供生产端上溯；反序列化失败交由接收段捕获后 nak。
  * </p>
  *
@@ -31,7 +31,7 @@ public class JdkMqPayloadConverter implements IMqMessagePayloadConverter {
 
     @Override
     public String payloadFormat() {
-        return MqPayloadConverterRegistry.DEFAULT_PAYLOAD_FORMAT;
+        return MqPayloadConverterRegistry.JDK_PAYLOAD_FORMAT;
     }
 
     @Override

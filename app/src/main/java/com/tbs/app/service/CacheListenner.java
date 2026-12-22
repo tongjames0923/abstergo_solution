@@ -45,7 +45,7 @@ public class CacheListenner implements ICacheListenner {
             if (temp == null) {
                 return;
             }
-            var set = (Set)temp;
+            var set = toKeySet(temp);
             set.add(key);
             map.put(cacheName, set);
             holder.set(HOLDER_NAME, map, true);
@@ -63,12 +63,33 @@ public class CacheListenner implements ICacheListenner {
             if (temp == null) {
                 return;
             }
-            var set = (Set)temp;
+            var set = toKeySet(temp);
             set.remove(key);
             map.put(cacheName, set);
             holder.set(HOLDER_NAME, map, true);
 
         });
+    }
+
+    /**
+     * 将数据持有者中存储的缓存键集合还原为可变 Set
+     * <p>
+     * 数据持有者基于 Redis JSON 序列化时，集合反序列化后为 ArrayList 而非 HashSet，
+     * 直接强制转换为 Set 会抛出 ClassCastException，此处统一转换为可变 Set 后使用。
+     * </p>
+     *
+     * @param value 数据持有者中取出的原始值
+     * @return 可变键集合，非集合或空值时返回空集合
+     */
+    @SuppressWarnings("unchecked")
+    private static Set<Object> toKeySet(Object value) {
+        if (value instanceof Set<?> set) {
+            return (Set<Object>)set;
+        }
+        if (value instanceof Collection<?> collection) {
+            return new LinkedHashSet<>(collection);
+        }
+        return new LinkedHashSet<>();
     }
 
     @Override
@@ -88,7 +109,7 @@ public class CacheListenner implements ICacheListenner {
             var map = holder.computeIfAbsent(HOLDER_NAME, (f) -> {
                 return new HashMap();
             });
-            Set set = (Set)map.getOrDefault(cacheName, new HashSet<>());
+            Set set = toKeySet(map.getOrDefault(cacheName, new HashSet<>()));
             List list = (List)set.stream().collect(Collectors.toList());
             valueWrapper.set(list);
         });

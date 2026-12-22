@@ -24,9 +24,7 @@ import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 /**
  * 消息记录器的 Redis 实现（v2 记录驱动模型 · 跨实例共享的可靠性真源）
@@ -213,7 +211,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
                 continue;
             }
             // ponytail: 逐条 HSETNX，批大小在百级时仍是一次批量建档内 N 次往返；若成为瓶颈改用 RBatch 一次发送
-            boolean isNew = main.putIfAbsent(vo.getMessageId(), stored) == null;
+            boolean isNew = main.putIfAbsent(messageKey(context, vo.getMessageId()), stored) == null;
             if (isNew) {
                 created++;
             } else {
@@ -257,17 +255,18 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             return;
         }
         RMap<String, MqMessageIncomeVO<R, T>> main = mainRecords(context);
-        MqMessageIncomeVO<R, T> vo = main.get(messageId);
+        String recordKey = messageKey(context, messageId);
+        MqMessageIncomeVO<R, T> vo = main.get(recordKey);
         if (vo == null) {
             log.debug("[MQ-v2] redis recorder.updateFlag miss, key={}, messageId={}", mainKey(context), messageId);
             return;
         }
         vo.setFlag(flag.getCode());
         if (MqMessageStatusEnum.PROCESSED == flag) {
-            archiveProcessed(context, messageId, vo);
+            archiveProcessed(context, recordKey, vo);
             return;
         }
-        main.put(messageId, vo);
+        main.put(recordKey, vo);
         log.debug("[MQ-v2] redis recorder.updateFlag to {}, key={}, messageId={}", flag, mainKey(context), messageId);
     }
 
@@ -278,16 +277,16 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
      * </p>
      *
      * @param context   当前上下文
-     * @param messageId 消息ID
+     * @param recordKey 主记录内层键（nodeId#messageId）
      * @param vo        已推进为 PROCESSED 的主记录
      */
-    private void archiveProcessed(IMqContext<R, T> context, String messageId, MqMessageIncomeVO<R, T> vo) {
+    private void archiveProcessed(IMqContext<R, T> context, String recordKey, MqMessageIncomeVO<R, T> vo) {
         String doneKey = doneKey(context);
         RMap<String, MqMessageIncomeVO<R, T>> done = redissonClient.getMap(doneKey, CODEC);
-        done.put(messageId, vo);
+        done.put(recordKey, vo);
         done.expire(DONE_TTL);
-        mainRecords(context).remove(messageId);
-        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, messageId={}, ttlDays={}", doneKey, messageId,
+        mainRecords(context).remove(recordKey);
+        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, recordKey={}, ttlDays={}", doneKey, recordKey,
             DONE_TTL.toDays());
     }
 
@@ -308,7 +307,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         }
         applyUpdateFlag(context, messageId, MqMessageStatusEnum.FAILED);
         try {
-            errorStore(context).put(messageId, e);
+            errorStore(context).put(messageKey(context, messageId), e);
         } catch (Exception storeError) {
             log.error("[MQ-v2] redis recorder.errorFlag persist exception failed, key={}, messageId={}",
                 errorKey(context), messageId, storeError);
@@ -331,19 +330,36 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             log.debug("[MQ-v2] redis recorder.recordConsume skip empty ledger, key={}", ledgerKey(context));
             return;
         }
-        List<MqConsumeVO<T>> rows = new LinkedList<>();
-        for (MqConsumeVO<T> row : record) {
+        RList<MqConsumeVO<T>> ledger = redissonClient.getList(ledgerKey(context), CODEC);
+        Set<String> existing = new HashSet<>();
+        for (MqConsumeVO<T> row : ledger) {
             if (row != null) {
-                rows.add(row);
+                existing.add(consumeIdentity(row));
             }
         }
-        if (rows.isEmpty()) {
-            log.debug("[MQ-v2] redis recorder.recordConsume skip all-null ledger, key={}", ledgerKey(context));
+        List<MqConsumeVO<T>> fresh = new LinkedList<>();
+        for (MqConsumeVO<T> row : record) {
+            if (row != null && existing.add(consumeIdentity(row))) {
+                fresh.add(row);
+            }
+        }
+        if (fresh.isEmpty()) {
+            log.debug("[MQ-v2] redis recorder.recordConsume skip existing ledger, key={}", ledgerKey(context));
             return;
         }
-        RList<MqConsumeVO<T>> ledger = redissonClient.getList(ledgerKey(context), CODEC);
-        ledger.addAll(rows);
-        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}", rows.size(), ledgerKey(context));
+        ledger.addAll(fresh);
+        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}", fresh.size(), ledgerKey(context));
+    }
+
+    /**
+     * 构造台账三元业务身份键（contextId + nodeId + messageId）
+     *
+     * @param row 台账行
+     * @return 身份键字符串
+     */
+    private String consumeIdentity(MqConsumeVO<T> row) {
+        return (row.getContextId() == null ? "" : row.getContextId()) + "#"
+            + (row.getNodeId() == null ? "" : row.getNodeId()) + "#" + row.getMessageId();
     }
 
     /**
@@ -363,7 +379,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             log.debug("[MQ-v2] redis recorder.get skip, blank messageId");
             return null;
         }
-        MqMessageIncomeVO<R, T> vo = mainRecords(context).get(messageId);
+        MqMessageIncomeVO<R, T> vo = mainRecords(context).get(messageKey(context, messageId));
         log.debug("[MQ-v2] redis recorder.get {}, key={}, messageId={}", vo == null ? "miss" : "hit",
             mainKey(context), messageId);
         return vo;
@@ -553,6 +569,18 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     private String scopeKey(IMqContext<R, T> context) {
         Long contextId = context == null ? null : context.getContextId();
         return KEY_PREFIX + recorderId + ":" + (contextId == null ? NULL_SCOPE : contextId);
+    }
+
+    /**
+     * 主记录内层键：nodeId#messageId（contextId 已由作用域键隔离）
+     *
+     * @param context   当前上下文
+     * @param messageId 消息ID
+     * @return 内层键
+     */
+    private String messageKey(IMqContext<R, T> context, String messageId) {
+        String nodeId = context == null ? null : context.getNodeId();
+        return (nodeId == null ? "" : nodeId) + "#" + messageId;
     }
 
     /**

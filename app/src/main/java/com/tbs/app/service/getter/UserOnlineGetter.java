@@ -7,7 +7,7 @@ import com.tbs.script.api.expressible.vo.result.ResultValue;
 import com.tbs.web.security.token.ITokenModel;
 import com.tbs.web.security.user.IUserLoginInfoService;
 import com.tbs.web.security.user.vo.LoginSessionVO;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 

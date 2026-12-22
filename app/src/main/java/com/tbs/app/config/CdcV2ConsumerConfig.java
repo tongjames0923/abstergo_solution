@@ -132,6 +132,19 @@ public class CdcV2ConsumerConfig {
         }
 
         /**
+         * 节点ID：CDC 为共享队列（B模型，多实例竞争消费），nodeId 不参与身份键，固定值使三元退化为二元
+         * <p>
+         * ponytail: 固定值放弃"按实例区分台账"的口径；若 CDC 链路未来改为每实例独立队列，改为覆盖为框架级 nodeId 即可。
+         * </p>
+         *
+         * @return 固定节点标识
+         */
+        @Override
+        public String getNodeId() {
+            return "shared";
+        }
+
+        /**
          * 上下文声明使用的记录器ID：CDC 链路使用 DB 记录器，缺失即启动失败
          *
          * @return 记录器ID

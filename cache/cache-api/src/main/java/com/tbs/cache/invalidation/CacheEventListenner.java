@@ -5,7 +5,7 @@ import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.broadcast.subscriber.AbstractSubscriber;
 import com.tbs.cache.ICacheListenner;
 import com.tbs.cache.integration.AbstractTtlAdaptCacheMananger;
-import com.tbs.common.util.base.JsonUtils;
+import com.tbs.common.data.ITransformer;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import jakarta.annotation.Resource;
@@ -42,6 +42,12 @@ public class CacheEventListenner extends AbstractSubscriber {
 
     @Resource
     AbstractTtlAdaptCacheMananger cacheManager;
+
+    /**
+     * 公共默认序列化入口，按 Bean 名称注入以避开其它业务 ITransformer 实现
+     */
+    @Resource(name = "jsonTransformer")
+    private ITransformer<Object> transformer;
 
     /**
      * 向缓存监听器派发回调，单个监听器异常被隔离，不影响其余监听器
@@ -111,7 +117,7 @@ public class CacheEventListenner extends AbstractSubscriber {
             log.error("eventData is null, event:{}", event);
             return RECEIVE_FAILED;
         }
-        CacheOperateEvent cacheOperateEvent = JsonUtils.parseObject(event.getEventData(), CacheOperateEvent.class);
+        CacheOperateEvent cacheOperateEvent = transformer.reverseTransform(event.getEventData(), CacheOperateEvent.class);
         if (cacheOperateEvent == null) {
             log.error("cacheOperateEvent is null, event:{}", event);
             return RECEIVE_FAILED;

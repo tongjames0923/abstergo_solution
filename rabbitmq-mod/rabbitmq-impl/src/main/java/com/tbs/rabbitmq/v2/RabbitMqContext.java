@@ -1,6 +1,7 @@
 package com.tbs.rabbitmq.v2;
 
 import com.rabbitmq.client.Channel;
+import com.tbs.common.config.StartUpConfig;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import com.tbs.rabbitmq.support.MqResourceDeclarer;
 import jakarta.annotation.Resource;
@@ -23,8 +24,9 @@ import java.util.List;
  * {@link AbstractRabbitMqContext}；本类只负责
  * <b>自装配监听容器</b>这一种接入形态：
  * <ol>
- *     <li>连接装配：{@link #afterPropertiesSet()} 先启动父类处理线程，再按需自动声明资源并拉起
- *     {@link SimpleMessageListenerContainer}，以自身为 {@link ChannelAwareBatchMessageListener} 监听队列；</li>
+ *     <li>连接装配：{@link #afterPropertiesSet()} 先启动父类处理线程，再按需自动声明资源；监听容器
+ *     {@link SimpleMessageListenerContainer} 在启动期 {@code IStartup} 全部执行完成后才启动消费，
+ *     以自身为 {@link ChannelAwareBatchMessageListener} 监听队列；</li>
  *     <li>接收入口：单条推送经 {@link #onMessage(Message, Channel)}、消费端批量经
  *     {@link #onMessageBatch(List, Channel)}（{@link MqConsumerProperties#isConsumerBatchEnabled()} 开启），
  *     二者统一委托父类接收入口做批量建档 + 逐条确认。</li>
@@ -58,6 +60,11 @@ public abstract class RabbitMqContext<T extends Serializable> extends AbstractRa
      * 消息监听容器，负责从 RabbitMQ 队列拉取投递并回调 {@link #onMessage(Message, Channel)}
      */
     private SimpleMessageListenerContainer container;
+
+    /**
+     * 上下文是否已销毁：用于拦截启动流程完成后才执行的容器启动任务
+     */
+    private volatile boolean destroyed;
 
     /**
      * 提供 RabbitMQ 传输层配置（队列、交换机、绑定、并发、预取、ack 模式、自动声明/启动等）
@@ -110,9 +117,7 @@ public abstract class RabbitMqContext<T extends Serializable> extends AbstractRa
         }
         container = createContainer(props);
         if (props.isAutoStart()) {
-            container.start();
-            log.info("RabbitMQ v2 consumer started, queue={}, concurrency={}", props.getQueueName(),
-                props.getConcurrency());
+            StartUpConfig.runAfterStartUp(() -> startContainer(props));
         } else {
             log.debug("[MQ-v2] container created but autoStart disabled, contextId={}, queue={}", getContextId(),
                 props.getQueueName());
@@ -120,10 +125,29 @@ public abstract class RabbitMqContext<T extends Serializable> extends AbstractRa
     }
 
     /**
+     * 启动监听容器开始消费
+     * <p>
+     * 由 {@link StartUpConfig#runAfterStartUp(Runnable)} 在 {@code IStartup} 全部执行完成后回调，
+     * 确保消费线程不会早于启动期单例初始化执行。
+     * </p>
+     *
+     * @param props 消费者传输配置
+     */
+    private void startContainer(MqConsumerProperties props) {
+        if (destroyed || container == null || container.isRunning()) {
+            return;
+        }
+        container.start();
+        log.info("RabbitMQ v2 consumer started, queue={}, concurrency={}", props.getQueueName(),
+            props.getConcurrency());
+    }
+
+    /**
      * 先停止拉取（容器），再停止处理线程（父类），避免停机时丢弃未处理消息
      */
     @Override
     public void destroy() throws Exception {
+        destroyed = true;
         if (container != null) {
             container.stop();
         }

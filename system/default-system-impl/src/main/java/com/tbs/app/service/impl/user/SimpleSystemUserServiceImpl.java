@@ -24,7 +24,7 @@ import com.tbs.shared.mapper.SystemUserMapper;
 import com.tbs.shared.pojo.entity.SystemUserEntity;
 import com.tbs.sql.builder.ISqlBuildContext;
 import com.tbs.web.security.user.IPasswordEncrypt;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;

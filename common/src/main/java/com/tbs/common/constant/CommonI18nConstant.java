@@ -256,4 +256,46 @@ public final class CommonI18nConstant {
      * 表格数据写入失败提示：不含底层异常原文，内部细节只进日志
      */
     public static final String TABLE_ADAPTER_WRITE_FAILED = "table.adapter.write.failed";
+
+    /* ===================== 类型化载荷信封 ===================== */
+
+    /**
+     * 类型化载荷为空校验提示：类型化载荷不能为空
+     */
+    public static final String TYPED_PAYLOAD_REQUIRED = "common.typed-payload.required";
+
+    /**
+     * 类型化载荷目标类型为空校验提示：目标类型不能为空
+     */
+    public static final String TYPED_PAYLOAD_EXPECTED_TYPE_REQUIRED = "common.typed-payload.expected-type.required";
+
+    /**
+     * 类型化载荷类型标识为空校验提示：类型化载荷类型不能为空
+     */
+    public static final String TYPED_PAYLOAD_TYPE_REQUIRED = "common.typed-payload.type.required";
+
+    /**
+     * 类型化载荷类型非法提示：类型化载荷类型无效：{0}
+     */
+    public static final String TYPED_PAYLOAD_TYPE_INVALID = "common.typed-payload.type.invalid";
+
+    /**
+     * 类型化载荷内容为空校验提示：类型化载荷内容不能为空
+     */
+    public static final String TYPED_PAYLOAD_PAYLOAD_REQUIRED = "common.typed-payload.payload.required";
+
+    /**
+     * 类型化载荷解析失败提示：类型化载荷解析失败
+     */
+    public static final String TYPED_PAYLOAD_PARSE_FAILED = "common.typed-payload.parse.failed";
+
+    /**
+     * 类型化载荷序列化实现缺失提示：未找到类型化载荷序列化实现
+     */
+    public static final String TYPED_PAYLOAD_FORMAT_MISSING = "common.typed-payload.format.missing";
+
+    /**
+     * 类型化载荷序列化失败提示：类型化载荷序列化失败
+     */
+    public static final String TYPED_PAYLOAD_SERIALIZE_FAILED = "common.typed-payload.serialize.failed";
 }

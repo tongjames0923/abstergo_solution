@@ -8,10 +8,10 @@ import com.tbs.push.api.auth.IPushAuthenticator;
 import com.tbs.push.constants.PushSessionAttrConstants;
 import com.tbs.push.model.auth.PushAuthForm;
 import com.tbs.push.model.auth.PushAuthResult;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
-import jakarta.annotation.Resource;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

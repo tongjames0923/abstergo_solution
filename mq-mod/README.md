@@ -102,7 +102,7 @@
 | `IConsumerRegistry` | 按负载类型的消费者路由表：`register` / `unregister` / `getConsumers` |
 | `IMqMessageProducer` | 厂商无关发送契约：`send(MqMessageOutcomeVO)` |
 | `IMqMessagePayloadConverter` | 负载 ⇄ 字节双向转换契约：`payloadFormat()` + `convert(T,Class)` / `convert(byte[],Class)` |
-| `MqPayloadConverterRegistry` | 按 `payloadFormat` 路由转换器（默认格式 `jdk`），收发两端共用 |
+| `MqPayloadConverterRegistry` | 按 `payloadFormat` 路由转换器（默认格式 `json`，JDK 格式保留兼容读取），收发两端共用 |
 | `MqMessageVO<R,T>` / `MqMessageIncomeVO<R,T>` / `MqConsumeVO<T>` / `MqRecordVO<T>` / `MqSendRecordVO<T>` | 主记录 / 接收段流入消息 / 台账行 / 建档逐条结果 / 发送记录 |
 | `MqMessageStatusEnum` / `MqMessageConsumeStatusEnum` / `MqSendStatusEnum` | 主记录状态机（RECEIVED/PROCESSED/FAILED，处理中由单飞锁表达不落中间态）/ 台账成败（SUCCESS/FAIL）/ 发送记录状态（PENDING/SENT/SEND_FAILED） |
 | `MqConsumeException` | 消费失败信号：携带 `consumeId`/`businessId`/`retryFlag`，提供 `retryable`/`discard`/`*I18n` 工厂 |
@@ -113,8 +113,8 @@
 
 | 层 | 承载方法 | 身份键 | 状态 | 职责 |
 |----|----------|--------|------|------|
-| 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | contextId + messageId | RECEIVED → PROCESSED / FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
-| 消费台账 | 会话 `recordConsume` | contextId + messageId + consumeId | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
+| 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | contextId + nodeId + messageId（三元业务身份键） | RECEIVED → PROCESSED / FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
+| 消费台账 | 会话 `recordConsume` | contextId + nodeId + messageId（三元业务身份键，写入前判重；consumeId 细分同一消息的多消费者行） | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
 | 发送记录 | `updateSend` / `getSend` | messageId（不带上下文作用域） | SENT / SEND_FAILED（投递后记录结果，无预建档） | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
 
 - 主记录 **PROCESSED = 分发完成，不等于全员消费成功**；单消费者失败只留 FAIL 台账，不中断其他消费者、不改变主记录终态。
@@ -140,9 +140,9 @@
 
 v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`），负载序列化由自建契约承担：
 
-- 实现声明唯一 `payloadFormat()` 标识（内置默认 `JdkMqPayloadConverter` → `"jdk"`）；
-- 发送端按信封 `payloadFormat` 经 `MqPayloadConverterRegistry.resolve(...)` 选定实现序列化，接收端按同一头选定实现反序列化，两端严格对称；
-- 容器内全部 `IMqMessagePayloadConverter` Bean 会被注册表自动汇集，新增格式（如 JSON）只需注册新 Bean。
+- 实现声明唯一 `payloadFormat()` 标识（默认 `JsonMqPayloadConverter` → `"json"`，委托 common `ITransformer`，默认 Bean 为 `TypedPayloadTransformer`：内部类型化载荷 profile，非 final/强制白名单对象套 `{type,payload}` 信封、String 等 raw 值保持普通 JSON、旧普通 JSON 兼容读取，详见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)；`JdkMqPayloadConverter` → `"jdk"` 保留旧消息读取）；
+- 发送端按信封 `payloadFormat` 经 `MqPayloadConverterRegistry.resolve(...)` 选定实现序列化，接收端按同一头选定实现反序列化，两端严格对称；无 `payloadFormat` 头的历史消息先 JSON 后 JDK 双读；
+- 容器内全部 `IMqMessagePayloadConverter` Bean 会被注册表自动汇集，新增格式只需注册新 Bean；Rabbit 侧按 Bean 名称分别覆盖 `jsonMqPayloadConverter`/`jdkMqPayloadConverter`。
 
 ## 内存基本实现（com.tbs.mq.v2.impl）
 
@@ -151,7 +151,7 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 | 实现 | 契约 | 要点 |
 |------|------|------|
 | `InMemoryMqRecorder` | `IMqRecorder` | 主记录按 `contextId` 作用域隔离；`record` 以 `putIfAbsent` 幂等去重（重复 messageId 保留首条仍回成功，空 messageId 拒收）；`openSession` 返回内存会话（写入暂存至 commit 统一生效、rollback 丢弃未提交写入）；发送记录 `updateSend` 直接写入/覆盖最新结果，`getSend` 读时按保留期淘汰（SEND_FAILED 7 天，SENT 3 天） |
-| `InMemoryMqMessageMonopolizer` | `IMqMessageMonopolizer` | 以 `contextId#messageId` 为占有键，并发 Set 原子 `add` 实现进程内单飞互斥 |
+| `InMemoryMqMessageMonopolizer` | `IMqMessageMonopolizer` | 以 `contextId#nodeId#messageId` 三元为占有键，并发 Set 原子 `add` 实现进程内单飞互斥 |
 | `InMemoryConsumerRegistry` | `IConsumerRegistry` | 以负载 Class 为路由键，`CopyOnWriteArrayList` 承载多消费者，未注册回空集合 |
 
 自检 `InMemoryImplTest` 覆盖建档 / 去重 / 作用域隔离 / 单飞互斥 / 路由增删。
@@ -279,7 +279,7 @@ public void publish(MyEvent event) {
 4. **重试扫描与回灌尚未落地**：FAILED/FAIL 记录的自动重放是规划中的独立组件（不内嵌于记录层），当前版本消费失败仅留痕。
 5. **发送记录仅留痕**：无补发、无扫描枚举接口，SENT 不代表 broker 确认；补发/对账组件接入前，发送失败需由业务侧自行处理。
 6. **消费者不得触碰厂商确认**：`consume(T)` 只收负载、不给 context，ack/nak 语义止于传输层，这是"消费环节无厂商确认"原则的结构性保证。
-7. **`consumeId` 全局唯一规划**：台账以 `messageId + consumeId` 为身份键，同一负载类型内新增消费者须分配不冲突的 id。
+7. **`consumeId` 全局唯一规划**：台账以 `contextId + nodeId + messageId` 为三元身份键，consumeId 细分同一消息的多消费者行，同一负载类型内新增消费者须分配不冲突的 id。
 
 ## 包结构
 

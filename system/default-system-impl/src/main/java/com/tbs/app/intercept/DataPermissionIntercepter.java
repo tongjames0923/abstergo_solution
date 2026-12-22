@@ -24,7 +24,7 @@ import com.tbs.sql.model.where.WhereCompose;
 import com.tbs.sql.model.where.WhereInfo;
 import com.tbs.sql.model.where.WhereNode;
 import com.tbs.sql.util.SqlUtils;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.lang.reflect.Field;

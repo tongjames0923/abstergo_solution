@@ -1,9 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
 import com.tbs.app.form.SseUploadForm;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.logging.annotation.NoLog;
@@ -13,11 +9,13 @@ import com.tbs.push.sse.adapter.SseTransportAdapter;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.result.annotation.NoWrapped;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * 推送SSE通道控制器

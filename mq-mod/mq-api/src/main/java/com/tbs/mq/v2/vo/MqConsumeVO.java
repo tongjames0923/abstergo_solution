@@ -11,9 +11,8 @@ import java.util.Date;
 /**
  * 消费台账VO（v2 记录驱动模型）
  * <p>
- * 记录“消息 × 消费者”单次分发的事后结果（messageId + consumeId 为身份键，起止时间 + 成败状态 + 异常）：
- * 主记录 PROCESSED 仅代表分发完成，各消费者是否真正消费成功以台账为准；
- * 重试扫描基于台账的 FAIL 行判断回灌目标，只重跑失败消费者，不重跑已成功消费者。
+ * 记录“消息 × 消费者”单次分发的事后结果（contextId + nodeId + messageId 为业务身份键，consumeId 细分同一消息的多消费者行，起止时间 + 成败状态 + 异常）： 主记录 PROCESSED
+ * 仅代表分发完成，各消费者是否真正消费成功以台账为准； 重试扫描基于台账的 FAIL 行判断回灌目标，只重跑失败消费者，不重跑已成功消费者。
  * </p>
  *
  * @param <T> 业务负载类型
@@ -32,6 +31,16 @@ public class MqConsumeVO<T extends Serializable> implements Serializable {
      * 消息ID，来自建档成功的主记录
      */
     private String messageId;
+
+    /**
+     * 节点ID，来自消费上下文 {@code IMqContext#getNodeId()}，台账三元业务身份键组成部分
+     */
+    private String nodeId;
+
+    /**
+     * 上下文ID，对应 {@code IMqContext.getContextId()}，台账三元业务身份键组成部分
+     */
+    private Long contextId;
 
     /**
      * 消费者ID，对应 {@code IMqConsumer.consumeId()}，台账行身份键组成部分

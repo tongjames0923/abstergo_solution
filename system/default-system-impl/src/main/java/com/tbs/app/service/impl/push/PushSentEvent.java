@@ -1,5 +1,6 @@
 package com.tbs.app.service.impl.push;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.tbs.broadcast.event.impl.SimpleEvent;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -18,6 +19,8 @@ import java.util.Date;
  * @author abstergo
  * @since 1.0.0
  */
+@JsonAutoDetect(fieldVisibility = JsonAutoDetect.Visibility.ANY, getterVisibility = JsonAutoDetect.Visibility.NONE,
+	isGetterVisibility = JsonAutoDetect.Visibility.NONE, setterVisibility = JsonAutoDetect.Visibility.NONE)
 public class PushSentEvent extends SimpleEvent {
 
 	private static final long serialVersionUID = 1L;
@@ -26,6 +29,13 @@ public class PushSentEvent extends SimpleEvent {
 	 * 事件名称，订阅者一律按此名称过滤
 	 */
 	public static final String EVENT_NAME = "push-sent-event";
+
+	/**
+	 * 默认构造函数，供事件反序列化还原使用
+	 */
+	public PushSentEvent() {
+		super();
+	}
 
 	/**
 	 * 构造函数

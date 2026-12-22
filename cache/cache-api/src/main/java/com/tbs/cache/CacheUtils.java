@@ -4,18 +4,22 @@ import com.tbs.cache.limit.ICacheLimiter;
 import com.tbs.cache.limit.ICacheOperationRecorder;
 import com.tbs.cache.manual.IManualCacheHandler;
 import com.tbs.common.IStartup;
+import com.tbs.common.constant.CommonI18nConstant;
 import com.tbs.common.data.ValueWrapper;
+import com.tbs.common.data.envelope.TypedPayloadUtils;
+import com.tbs.common.error.AssertUtil;
 import com.tbs.common.function.SSupplier;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.helper.FeatureWrapperHelper;
 import com.tbs.lock.util.LockUtil;
 import jakarta.annotation.Resource;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.tbs.cache.CacheNamesConstants.CACHE_UTILS_SET;
@@ -24,7 +28,13 @@ import static com.tbs.cache.CacheNamesConstants.CACHE_UTILS_SET;
  * 缓存工具类
  * <p>
  * 提供缓存的获取、放入、删除等操作的工具类
- * 实现了单例模式，通过IStartup接口在Spring启动时初始化实例
+ * 实现了单例模式，通过IStartup接口在Spring启动时实例化
+ * </p>
+ * <p>
+ * CACHE_UTILS_SET 存的是泛型擦除后的实体列表，本类使用 common 类型化载荷信封协议
+ * （{@link TypedPayloadUtils}）以 JSON 字符串形式存储集合及元素类型信息，读取时还原原类型；
+ * 不再使用受限 default typing，不影响全局 ObjectMapper 与 HTTP 契约。
+ * 旧格式缓存数据解析失败按缓存未命中处理，由调用方回源重建；无法还原类型的元素按 Map 兜底保留。
  * </p>
  *
  * @author tongj
@@ -49,6 +59,15 @@ public class CacheUtils implements IStartup {
      */
     @Resource
     IManualCacheHandler manualCacheHandler;
+
+    /**
+     * Spring Cache 管理器
+     * <p>
+     * CACHE_UTILS_SET 的值由本类自行编解码，需手动读缓存以执行反序列化。
+     * </p>
+     */
+    @Resource
+    private CacheManager cacheManager;
 
     private static CacheUtils instance = null;
 
@@ -173,18 +192,30 @@ public class CacheUtils implements IStartup {
 
     /**
      * 将指定的值放入缓存中
+     * <p>
+     * 值以带类型信息的 JSON 字符串存入，读取时由 {@link #cacheableGet(String)} 还原。
+     * 使用 ArrayList 包装而非不可变单例列表，避免反序列化时无法构造。
+     * </p>
      *
      * @param key   缓存的键
      * @param value 要缓存的对象值
      * @param <T>   值的类型
      * @return 包含该值的单元素列表，value 为 null 时返回空列表
      */
-    @CachePut(cacheNames = CACHE_UTILS_SET, key = "#key")
     public <T> List<T> cacheableSet(String key, T value) {
         if (value == null) {
             return CollUtil.emptyList();
         }
-        return CollUtil.singletonList(value);
+        List<T> list = new ArrayList<>(1);
+        list.add(value);
+        Cache cache = cacheManager.getCache(CACHE_UTILS_SET);
+        if (cache != null) {
+            String json = TypedPayloadUtils.toJSONString(list);
+            AssertUtil.isTrueSystemError(json == null).i18n(CommonI18nConstant.TYPED_PAYLOAD_SERIALIZE_FAILED)
+                .throwIt();
+            cache.put(key, json);
+        }
+        return list;
     }
 
     /**
@@ -205,14 +236,27 @@ public class CacheUtils implements IStartup {
 
     /**
      * 根据键从缓存中获取值
+     * <p>
+     * 手动读缓存而非使用 {@code @Cacheable}：注解在命中时不会执行方法体，无法完成反序列化。
+     * 读到的非字符串旧数据视为未命中返回 null，由调用方回源重建。
+     * </p>
      *
      * @param key 缓存的键
      * @param <T> 值的类型
      * @return 缓存中存储的值列表，如果未找到则返回null
      */
-    @Cacheable(cacheNames = CACHE_UTILS_SET, key = "#key", unless = "#result == null")
+    @SuppressWarnings("unchecked")
     public <T> List<T> cacheableGet(String key) {
-        return null;
+        Cache cache = cacheManager.getCache(CACHE_UTILS_SET);
+        if (cache == null) {
+            return null;
+        }
+        Cache.ValueWrapper wrapper = cache.get(key);
+        Object raw = wrapper == null ? null : wrapper.get();
+        if (!(raw instanceof String json)) {
+            return null;
+        }
+        return (List<T>)TypedPayloadUtils.parseListOrMap(json, null);
     }
 
 }

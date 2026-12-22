@@ -3,6 +3,7 @@ package com.tbs.common.util.base;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -10,6 +11,7 @@ import com.tbs.common.util.framework.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.io.Reader;
 import java.util.List;
 import java.util.Map;
 
@@ -17,7 +19,8 @@ import java.util.Map;
  * JSON工具类 - 统一封装Jackson操作
  * <p>
  * 提供线程安全的JSON序列化/反序列化操作，隔离底层实现。
- * 如果需要更换JSON库，只需修改此类即可。
+ * 如果需要更换JSON库，只需修改此类即可。Spring 容器中的统一 ObjectMapper Bean 由 common 装配，
+ * 与本工具类的 fallback mapper 同源配置。
  * </p>
  *
  * <h3>主要功能</h3>
@@ -57,19 +60,12 @@ public final class JsonUtils {
     /**
      * 默认ObjectMapper实例（兜底，Spring容器未初始化时使用）
      */
-    private static final ObjectMapper DEFAULT_MAPPER = new ObjectMapper()
-        .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-        .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, true)
-        .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
+    private static final ObjectMapper DEFAULT_MAPPER = createMapper();
 
     /**
-     * 默认格式化ObjectMapper实例（兜底）
+     * 默认格式化ObjectMapper实例（兜底，复用统一配置并开启缩进）
      */
-    private static final ObjectMapper DEFAULT_PRETTY_MAPPER = new ObjectMapper()
-        .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-        .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, true)
-        .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
-        .configure(SerializationFeature.INDENT_OUTPUT, true);
+    private static final ObjectMapper DEFAULT_PRETTY_MAPPER = createPrettyMapper();
 
     /**
      * 获取ObjectMapper实例（优先使用Spring容器中的，保证配置统一）
@@ -106,6 +102,42 @@ public final class JsonUtils {
             // Spring容器未初始化或未配置ObjectMapper，使用默认实例
         }
         return DEFAULT_PRETTY_MAPPER;
+    }
+
+    /**
+     * 创建离线兜底的 ObjectMapper 实例
+     *
+     * @return 按项目统一规范配置好的 ObjectMapper
+     */
+    public static ObjectMapper createMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        configureMapper(mapper);
+        return mapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, true);
+    }
+
+    /**
+     * 将项目统一兼容配置应用到指定 ObjectMapper
+     * <p>
+     * 日期时间格式沿用 Spring Boot 的 spring.jackson.* 配置，不在本方法覆盖。
+     * </p>
+     *
+     * @param mapper 待配置的 ObjectMapper
+     */
+    public static void configureMapper(ObjectMapper mapper) {
+        if (mapper == null) {
+            return;
+        }
+        mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
+    }
+
+    /**
+     * 创建统一配置且开启缩进输出的 ObjectMapper 实例
+     *
+     * @return 格式化输出的 ObjectMapper
+     */
+    private static ObjectMapper createPrettyMapper() {
+        return createMapper().configure(SerializationFeature.INDENT_OUTPUT, true);
     }
 
     // ==================== 序列化方法 ====================
@@ -278,6 +310,74 @@ public final class JsonUtils {
             return getMapper().readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (IOException e) {
             log.error("JSON反序列化Map失败", e);
+            return null;
+        }
+    }
+
+    /**
+     * 将对象转换为目标类型（不经过 JSON 文本）
+     *
+     * @param fromValue 来源对象
+     * @param toType    目标类型
+     * @param <T>       目标类型泛型
+     * @return 转换后的对象
+     */
+    public static <T> T convertValue(Object fromValue, Class<T> toType) {
+        return getMapper().convertValue(fromValue, toType);
+    }
+
+    /**
+     * 将 JSON 字符串解析为树节点
+     *
+     * @param json JSON 字符串
+     * @return 树节点，解析失败返回 null
+     */
+    public static JsonNode readTree(String json) {
+        if (json == null || json.isEmpty()) {
+            return null;
+        }
+        try {
+            return getMapper().readTree(json);
+        } catch (IOException e) {
+            log.error("JSON解析树节点失败: json={}", json, e);
+            return null;
+        }
+    }
+
+    /**
+     * 从字符流解析为树节点
+     *
+     * @param reader 字符流
+     * @return 树节点，解析失败返回 null
+     */
+    public static JsonNode readTree(Reader reader) {
+        if (reader == null) {
+            return null;
+        }
+        try {
+            return getMapper().readTree(reader);
+        } catch (IOException e) {
+            log.error("JSON字符流解析树节点失败", e);
+            return null;
+        }
+    }
+
+    /**
+     * 将树节点转换为目标类型
+     *
+     * @param node  树节点
+     * @param clazz 目标类型
+     * @param <T>   目标类型泛型
+     * @return 转换后的对象，失败返回 null
+     */
+    public static <T> T treeToValue(JsonNode node, Class<T> clazz) {
+        if (node == null || clazz == null) {
+            return null;
+        }
+        try {
+            return getMapper().treeToValue(node, clazz);
+        } catch (JsonProcessingException e) {
+            log.error("JSON树节点转换失败: targetClass={}", clazz.getName(), e);
             return null;
         }
     }

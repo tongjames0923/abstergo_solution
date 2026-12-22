@@ -11,8 +11,8 @@ import java.util.Date;
 /**
  * MQ 消费台账实体（v2 记录驱动模型）
  * <p>
- * 对应表 {@code mq_consume_record}：记录“消息 × 消费者”单次分发的事后结果（messageId + consumeId 为身份键，
- * 起止时间 + 成败状态 + 异常摘要）；当前只做业务写入，flag 为状态列按规范保留单列索引（idx_flag）。
+ * 对应表 {@code mq_consume_record}：记录“消息 × 消费者”单次分发的事后结果（contextId + nodeId + messageId 为三元业务身份键，
+ * consumeId 细分同一消息的多消费者行，起止时间 + 成败状态 + 异常摘要）；写入前按三元业务判重，flag 为状态列按规范保留单列索引（idx_flag）。
  * </p>
  *
  * @author tongj
@@ -20,7 +20,8 @@ import java.util.Date;
  */
 @Data
 @Entity
-@Table(name = "mq_consume_record", indexes = {@Index(name = "idx_flag", columnList = "flag")})
+@Table(name = "mq_consume_record", indexes = {@Index(name = "idx_flag", columnList = "flag"),
+    @Index(name = "idx_context_node_message", columnList = "context_id,node_id,message_id")})
 public class MqConsumeRecordEntity implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -38,6 +39,12 @@ public class MqConsumeRecordEntity implements Serializable {
      */
     @Column(name = "context_id")
     private Long contextId;
+
+    /**
+     * 节点ID（消费实例身份，三元业务身份键组成）
+     */
+    @Column(name = "node_id", length = 128)
+    private String nodeId;
 
     /**
      * 消息ID

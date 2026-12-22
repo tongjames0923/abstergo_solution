@@ -32,7 +32,7 @@ Common 模块（`com.tbs:common`）是 Abstergo Solution 平台的基础通用�
 </dependency>
 ```
 
-基础依赖：`hutool-all`、`fastjson2`、`spring-context`、`spring-boot-autoconfigure`（随父 POM 继承 `spring-boot-starter`、`dubbo-nacos-spring-boot-starter` 等）。
+基础依赖：`hutool-all`、`jackson-databind`、`spring-web`、`spring-context`、`spring-boot-autoconfigure`（随父 POM 继承 `spring-boot-starter`、`dubbo-nacos-spring-boot-starter` 等）。
 
 ## 启用方式
 
@@ -490,7 +490,9 @@ Collection<IErrorTransformer> ts = SpringUtil.getBeansByTypeSafe(IErrorTransform
 UserService s2 = SpringUtil.getBeanSafe(UserService.class, e -> log.warn("缺失", e));       // 失败回调
 ```
 
-#### JSON - JsonUtils（Jackson 封装，优先复用 Spring 容器 ObjectMapper）
+#### JSON - JsonUtils（Jackson 统一入口，与 Spring 统一 OM Bean 同源）
+
+应用级 JSON 一律走 `JsonUtils`；Spring Boot 容器中的 `ObjectMapper` 使用 Boot 自动配置的唯一 `jacksonObjectMapper`，由 common 的 `JsonMapperConfig` 等 customizer 统一注入配置，`JsonUtils` 优先复用该 Bean。`Long`/`long` 字符串化由 `JacksonCustomConfig` 统一提供（原 web 配置已迁入 common），反序列化兼容字符串与数字两种形式。业务代码禁止 `new ObjectMapper()`、禁止再注册第二个 Primary ObjectMapper，也禁止直接使用 `JsonUtils.getMapperInstance()`（框架适配除外）。
 
 ```java
 String json = JsonUtils.toJSONString(user);
@@ -500,8 +502,17 @@ User user = JsonUtils.parseObject(json, User.class);
 List<User> users = JsonUtils.parseArray(json, User.class);
 Map<String, Object> map = JsonUtils.parseMap(json);
 List<User> list2 = JsonUtils.parseObject(json, new TypeReference<List<User>>() {});
+UserForm form = JsonUtils.convertValue(payload, UserForm.class);
+JsonNode node = JsonUtils.readTree(json);
+UserForm form2 = JsonUtils.treeToValue(node, UserForm.class);
 boolean ok = JsonUtils.isJson(json);
 ```
+
+#### 统一序列化入口 - ITransformer
+
+跨进程或持久化场景的 bytes ↔ 对象序列化统一使用 `com.tbs.common.data.ITransformer`，默认 Bean `jsonTransformer` 实现为 `TypedPayloadTransformer`（内部类型化序列化 profile，处理非 final 或强制白名单多态载荷并兼容旧普通 JSON 数据），`JsonTransformer` 保留纯 JSON 转换。各模块（MQ/Redis/cache）只做薄适配，不再各自维护 JSON 序列化实现；第三方可直接调用 `TypedPayloadUtils.serialize/deserialize` 保持一致。业务可提供同名 Bean 覆盖默认实现。
+
+统一 ObjectMapper 不启用 Jackson default typing；内部类型化 profile 通过类型化载荷信封显式携带类型信息，HTTP/前端契约 mapper 保持不携带类型信息，日期格式仍沿用 `spring.jackson.*`。
 
 #### 时间 - TimeUtil
 
@@ -569,12 +580,62 @@ private IDataDicService dataDicService;
 
 完整用法、坐标对齐规则、配置与排查看 [使用指南](../docs/object-provider-usage-guide.md)；实现原理与扩展方式见 [实现指南](../docs/registry-center-implementation-guide.md)。
 
+### 14. 类型化载荷信封（TypedPayload）
+
+项目内部序列化统一的多态能力：协议核心包 `com.tbs.common.data.envelope` 不依赖任何 JSON 库，具体序列化通过 `ITypedPayloadFormat` SPI 适配（当前 Jackson 适配位于 `com.tbs.common.data.envelope.jackson`，经 `META-INF/services` 注册）。不启用全局 Jackson default typing，也不使用 `@JsonTypeInfo` 类级多态。完整设计、规则与接入说明见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
+
+线格式：
+
+```json
+{
+  "type": "com.tbs.app.service.impl.push.PushMessageEvent",
+  "payload": { "eventId": "push-message-1", "eventName": "push-message-event" }
+}
+```
+
+| 分层/能力 | 入口 | 说明 |
+| --- | --- | --- |
+| 协议核心 | `TypedPayloadEnvelope` / `ITypedPayloadFormat` / `TypedPayloadUtils` / `TypedPayloadTransformer` | 信封模型、序列化适配 SPI、统一编解码与内部 `ITransformer` 实现（序列化无关） |
+| 类型解析 SPI | `IPayloadTypeResolver` / `SimplePayloadTypeResolver` | 默认按 FQCN 解析，可注册同类型 Bean 替换为白名单/注册表 |
+| 自动信封策略 | `ITypedPayloadPolicy` / `SimpleTypedPayloadPolicy` / `NoTypedPayload` | 默认所有非 final 类型自动套信封；`@NoTypedPayload`（类型/字段）、`tbs.typed-payload.excluded-types` / `excluded-packages` 排除；`tbs.typed-payload.forced-types` 指定强制信封的基础类型白名单（内置默认 `Long`/`long`）；`AjaxResult` 已默认标注排除 |
+| Jackson 适配 | `com.tbs.common.data.envelope.jackson` | `@TypedPayload`（显式字段信封）、`TypedPayloadAutoModule`（内部 profile 自动信封）、`JacksonTypedPayloadFormat`（独立 profile mapper） |
+| 编码 | `TypedPayloadUtils.encode` / `toJSONBytes` / `toJSONString` | 载荷 → 信封/JSON（集合/Map 非 final 或强制白名单元素递归套信封，String 等 raw 值不包装） |
+| 统一序列化（第三方推荐） | `TypedPayloadUtils.serialize` / `serializeToString` / `deserialize` / `deserializeOrMap` | 与内部 `jsonTransformer`/Redis/MQ 完全一致：非 final 或强制白名单套信封，String 等 raw；读取兼容信封与旧普通 JSON、失败 Map 兜底返回 null |
+| 严格解码 | `TypedPayloadUtils.parseObject(envelope/bytes/json, expectedType)` | 校验类型为非空具体类且可赋值给 `expectedType`，兼容旧普通 JSON，失败按系统错误断言抛出 |
+| 宽松读取（推荐） | `TypedPayloadUtils.parseObjectOrMap(bytes/json[, expectedType], dataMap)` / `parseListOrMap(bytes/json, dataList)` | 成功还原返回对象/列表；未传类型、类型不可用、绑定失败或旧数据无法还原时把数据写入传入 Map/List 容器（`putAll`，不主动清空），主返回 `null` |
+
+使用示例（第三方简单调用，与内部序列化一致）：
+
+```java
+byte[] bytes = TypedPayloadUtils.serialize(payload);
+String json = TypedPayloadUtils.serializeToString(payload);
+Payload restored = TypedPayloadUtils.deserialize(bytes, Payload.class);
+```
+
+使用示例（宽松读取，容错降级 Map）：
+
+```java
+Map<String, Object> dataMap = new HashMap<>();
+PushMessageEvent event = TypedPayloadUtils.parseObjectOrMap(bytes, dataMap);
+if (event == null && !dataMap.isEmpty()) {
+    // 类型不可用时按 Map 处理 dataMap
+}
+```
+
+边界：HTTP/前端契约（`AjaxResult`、Controller 入参出参）使用统一契约 mapper，不挂载自动信封，仅字段显式标注 `@TypedPayload` 时生效；内部序列化 profile（默认 `jsonTransformer`、Redis 值序列化、`CacheUtils`、MQ 负载）自动处理非 final 类型并兼容旧普通 JSON 数据。作为信封 `payload` 的实现类须能被适配层反序列化（提供无参构造、字段可读写，如事件实现类继承 `SimpleEvent` 并加无参构造）。
+
 ## 配置说明
 
 完整配置示例（所有项均有默认值，未配置即可使用）：
 
 ```yaml
 tbs:
+  # 类型化载荷信封排除清单（内部序列化 profile 自动信封）
+  typed-payload:
+    excluded-types: []            # 排除自动套信封的类型全限定名
+    excluded-packages: []         # 排除自动套信封的包名
+    forced-types: []              # 额外强制套信封的基础类型（内置默认已含 java.lang.Long/long）
+
   # UUID 生成器
   uuid:
     type: com.tbs.common.uuid.impl.SnowFlakeUUID  # 生成器类型，默认 SnowFlakeUUID
@@ -714,12 +775,17 @@ public class BizErrorTransformer implements IErrorTransformer {
 com.tbs.common
 ├── annotation        # @EnableCommonPack
 ├── config            # 自动配置：DataHolderConfig / DelegateConfig / StartUpConfig /
-│   │                 #   UuidConfig / I18nAutoConfiguration / NacosConfig / CommonPackAutoRegister
+│   │                 #   UuidConfig / I18nAutoConfiguration / NacosConfig / CommonPackAutoRegister /
+│   │                 #   TypedPayloadConfig
 │   └── property      # UuidProperty / DataHolderProperty / DelegateProperty /
-│                     #   StartUpProperty / I18nProperty / ObjectProviderProperty
+│                     #   StartUpProperty / I18nProperty / ObjectProviderProperty / TypedPayloadProperty
 ├── constant          # CommonI18nConstant / DataHolderBeanNameConstant / ProviderConstant
 ├── context           # IContext / ContextPropagator / ContextPropagators
-├── data              # IDataHolder / IDataHolderManager / PageVO 等
+├── data              # IDataHolder / IDataHolderManager / PageVO / ITransformer 等
+│   ├── envelope      # 类型化载荷信封协议核心：TypedPayloadEnvelope / TypedPayloadUtils / TypedPayloadTransformer /
+│   │                 #   ITypedPayloadFormat / ITypedPayloadPolicy / IPayloadTypeResolver / NoTypedPayload
+│   │   └── jackson   # Jackson 适配层：@TypedPayload / TypedPayloadSerializer/Deserializer / TypedPayloadAutoModule /
+│   │                 #   JacksonTypedPayloadFormat（META-INF/services 注册）
 │   ├── impl          # MapDataHolder / SpringManagedDataHolderManager / JsonTransformer 等
 │   ├── serializer    # ToStringOrNumberDeserializer
 │   └── structs       # KeyValuePair

@@ -1,6 +1,5 @@
 package com.tbs.cdc.service.publisher;
 
-import com.alibaba.fastjson2.JSON;
 import com.tbs.cdc.listener.CdcChangeListener;
 import com.tbs.cdc.listener.CdcSubscription;
 import com.tbs.cdc.model.CdcEvent;
@@ -8,6 +7,7 @@ import com.tbs.cdc.service.i18n.CdcServiceI18nConstant;
 import com.tbs.cdc.service.property.CdcMqProperty;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
+import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.mq.v2.vo.MqMessageOutcomeVO;
@@ -103,7 +103,7 @@ public class CdcMqPublisher implements CdcChangeListener, InitializingBean {
         try {
             String routingKey = renderRoutingKey(event);
             log.info("CDC事件MQ发送中,{} eventId:{}, routingKey:{}, payload:{}", property.getExchange(),
-                event.getEventId(), routingKey, JSON.toJSONString(event));
+                event.getEventId(), routingKey, JsonUtils.toJSONString(event));
             mqMessageProducer.send(MqMessageOutcomeVO.<CdcEvent>builder().messageId(event.getEventId())
                 .businessId(BUSINESS_ID).topic(property.getExchange()).routeKey(routingKey).payload(event)
                 .build());

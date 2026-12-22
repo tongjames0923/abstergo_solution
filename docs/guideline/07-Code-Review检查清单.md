@@ -121,6 +121,7 @@
 | 级别 | 检查项 |
 |------|--------|
 | [必须] | api/impl 拆分正确：契约（接口/Property/模型）在 api，实现在 impl；api 不依赖中间件客户端 |
+| [必须] | `web` 框架保持按功能域拆分的多模块结构：`web-api` 汇总全量契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl；api 不反向依赖 impl；消费方仅契约依赖用 `web-api`，运行时应用按需引入 `*-impl`；禁止重新引入旧 `com.tbs:web` 单体依赖（见 `web/README.md`） |
 | [必须] | 模块内包结构符合 02 分册 2.1.2/2.1.2.1 分包粒度细则：按子域归包、无平铺大包、无过度拆分（总纲铁律 12） |
 | [必须] | 新增配置绑定 `@ConfigurationProperties` Property 类（不加 `@Component`，Config 中 `@EnableConfigurationProperties` 激活），字段有默认值与块注释 |
 | [必须] | 自动配置带 `@ConditionalOnProperty(prefix="tbs.{module}", name="enable")` 开关；同职责实现互斥装配 |
@@ -130,6 +131,14 @@
 | [禁止] | 业务代码重复 declare 交换机/队列；自建 RedisTemplate/锁用法绕过框架抽象 |
 | [建议] | 提供 Noop/内存兜底实现保证未配置中间件可启动；扩展点面向接口 + 配置驱动替换 |
 | [建议] | 模块 README 同步更新（概述/快速开始/配置说明/核心组件） |
+| [必须] | 应用级 JSON 走 `JsonUtils`；Spring Bean 复用 Boot 唯一 `jacksonObjectMapper`，由 common customizer 统一配置，禁止 `new ObjectMapper()` 或再注册第二个 Primary ObjectMapper（总纲铁律 18 / 02 分册 2.8） |
+| [禁止] | 业务代码直接 import fastjson/Gson/Hutool JSON，或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外） |
+| [禁止] | Jackson 模块注册使用 `modules` 覆盖其它模块；必须使用 `modulesToInstall` |
+| [建议] | Dubbo/框架绑定/跨语言 SDK 例外在 MR 中说明并登记到 02 分册 2.8.2 |
+| [必须] | MQ 默认 `payloadFormat=json`，继续写 `payloadType`/`payloadFormat`/`contentType`；无 format 时 JSON 优先、JDK 兜底双读 |
+| [必须] | 内部序列化统一使用 common 类型化载荷信封（`TypedPayloadUtils`/`TypedPayloadTransformer`/`TypedPayloadRedisSerializer`/`CacheUtils`，线格式 `{type, payload}`）；非 final 类型与强制白名单（默认 `Long`/`long`）自动套信封，String 等基础 final 值保持 raw；HTTP/前端契约（`AjaxResult` 等）不挂载自动模块仅支持显式 `@TypedPayload`；禁止全局 default typing/`@JsonTypeInfo` 类级多态；旧数据读取兼容、容错用 `parseObjectOrMap`/`parseListOrMap` 写入 Map 兜底；第三方序列化调用同一入口 `TypedPayloadUtils.serialize/deserialize`（02 分册 2.8.4） |
+| [必须] | Redis 普通值序列化使用默认 `TypedPayloadRedisSerializer`（内部类型化序列化 profile，委托 `TypedPayloadUtils`）；HTTP/前端契约 mapper 不启用 default typing、不自动写入类型信息；String key 保持普通 JSON 字符串语义，非 String key 遵循内部信封策略 |
+| [禁止] | 将 `RedisMqRecorder`、DB 历史 Base64 格式切到统一 JSON；把 `IDataBridge` 与 bytes 序列化职责混用 |
 
 ## 7.8 后端 - Dubbo
 
@@ -202,6 +211,12 @@
 
 | 版本     | 时间 | 说明 |
 |--------|------|------|
+| 1.26.0 | 2026-12 | 7.7 新增 web 模块拆分检查项（`web-api` 契约聚合 + 五组 api/impl，禁止回退单体 `com.tbs:web`）；同步类型化载荷最终规则（强制白名单、统一 serialize/deserialize 入口、Redis 默认 `TypedPayloadRedisSerializer`）与全局文档 |
+| 1.25.0 | 2026-12 | 7.7 新增类型化载荷信封检查项：内部序列化 profile 自动处理非 final 类型（`{type,payload}`，排除 `@NoTypedPayload`/配置清单与前端契约）、禁止全局 default typing/类级多态注解、旧数据兼容与 Map 兜底（配合 02 分册 2.8.4） |
+| 1.24.2 | 2026-12 | 修正 7.7 Redis 检查项：不启用 default typing、不写入类型信息，停用 `tbs.json.*` 配置（配合总纲 1.15.2 / 02 分册 1.5.2） |
+| 1.24.1 | 2026-12 | 修正 7.7 JSON 检查项：复用 Boot 唯一 `jacksonObjectMapper`，禁止再注册 `@Primary tbsObjectMapper`；避免双 Primary 启动失败（配合总纲 1.15.1 / 02 分册 1.5.1） |
+| 1.24.0 | 2026-12 | 7.7 新增统一序列化入口检查项：MQ 默认 JSON 与双读、Redis 统一 ObjectMapper/@class 白名单、RedisMqRecorder/DB 历史格式/IDataBridge 例外禁止项（配合总纲 1.15.0 / 02 分册 2.8.3） |
+| 1.23.0 | 2026-12 | 7.7 新增 JSON 统一检查项：应用级 JSON 走 `JsonUtils`、Spring Bean 用 common `@Primary ObjectMapper`、禁止 fastjson/Gson/Hutool JSON 与 `new ObjectMapper()`、模块注册用 `modulesToInstall`、例外需书面登记（配合总纲铁律 18 / 02 分册 2.8） |
 | 1.22.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onPut` 与 `onGet` 一样禁止发布事件（同为同步缓存回调路径，发事件经 bridge 取审计主体再读写缓存导致无限递归），只能本地派发（配合 03 分册 1.19.0） |
 | 1.21.0 | 2026-12 | 7.5 缓存事件边界项追加 [必须]：`onGet` 禁止发布事件（经 RabbitMQ bridge 同步取审计主体再读缓存导致无限递归 `StackOverflowError`），只能本地派发；推翻 1.19.0 中 GET 走广播链的口径（配合 03 分册 1.18.0） |
 | 1.20.0 | 2026-12 | 7.5 新增缓存失效通知事件边界的 [必须] 检查项（真实清除后才发/静默不发/成功≠删到内容/未装配不发/禁止改发请求事件递归/value 不保型），配合 03 分册 3.4.3 第 8 条 |

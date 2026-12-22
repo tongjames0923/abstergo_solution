@@ -21,9 +21,19 @@ import java.util.Map;
 public class MqPayloadConverterRegistry {
 
     /**
-     * 默认负载格式：入参未显式声明 payloadFormat 时采用的格式，与 JDK 序列化转换器一致
+     * JSON 负载格式：默认格式，与 common 统一序列化入口一致
      */
-    public static final String DEFAULT_PAYLOAD_FORMAT = "jdk";
+    public static final String JSON_PAYLOAD_FORMAT = "json";
+
+    /**
+     * JDK 序列化负载格式：存量消息兼容读取使用
+     */
+    public static final String JDK_PAYLOAD_FORMAT = "jdk";
+
+    /**
+     * 默认负载格式：入参未显式声明 payloadFormat 时采用 JSON
+     */
+    public static final String DEFAULT_PAYLOAD_FORMAT = JSON_PAYLOAD_FORMAT;
 
     /**
      * 格式标识到转换器的路由表

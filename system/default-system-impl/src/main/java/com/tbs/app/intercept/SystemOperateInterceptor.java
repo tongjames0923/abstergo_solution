@@ -13,7 +13,7 @@ import com.tbs.logging.core.ILoggingContextResolver;
 import com.tbs.logging.form.LoggingRecordForm;
 import com.tbs.shared.pojo.entity.SystemOperateRecordEntity;
 import com.tbs.web.BaseController;
-import com.tbs.web.gate.intercept.IApiInvokeInterceptor;
+import com.tbs.web.context.intercept.IApiInvokeInterceptor;
 import jakarta.annotation.Resource;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;

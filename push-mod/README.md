@@ -233,6 +233,26 @@ public void notifyOrder(String orderNo) {
 - **完整留痕**：每次投递动作（含无目标场景 `NO_SUBSCRIBER`）均写一条 `DeliveryRecord`（messageId/topic/sessionId/transport/result/deliverTime/errorMessage）；
 - **死连接防护**：会话关闭时由注册表注销并清理全部 topic 订阅；心跳空闲超时（`HeartbeatMonitor`）统一判定，经 `ITransportAdapter.closeSession` 走完整主动关闭链（物理拆除 + 注销 + 订阅清理 + 断开拦截器，不依赖半开连接不可靠的事件回传）。
 
+### 集群广播模式（多实例部署）
+
+单机默认链路下，消息源、会话注册表与订阅表都是进程内结构，发布请求落在哪台实例就只在该实例投递。多实例部署需要开启集群广播：
+
+```yaml
+tbs:
+  push:
+    cluster:
+      enabled: true   # 开启后发布走 IPushMessageBroadcaster，缺失实现Bean时启动失败
+      async: true     # 广播事件是否异步交给订阅者处理
+```
+
+链路：`IPushEndpoint.publish` → 补齐消息标识/入库时间 → `IPushMessageBroadcaster.broadcast` → 经广播事件总线（如 RabbitMQ 扇出交换）送达全部实例 → 各实例订阅者反序列化 `PushMessage` 后调用 `IPushDispatcher.dispatch(message)` **只向本机会话投递**（不写消息源、不二次广播）。发布方自身同样通过自己的队列收到回环事件，因此不会漏投也不会重复投递；广播发射失败时实现可降级为本机直接投递。广播事件 `IEvent` 经 common 类型化载荷信封（`@TypedPayload`，线格式 `{type,payload}`）序列化，事件实现类需提供无参构造且字段可被 JSON 反序列化（`PushMessageEvent`/`PushSentEvent` 已提供无参构造）；详见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
+
+接入注意：
+
+- 复用 `@EnableTbsRabbitMqBroadcast` 时，广播队列名为 `{tbs.rabbitmq.queue-name}.{tbs.rabbitmq.context-id}.{tbs.node-id}`，因而是按业务上下文 + 实例隔离的独立队列；**`node-id` 由框架级顶层 `tbs.node-id` 配置，显式配置每台唯一；留空时按应用名+主机+端口自动生成稳定标识（重启不变，同机多实例以进程号区分）**；`context-id` 代表消费哪些业务、必填；
+- `tbs.push.cluster.enabled=false` 时不注册广播实现，保持消息源 + 即时分发的原有单机行为；
+- 该模式只解决“发布消息跨实例扇出”；SSE 的 `auth/connect/upload` 仍需保证落在持有会话的同一实例（由部署层路由决定），否则上行会因本机找不到 session 而失败。
+
 ## SSE 组合通道
 
 | 端点 | 方法 | 说明 |
@@ -256,6 +276,13 @@ public void notifyOrder(String orderNo) {
 | `grant-public-topics` | List | `[global.broadcast]` | 授权集的配置层来源：内置授权器无条件授予全部认证会话的公开主题模式（支持订阅侧通配） |
 | `memory-message-capacity` | int | `10000` | 内存消息源容量上限，满时淘汰最早消息 |
 | `memory-record-capacity` | int | `10000` | 内存投递记录容量上限，满时淘汰最早记录 |
+
+### `tbs.push.cluster.*`（PushClusterProperty）
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `false` | 是否开启集群广播；开启后发布走 `IPushMessageBroadcaster`，容器中无实现 Bean 时启动失败 |
+| `async` | boolean | `true` | 广播事件是否以异步模式投递订阅者（避免本机投递占用事件分发线程） |
 
 ### `tbs.push.dispatch.*`（PushDispatchProperty）
 
@@ -376,6 +403,7 @@ com.tbs.push                                  （push-api：协议规范层）
 ├── annotation/              @EnableTbsPush（启用入口，@Import(PushPackAutoRegister)）
 ├── api/
 │   ├── auth/                IPushAuthenticator / IPushTopicGranter（授权集SPI）/ IPushCredentialStore / AbstractPushCredentialStore
+│   ├── cluster/             IPushMessageBroadcaster（多实例集群广播 SPI）
 │   ├── frame/               IPushCodec（编解码 SPI）
 │   ├── session/             IConnectionSession / ISessionRegistry / ITopicRegistry / IUploadGuard（上行守卫SPI）/ ISubscriptionAuthorizer（订阅鉴权SPI）
 │   ├── transport/           ITransportAdapter（全链路能力契约）/ IPushEndpoint / IUpstreamListener
@@ -386,7 +414,7 @@ com.tbs.push                                  （push-api：协议规范层）
 │   ├── intercept/           IConnectionInterceptor（连接拦截扩展点，默认无校验）
 │   └── exception/           PushException + PushProtocolException / PushTransportException
 ├── config/                  PushPackAutoRegister / PushSupportConfig / 懒委托存储 /
-│   └── property/            PushProperty（tbs.push）、PushDispatchProperty（tbs.push.dispatch）
+│   └── property/            PushProperty（tbs.push）、PushDispatchProperty（tbs.push.dispatch）、PushClusterProperty（tbs.push.cluster）
 ├── constants/               PushFrameConstants（版本/传输/关闭原因）、PushSessionAttrConstants（会话属性键）、PushI18nConstant（i18n key）
 ├── model/                   PushFrame / PushMessage / DeliveryRecord / PushAuthForm / PushAuthResult /
 │                            PushCredential / FrameTypeEnum / ConnectionStateEnum / PushErrorCodeEnum /

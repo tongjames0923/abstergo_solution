@@ -3,7 +3,7 @@ package com.tbs.app.service.genericapi;
 import com.tbs.service.template.IServiceTemplate;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
-import com.tbs.web.genric.IApiInstancePreAuth;
+import com.tbs.web.generic.IApiInstancePreAuth;
 
 import java.util.List;
 

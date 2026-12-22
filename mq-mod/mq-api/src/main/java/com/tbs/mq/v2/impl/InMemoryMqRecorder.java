@@ -17,10 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -74,12 +71,12 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     private Long recorderId = DEFAULT_RECORDER_ID;
 
     /**
-     * 主记录存储：上下文ID → (messageId → 消息主记录VO)
+     * 主记录存储：上下文ID → (nodeId#messageId → 消息主记录VO)
      */
     private final Map<Long, Map<String, MqMessageIncomeVO<R, T>>> mainRecords = new ConcurrentHashMap<>();
 
     /**
-     * 失败留痕：上下文ID → (messageId → 最近一次失败异常)
+     * 失败留痕：上下文ID → (nodeId#messageId → 最近一次失败异常)
      */
     private final Map<Long, Map<String, Exception>> errorStore = new ConcurrentHashMap<>();
 
@@ -135,7 +132,8 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
                 log.debug("[MQ-v2] recorder.record reject blank messageId, scope={}", scopeKey(context));
                 continue;
             }
-            boolean isNew = store.putIfAbsent(vo.getMessageId(), vo) == null;
+            String recordKey = messageKey(context, vo.getMessageId());
+            boolean isNew = store.putIfAbsent(recordKey, vo) == null;
             if (isNew) {
                 created++;
             } else {
@@ -177,7 +175,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
                 scopeKey(context), messageId);
             return;
         }
-        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
+        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageKey(context, messageId));
         if (vo != null) {
             vo.setFlag(flag.getCode());
             log.debug("[MQ-v2] recorder.updateFlag to {}, scope={}, messageId={}", flag, scopeKey(context), messageId);
@@ -198,11 +196,12 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             log.debug("[MQ-v2] recorder.errorFlag skip, blank messageId, scope={}", scopeKey(context));
             return;
         }
-        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
+        String recordKey = messageKey(context, messageId);
+        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(recordKey);
         if (vo != null) {
             vo.setFlag(MqMessageStatusEnum.FAILED.getCode());
         }
-        errorStoreOf(context).put(messageId, e);
+        errorStoreOf(context).put(recordKey, e);
         log.debug("[MQ-v2] recorder.errorFlag to FAILED, scope={}, messageId={}, error={}", scopeKey(context), messageId,
             e == null ? null : e.getClass().getName());
     }
@@ -220,9 +219,32 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         }
         List<MqConsumeVO<T>> ledger =
             consumeLedgers.computeIfAbsent(scopeKey(context), k -> new CopyOnWriteArrayList<>());
-        ledger.addAll(record);
-        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", record.size(),
+        Set<String> existing = new HashSet<>();
+        for (MqConsumeVO<T> row : ledger) {
+            if (row != null) {
+                existing.add(consumeIdentity(row));
+            }
+        }
+        List<MqConsumeVO<T>> fresh = new ArrayList<>();
+        for (MqConsumeVO<T> row : record) {
+            if (row != null && existing.add(consumeIdentity(row))) {
+                fresh.add(row);
+            }
+        }
+        ledger.addAll(fresh);
+        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", fresh.size(),
             scopeKey(context), ledger.size());
+    }
+
+    /**
+     * 构造台账三元业务身份键（contextId + nodeId + messageId）
+     *
+     * @param row 台账行
+     * @return 身份键字符串
+     */
+    private String consumeIdentity(MqConsumeVO<T> row) {
+        return (row.getContextId() == null ? "" : row.getContextId()) + "#"
+            + (row.getNodeId() == null ? "" : row.getNodeId()) + "#" + row.getMessageId();
     }
 
     /**
@@ -238,7 +260,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             log.debug("[MQ-v2] recorder.get skip, blank messageId, scope={}", scopeKey(context));
             return null;
         }
-        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageId);
+        MqMessageIncomeVO<R, T> vo = mainStoreOf(context).get(messageKey(context, messageId));
         log.debug("[MQ-v2] recorder.get {}, scope={}, messageId={}", vo == null ? "miss" : "hit", scopeKey(context),
             messageId);
         return vo;
@@ -324,6 +346,18 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     private Long scopeKey(IMqContext<R, T> context) {
         Long id = context == null ? null : context.getContextId();
         return id == null ? NULL_SCOPE : id;
+    }
+
+    /**
+     * 主记录内层键：nodeId#messageId（contextId 已由外层作用域隔离）
+     *
+     * @param context   当前上下文
+     * @param messageId 消息ID
+     * @return 内层键
+     */
+    private String messageKey(IMqContext<R, T> context, String messageId) {
+        String nodeId = context == null ? null : context.getNodeId();
+        return (nodeId == null ? "" : nodeId) + "#" + messageId;
     }
 
     /**

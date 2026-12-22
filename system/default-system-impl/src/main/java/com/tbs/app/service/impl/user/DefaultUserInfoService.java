@@ -15,14 +15,13 @@ import com.tbs.shared.pojo.entity.SystemUserExternalIdentityEntity;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.web.exception.SimpleAuthException;
 import com.tbs.web.security.user.IUserInfoService;
+import jakarta.annotation.Resource;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import jakarta.annotation.Resource;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tbs.app.vo.DepartmentInfoVO.convertToDepartmentVOs;
-import com.tbs.app.constant.SystemI18nConstant;
 
 /**
  * 默认用户信息服务

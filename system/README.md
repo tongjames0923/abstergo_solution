@@ -4,7 +4,7 @@
 
 System 模块（`com.tbs:system`）是平台的系统管理组件，提供用户/组织/角色权限、令牌与登录会话、应用版本管理、泛化 API、动态视图、功能开关、操作审计与数据权限等能力。
 
-模块**不含安全框架实现**：认证鉴权的骨架（过滤器、令牌签发抽象、认证提供者契约）位于 `web` 模块，本模块按其 SPI 提供默认落地（`IUserInfoService`、`ITokenIssuanceCenter`、`IPasswordEncrypt`、`IUserLoginInfoService` 等实现）。
+模块**不含安全框架实现**：认证鉴权的骨架（过滤器、令牌签发抽象、认证提供者契约）位于 `web-security-api`/`web-security-impl` 等 web 子模块，本模块按其 SPI 提供默认落地（`IUserInfoService`、`ITokenIssuanceCenter`、`IPasswordEncrypt`、`IUserLoginInfoService` 等实现）。
 
 | 子模块 | artifactId | 职责 | 依赖 |
 |--------|------------|------|------|
@@ -96,7 +96,7 @@ tbs:
 
 用户详情模型 `DefaultSystemUserDetails` 实现 `ISystemUserDetails`（继承 Spring Security `UserDetails`）：携带部门列表、当前部门（切换时校验归属）、角色组权限集合（`DefaultGrantedAuthority`），并标注 `@CacheTransform` 以便缓存还原。
 
-`DefaultUserInfoService` 实现 `web` 模块的 `IUserInfoService#loadUserInfoByUniqueKey`：按用户名查用户 → 按 `SystemUserStatusEnum` 映射 Spring Security 账户状态（ACTIVE=可用、LOCKED=锁定、INACTIVE=禁用）→ 装配角色组权限与部门。
+`DefaultUserInfoService` 实现 `web-security-api` 的 `IUserInfoService#loadUserInfoByUniqueKey`：按用户名查用户 → 按 `SystemUserStatusEnum` 映射 Spring Security 账户状态（ACTIVE=可用、LOCKED=锁定、INACTIVE=禁用）→ 装配角色组权限与部门。
 
 ### 2. 角色与权限（RBAC 三层模型）
 
@@ -108,7 +108,7 @@ tbs:
 
 角色分两类（`SystemRoleTypeEnum`）：
 
-- **API_ROLE**：接口权限，由 `PreAuthUtils.hasPermission("xxx")` 校验（配合 web 模块的 `@PreAuth` 类注解使用）；
+- **API_ROLE**：接口权限，由 `PreAuthUtils.hasPermission("xxx")` 校验（配合 `web-security-api` 的 `@PreAuth` 类注解使用）；
 - **DATA_ROLE**：数据权限，携带 `dataScope`（`SystemDataScopeEnum`：`ALL` / `DEPT` / `SELF`），由 `DataPermissionIntercepter` 消费。
 
 `PreAuthUtils`（`@Component` + 静态门面）：
@@ -133,12 +133,12 @@ tbs:
 
 | 组件 | 说明 |
 |------|------|
-| `DefaultTokenSignCenter` | 继承 web 模块 `AbstractTokenIssuanceCenter`，令牌落库 `SystemTokenEntity`；`createModel` 用雪花 ID 生成 token 串并记录 MAC/IP；查询限定 28 天内；`getTokenByToken` 走 `@Cacheable(TOKEN_CACHE)` + `@ExpireOn(5min)`，`setTokenStatus` 主动 evict |
+| `DefaultTokenSignCenter` | 继承 `web-security-api` 的 `AbstractTokenIssuanceCenter`，令牌落库 `SystemTokenEntity`；`createModel` 用雪花 ID 生成 token 串并记录 MAC/IP；查询限定 28 天内；`getTokenByToken` 走 `@Cacheable(TOKEN_CACHE)` + `@ExpireOn(5min)`，`setTokenStatus` 主动 evict |
 | `DefaultUserLoginInfoService` | 继承 `AbstractUserLoginInfoService`：登录信息落库 `SystemLoginInfoEntity`，含会话列表查询、用户详情置换、登出清理；缓存仅存非空结果（防穿透膨胀），28 天时间窗 |
 | `DefaultSystemTokenService` | 令牌 CRUD（继承 shared 模板） |
 | `CookieRefreshTokenService` | 刷新令牌的 Cookie 形式实现（`IRefreshTokenService`） |
 
-认证入口由 `web` 模块提供，`DefaultAppConfig` 装配默认实现：
+认证入口由 `web-security-impl`/`web-context-impl` 等 web 子模块提供，`DefaultAppConfig` 装配默认实现：
 
 - `IUsernamePasswordAccessTokenProvider` → `DefaultUserPasswordAccessTokenProvider`（用户名密码登录）；
 - `IRefreshAccessTokenProvider` → `DefaultRefreshAccessTokenProvider`（容器中存在 `IRefreshTokenService` 时装配）；
@@ -147,7 +147,7 @@ tbs:
 
 ### 5. 操作日志（SystemOperateInterceptor）
 
-实现 web 模块 `IApiInvokeInterceptor`，在控制器方法调用前后记录审计：
+实现 `web-context-api` 的 `IApiInvokeInterceptor`，在控制器方法调用前后记录审计：
 
 - `supports()`：方法或类上标注 `@NoLog` 则跳过；
 - `beforeInvoke`：记录操作类型（`类名.方法名`）、IP、HTTP 方法、URI、时间、操作描述（`BaseController.getBusinessName()`）、操作用户（未登录记 `NULL USERNAME:IP`）、参数 JSON；
@@ -164,7 +164,7 @@ tbs:
 
 ### 7. 泛化 API（IGenericApiService）
 
-动态注册 API 配置（`SystemGenericApiEntity`）：`getByApiId` / `enableApi` / `disableApi` / `getAllAvaliablePreAuthList`。预认证策略（web 模块 `IApiInstancePreAuth`）内置三种：`SuperAdminPreAuth`（超管）、`AccountActivePreAuth`（账户激活）、`DeveloperPreAuth`（开发者）。
+动态注册 API 配置（`SystemGenericApiEntity`）：`getByApiId` / `enableApi` / `disableApi` / `getAllAvaliablePreAuthList`。预认证策略（`web-generic-api` 的 `IApiInstancePreAuth`）内置三种：`SuperAdminPreAuth`（超管）、`AccountActivePreAuth`（账户激活）、`DeveloperPreAuth`（开发者）。
 
 ### 8. 动态视图（IViewService）
 
@@ -209,7 +209,7 @@ List<SystemFeatureFlagVO> all = featureFlagService.listAllSystemFeatureFlags();
 
 ### 13. CRUD 控制器基类（system-api）
 
-`AbstractCrudController<T, K, Q extends IQueryCriteria>`（继承 web 模块 `BaseController`）提供 `get` / `save` / `delete` / `query(criteria, pageNum, pageSize)` 四个方法，返回统一 `AjaxResult`，消息走 i18n（`SystemApiI18nConstant.CRUD_SAVE_SUCCESS` 等）。子类实现 `getService()` 并在控制器中暴露映射即可。
+`AbstractCrudController<T, K, Q extends IQueryCriteria>`（继承 `web-result-api` 的 `BaseController`）提供 `get` / `save` / `delete` / `query(criteria, pageNum, pageSize)` 四个方法，返回统一 `AjaxResult`，消息走 i18n（`SystemApiI18nConstant.CRUD_SAVE_SUCCESS` 等）。子类实现 `getService()` 并在控制器中暴露映射即可。
 
 ### 14. 事件订阅与动作绑定服务
 
@@ -315,7 +315,7 @@ public class CustomUserService extends SimpleSystemUserServiceImpl {
 
 ### 自定义操作日志
 
-实现 web 模块 `IApiInvokeInterceptor` 并注册为 Bean（与 `SystemOperateInterceptor` 并存），或用 `@NoLog` 标注无需记录的方法/类。
+实现 `web-context-api` 的 `IApiInvokeInterceptor` 并注册为 Bean（与 `SystemOperateInterceptor` 并存），或用 `@NoLog` 标注无需记录的方法/类。
 
 ## 使用注意事项
 
