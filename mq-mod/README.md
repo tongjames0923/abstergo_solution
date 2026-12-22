@@ -113,8 +113,8 @@
 
 | 层 | 承载方法 | 身份键 | 状态 | 职责 |
 |----|----------|--------|------|------|
-| 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | contextId + messageId | RECEIVED → PROCESSED / FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
-| 消费台账 | 会话 `recordConsume` | contextId + messageId + consumeId | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
+| 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | contextId + nodeId + messageId（三元业务身份键） | RECEIVED → PROCESSED / FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
+| 消费台账 | 会话 `recordConsume` | contextId + nodeId + messageId（三元业务身份键，写入前判重；consumeId 细分同一消息的多消费者行） | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
 | 发送记录 | `updateSend` / `getSend` | messageId（不带上下文作用域） | SENT / SEND_FAILED（投递后记录结果，无预建档） | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
 
 - 主记录 **PROCESSED = 分发完成，不等于全员消费成功**；单消费者失败只留 FAIL 台账，不中断其他消费者、不改变主记录终态。
@@ -151,7 +151,7 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 | 实现 | 契约 | 要点 |
 |------|------|------|
 | `InMemoryMqRecorder` | `IMqRecorder` | 主记录按 `contextId` 作用域隔离；`record` 以 `putIfAbsent` 幂等去重（重复 messageId 保留首条仍回成功，空 messageId 拒收）；`openSession` 返回内存会话（写入暂存至 commit 统一生效、rollback 丢弃未提交写入）；发送记录 `updateSend` 直接写入/覆盖最新结果，`getSend` 读时按保留期淘汰（SEND_FAILED 7 天，SENT 3 天） |
-| `InMemoryMqMessageMonopolizer` | `IMqMessageMonopolizer` | 以 `contextId#messageId` 为占有键，并发 Set 原子 `add` 实现进程内单飞互斥 |
+| `InMemoryMqMessageMonopolizer` | `IMqMessageMonopolizer` | 以 `contextId#nodeId#messageId` 三元为占有键，并发 Set 原子 `add` 实现进程内单飞互斥 |
 | `InMemoryConsumerRegistry` | `IConsumerRegistry` | 以负载 Class 为路由键，`CopyOnWriteArrayList` 承载多消费者，未注册回空集合 |
 
 自检 `InMemoryImplTest` 覆盖建档 / 去重 / 作用域隔离 / 单飞互斥 / 路由增删。
@@ -279,7 +279,7 @@ public void publish(MyEvent event) {
 4. **重试扫描与回灌尚未落地**：FAILED/FAIL 记录的自动重放是规划中的独立组件（不内嵌于记录层），当前版本消费失败仅留痕。
 5. **发送记录仅留痕**：无补发、无扫描枚举接口，SENT 不代表 broker 确认；补发/对账组件接入前，发送失败需由业务侧自行处理。
 6. **消费者不得触碰厂商确认**：`consume(T)` 只收负载、不给 context，ack/nak 语义止于传输层，这是"消费环节无厂商确认"原则的结构性保证。
-7. **`consumeId` 全局唯一规划**：台账以 `messageId + consumeId` 为身份键，同一负载类型内新增消费者须分配不冲突的 id。
+7. **`consumeId` 全局唯一规划**：台账以 `contextId + nodeId + messageId` 为三元身份键，consumeId 细分同一消息的多消费者行，同一负载类型内新增消费者须分配不冲突的 id。
 
 ## 包结构
 

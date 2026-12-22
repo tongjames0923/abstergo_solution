@@ -71,7 +71,7 @@ public class InMemoryMqMessageMonopolizer implements IMqMessageMonopolizer {
     }
 
     /**
-     * 构造占有键：上下文ID 与 messageId 组合，隔离不同队列下同 ID 的归属
+     * 构造占有键：contextId + nodeId + messageId 三元，隔离不同业务/实例下同名消息的归属
      *
      * @param context   当前上下文
      * @param messageId 消息ID
@@ -79,6 +79,7 @@ public class InMemoryMqMessageMonopolizer implements IMqMessageMonopolizer {
      */
     private static String buildKey(IMqContext<?, ?> context, String messageId) {
         Long contextId = context == null ? 0L : context.getContextId();
-        return contextId + "#" + messageId;
+        String nodeId = context == null ? null : context.getNodeId();
+        return contextId + "#" + (nodeId == null ? "" : nodeId) + "#" + messageId;
     }
 }
