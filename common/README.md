@@ -582,7 +582,7 @@ private IDataDicService dataDicService;
 
 ### 14. 类型化载荷信封（TypedPayload）
 
-项目内部序列化统一的多态能力：协议核心包 `com.tbs.common.data.envelope` 不依赖任何 JSON 库，具体序列化通过 `ITypedPayloadFormat` SPI 适配（当前 Jackson 适配位于 `com.tbs.common.data.envelope.jackson`，经 `META-INF/services` 注册）。不启用全局 Jackson default typing，也不使用 `@JsonTypeInfo` 类级多态。
+项目内部序列化统一的多态能力：协议核心包 `com.tbs.common.data.envelope` 不依赖任何 JSON 库，具体序列化通过 `ITypedPayloadFormat` SPI 适配（当前 Jackson 适配位于 `com.tbs.common.data.envelope.jackson`，经 `META-INF/services` 注册）。不启用全局 Jackson default typing，也不使用 `@JsonTypeInfo` 类级多态。完整设计、规则与接入说明见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 线格式：
 
@@ -597,11 +597,20 @@ private IDataDicService dataDicService;
 | --- | --- | --- |
 | 协议核心 | `TypedPayloadEnvelope` / `ITypedPayloadFormat` / `TypedPayloadUtils` / `TypedPayloadTransformer` | 信封模型、序列化适配 SPI、统一编解码与内部 `ITransformer` 实现（序列化无关） |
 | 类型解析 SPI | `IPayloadTypeResolver` / `SimplePayloadTypeResolver` | 默认按 FQCN 解析，可注册同类型 Bean 替换为白名单/注册表 |
-| 自动信封策略 | `ITypedPayloadPolicy` / `SimpleTypedPayloadPolicy` / `NoTypedPayload` | 默认所有非 final 类型自动套信封；`@NoTypedPayload`（类型/字段）、`tbs.typed-payload.excluded-types` / `excluded-packages` 排除；`AjaxResult` 已默认标注排除 |
+| 自动信封策略 | `ITypedPayloadPolicy` / `SimpleTypedPayloadPolicy` / `NoTypedPayload` | 默认所有非 final 类型自动套信封；`@NoTypedPayload`（类型/字段）、`tbs.typed-payload.excluded-types` / `excluded-packages` 排除；`tbs.typed-payload.forced-types` 指定强制信封的基础类型白名单（内置默认 `Long`/`long`）；`AjaxResult` 已默认标注排除 |
 | Jackson 适配 | `com.tbs.common.data.envelope.jackson` | `@TypedPayload`（显式字段信封）、`TypedPayloadAutoModule`（内部 profile 自动信封）、`JacksonTypedPayloadFormat`（独立 profile mapper） |
-| 编码 | `TypedPayloadUtils.encode` / `toJSONBytes` / `toJSONString` | 载荷 → 信封/JSON（集合/Map 非 final 元素递归套信封） |
+| 编码 | `TypedPayloadUtils.encode` / `toJSONBytes` / `toJSONString` | 载荷 → 信封/JSON（集合/Map 非 final 或强制白名单元素递归套信封，String 等 raw 值不包装） |
+| 统一序列化（第三方推荐） | `TypedPayloadUtils.serialize` / `serializeToString` / `deserialize` / `deserializeOrMap` | 与内部 `jsonTransformer`/Redis/MQ 完全一致：非 final 或强制白名单套信封，String 等 raw；读取兼容信封与旧普通 JSON、失败 Map 兜底返回 null |
 | 严格解码 | `TypedPayloadUtils.parseObject(envelope/bytes/json, expectedType)` | 校验类型为非空具体类且可赋值给 `expectedType`，兼容旧普通 JSON，失败按系统错误断言抛出 |
 | 宽松读取（推荐） | `TypedPayloadUtils.parseObjectOrMap(bytes/json[, expectedType], dataMap)` / `parseListOrMap(bytes/json, dataList)` | 成功还原返回对象/列表；未传类型、类型不可用、绑定失败或旧数据无法还原时把数据写入传入 Map/List 容器（`putAll`，不主动清空），主返回 `null` |
+
+使用示例（第三方简单调用，与内部序列化一致）：
+
+```java
+byte[] bytes = TypedPayloadUtils.serialize(payload);
+String json = TypedPayloadUtils.serializeToString(payload);
+Payload restored = TypedPayloadUtils.deserialize(bytes, Payload.class);
+```
 
 使用示例（宽松读取，容错降级 Map）：
 

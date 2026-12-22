@@ -91,6 +91,40 @@ public final class TypedPayloadUtils {
     }
 
     /**
+     * 统一序列化入口（内部类型化序列化 profile，第三方推荐调用）
+     * <p>
+     * 与默认 {@code jsonTransformer}、Redis 值序列化器、MQ 负载序列化共用同一套策略：
+     * 非 final 对象或强制白名单类型（默认 Long）写为类型化信封，String 等基础 final 值保持普通 JSON。
+     * </p>
+     *
+     * @param value 待序列化对象，可为空
+     * @return 序列化字节，值为空或失败返回 {@code null}
+     */
+    public static byte[] serialize(Object value) {
+        if (value == null) {
+            return null;
+        }
+        ITypedPayloadFormat format = requireFormat();
+        Class<?> valueClass = value.getClass();
+        ITypedPayloadPolicy policy = getPolicy();
+        if (policy.shouldEnvelope(valueClass) || policy.isForcedType(valueClass)) {
+            return format.serializeEnvelope(encode(value));
+        }
+        return format.serializePlain(value);
+    }
+
+    /**
+     * 统一序列化入口（字符串形态）
+     *
+     * @param value 待序列化对象，可为空
+     * @return UTF-8 JSON 字符串，值为空或失败返回 {@code null}
+     */
+    public static String serializeToString(Object value) {
+        byte[] bytes = serialize(value);
+        return bytes == null ? null : new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /**
      * 严格模式：从类型化信封还原目标类型对象
      *
      * @param envelope     类型化信封
@@ -175,6 +209,126 @@ public final class TypedPayloadUtils {
             return plain;
         }
         return assertMapFallback(format.parsePlainMap(json), expectedType);
+    }
+
+    /**
+     * 统一反序列化入口（内部类型化序列化 profile，第三方推荐调用）
+     * <p>
+     * 信封优先按目标类型严格还原；无法还原时若目标类型可承载 Map 则回退 Map，再尝试旧普通 JSON 解析；
+     * 全部失败返回 {@code null}，不抛业务断言异常。
+     * </p>
+     *
+     * @param bytes 序列化字节
+     * @return 还原后的对象，无法还原返回 {@code null}
+     */
+    public static Object deserialize(byte[] bytes) {
+        return deserialize(bytes, Object.class);
+    }
+
+    /**
+     * 统一反序列化入口（内部类型化序列化 profile，第三方推荐调用）
+     *
+     * @param bytes        序列化字节
+     * @param expectedType 期望的目标类型
+     * @param <T>          目标类型泛型
+     * @return 还原后的对象，无法还原返回 {@code null}
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T deserialize(byte[] bytes, Class<T> expectedType) {
+        if (bytes == null || bytes.length == 0 || expectedType == null) {
+            return null;
+        }
+        ITypedPayloadFormat format = requireFormat();
+        try {
+            TypedPayloadEnvelope envelope = format.decodeEnvelope(bytes);
+            if (envelope != null) {
+                try {
+                    return parseObject(envelope, expectedType);
+                } catch (Exception e) {
+                    log.debug("类型化信封还原失败，尝试 Map 兜底: type={}, target={}", envelope.getType(),
+                        expectedType.getName(), e);
+                    if (expectedType.isAssignableFrom(LinkedHashMap.class)) {
+                        Map<String, Object> fallback = new LinkedHashMap<>();
+                        parseObjectOrMap(bytes, expectedType, fallback);
+                        if (fallback.isEmpty()) {
+                            return null;
+                        }
+                        try {
+                            Object result = format.convertPayload(fallback, expectedType);
+                            if (result != null) {
+                                return (T)result;
+                            }
+                        } catch (Exception convertError) {
+                            log.debug("类型化信封 Map 兜底转换失败: target={}", expectedType.getName(), convertError);
+                        }
+                        if (expectedType.isInstance(fallback)) {
+                            return (T)fallback;
+                        }
+                    }
+                    return null;
+                }
+            }
+            T plain = format.parsePlain(bytes, expectedType);
+            if (plain != null) {
+                return plain;
+            }
+            Map<String, Object> plainMap = format.parsePlainMap(bytes);
+            if (plainMap != null && expectedType.isAssignableFrom(LinkedHashMap.class)) {
+                return (T)plainMap;
+            }
+            return null;
+        } catch (Exception e) {
+            log.debug("类型化载荷反序列化失败: target={}", expectedType.getName(), e);
+            return null;
+        }
+    }
+
+    /**
+     * 统一反序列化入口（JSON 字符串形态）
+     *
+     * @param json JSON 字符串
+     * @return 还原后的对象，无法还原返回 {@code null}
+     */
+    public static Object deserialize(String json) {
+        return deserialize(json == null ? null : json.getBytes(StandardCharsets.UTF_8), Object.class);
+    }
+
+    /**
+     * 统一反序列化入口（JSON 字符串形态）
+     *
+     * @param json         JSON 字符串
+     * @param expectedType 期望的目标类型
+     * @param <T>          目标类型泛型
+     * @return 还原后的对象，无法还原返回 {@code null}
+     */
+    public static <T> T deserialize(String json, Class<T> expectedType) {
+        return deserialize(json == null ? null : json.getBytes(StandardCharsets.UTF_8), expectedType);
+    }
+
+    /**
+     * 统一反序列化入口（宽松模式，与 {@link #parseObjectOrMap} 等价）
+     *
+     * @param bytes        序列化字节
+     * @param expectedType 期望的目标类型
+     * @param dataMap      降级数据承载容器，可为空
+     * @param <T>          目标类型泛型
+     * @return 还原后的目标对象；降级时返回 {@code null}
+     */
+    public static <T> T deserializeOrMap(byte[] bytes, Class<T> expectedType, Map<String, Object> dataMap) {
+        return parseObjectOrMap(bytes, expectedType, dataMap);
+    }
+
+    /**
+     * 统一反序列化入口（宽松模式，与 {@link #parseObjectOrMap} 等价）
+     *
+     * @param json         JSON 字符串
+     * @param expectedType 期望的目标类型
+     * @param dataMap      降级数据承载容器，可为空
+     * @param <T>          目标类型泛型
+     * @return 还原后的目标对象；降级时返回 {@code null}
+     */
+    public static <T> T deserializeOrMap(String json, Class<T> expectedType, Map<String, Object> dataMap) {
+        return parseObjectOrMap(json, expectedType, dataMap);
     }
 
     /**
