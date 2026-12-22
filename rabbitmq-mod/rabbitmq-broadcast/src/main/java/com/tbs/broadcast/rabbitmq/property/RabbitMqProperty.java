@@ -19,6 +19,17 @@ import java.util.UUID;
 @ConfigurationProperties("tbs.rabbitmq")
 @Data
 public class RabbitMqProperty {
+
+    /**
+     * v2消费上下文ID基准值：未显式配置时按 nodeId 派生多实例作用域
+     */
+    private static final long BASE_CONTEXT_ID = 20010L;
+
+    /**
+     * v2消费上下文ID派生范围：nodeId 哈希偏移量上限，避免长整型溢出
+     */
+    private static final long CONTEXT_ID_NODE_RANGE = 100000L;
+
     /**
      * 交换机名称
      */
@@ -45,9 +56,10 @@ public class RabbitMqProperty {
     private String nodeId;
 
     /**
-     * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例时必须各不相同
+     * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例必须各不相同。
+     * 默认按 nodeId 派生，显式配置时以配置值为准（需自行保证实例间不同）。
      */
-    private Long contextId = 20010L;
+    private Long contextId;
 
     /**
      * v2记录器ID：广播上下文声明使用的记录器，默认 DB 记录器ID 10003，需与容器内 IMqRecorder Bean 的记录器ID一致
@@ -87,6 +99,18 @@ public class RabbitMqProperty {
 		if (nodeId == null || nodeId.trim().isEmpty()) {
 			nodeId = UUID.randomUUID().toString();
 		}
+	}
+
+	/**
+	 * 广播上下文ID：显式配置优先，未配置时按 nodeId 派生，保证多实例作用域隔离
+	 *
+	 * @return 上下文ID
+	 */
+	public Long getContextId() {
+		if (contextId != null) {
+			return contextId;
+		}
+		return BASE_CONTEXT_ID + Math.abs(nodeId.hashCode() % CONTEXT_ID_NODE_RANGE);
 	}
 
 }
