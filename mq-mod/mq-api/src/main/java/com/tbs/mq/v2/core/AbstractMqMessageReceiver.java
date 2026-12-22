@@ -148,10 +148,11 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
             }
             try {
                 var messageVO = assembleMessageVO(message);
+                messageVO.setNodeId(context.getNodeId());
                 validateMessageVo(messageVO);
                 pendingVos.add(messageVO);
             } catch (Exception e) {
-                log.error("[MQ-v2] assemble/validate vo failed, will nak, contextId={}", contextId, e);
+                log.error("[MQ-v2] assemble/validate vo failed, will nak, contextId={}, error={}", contextId, e);
                 nakMsgs.add(message);
             }
         }
@@ -168,7 +169,7 @@ public abstract class AbstractMqMessageReceiver<R, T extends Serializable> imple
             for (MqMessageIncomeVO<R, T> messageVO : pendingVos) {
                 var record = resultMap.get(messageVO.getMessageId());
                 if (record == null || !record.isSuccess()) {
-                    log.warn("[MQ-v2] record failed or absent, will nak, contextId={}, messageId={}", contextId,
+                    log.warn("[MQ-v2] record failed or absent, will nak, contextId={}, messageId={}, error={}", contextId,
                         messageVO.getMessageId(), record == null ? null : record.getException());
                     nakMsgs.add(messageVO.getRawMessage());
                     continue;

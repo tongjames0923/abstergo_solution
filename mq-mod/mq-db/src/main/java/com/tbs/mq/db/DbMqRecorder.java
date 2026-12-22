@@ -140,7 +140,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 批量建档：按 contextId + messageId 判存实现幂等去重，缺席项在一个事务内批量插入，逐条返回建档结果
+     * 批量建档：按 contextId + nodeId + messageId 三元判存实现幂等去重，缺席项在一个事务内批量插入，逐条返回建档结果
      *
      * @param context  建档归属的消费上下文（队列级作用域）
      * @param messages 待建档的消息VO批次
@@ -154,6 +154,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return results;
         }
         Long contextId = scopeKey(context);
+        String nodeId = context.getNodeId();
         Map<String, MqMessageIncomeVO<R, T>> uniqueMessages = new LinkedHashMap<>();
         for (MqMessageIncomeVO<R, T> vo : messages) {
             MqRecordVO<T> result = new MqRecordVO<>();
@@ -176,7 +177,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         }
         Map<String, Exception> failed = new HashMap<>();
         try {
-            Set<String> existing = queryExistingMessageIds(contextId, uniqueMessages.keySet());
+            Set<String> existing = queryExistingMessageIds(contextId, nodeId, uniqueMessages.keySet());
             List<MqMessageRecordEntity> toInsert = new ArrayList<>();
             Date now = new Date();
             for (Map.Entry<String, MqMessageIncomeVO<R, T>> entry : uniqueMessages.entrySet()) {
@@ -184,7 +185,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
                     continue;
                 }
                 try {
-                    toInsert.add(toMessageEntity(contextId, entry.getValue(), now));
+                    toInsert.add(toMessageEntity(contextId, nodeId, entry.getValue(), now));
                 } catch (Exception e) {
                     failed.put(entry.getKey(), e);
                 }
@@ -245,16 +246,19 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return null;
         }
         Long contextId = scopeKey(context);
-        MqMessageRecordEntity record = findMessageRecord(contextId, messageId);
+        String nodeId = context.getNodeId();
+        MqMessageRecordEntity record = findMessageRecord(contextId, nodeId, messageId);
         if (record == null) {
-            log.debug("[MQ-v2] db recorder.get miss, contextId={}, messageId={}", contextId, messageId);
+            log.debug("[MQ-v2] db recorder.get miss, contextId={}, nodeId={}, messageId={}", contextId, nodeId,
+                messageId);
             return null;
         }
         T payload = decodeObject(record.getPayload(), "payload");
         Map<String, String> headers = decodeObject(record.getHeaders(), Map.class.getName());
         MqMessageIncomeVO<R, T> vo = MqMessageIncomeVO.<R, T>builder().messageId(record.getMessageId())
-            .businessId(record.getBusinessId()).payload(payload).headers(headers).flag(record.getFlag()).build();
-        log.debug("[MQ-v2] db recorder.get hit, contextId={}, messageId={}", contextId, messageId);
+            .nodeId(record.getNodeId()).businessId(record.getBusinessId()).payload(payload).headers(headers)
+            .flag(record.getFlag()).build();
+        log.debug("[MQ-v2] db recorder.get hit, contextId={}, nodeId={}, messageId={}", contextId, nodeId, messageId);
         return vo;
     }
 
@@ -383,9 +387,11 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return;
         }
         Long contextId = scopeKey(context);
-        MqMessageRecordEntity record = findMessageRecord(contextId, messageId);
+        String nodeId = context.getNodeId();
+        MqMessageRecordEntity record = findMessageRecord(contextId, nodeId, messageId);
         if (record == null) {
-            log.debug("[MQ-v2] db recorder.updateFlag miss, contextId={}, messageId={}", contextId, messageId);
+            log.debug("[MQ-v2] db recorder.updateFlag miss, contextId={}, nodeId={}, messageId={}", contextId, nodeId,
+                messageId);
             return;
         }
         MqMessageRecordEntity update = new MqMessageRecordEntity();
@@ -393,8 +399,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         update.setFlag(flag.getCode());
         update.setUpdateTime(new Date());
         int affected = messageRecordMapper.updateByPrimaryKeySelective(update);
-        log.debug("[MQ-v2] db recorder.updateFlag to {}, contextId={}, messageId={}, affected={}", flag, contextId,
-            messageId, affected);
+        log.debug("[MQ-v2] db recorder.updateFlag to {}, contextId={}, nodeId={}, messageId={}, affected={}", flag,
+            contextId, nodeId, messageId, affected);
     }
 
     /**
@@ -410,9 +416,11 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return;
         }
         Long contextId = scopeKey(context);
-        MqMessageRecordEntity record = findMessageRecord(contextId, messageId);
+        String nodeId = context.getNodeId();
+        MqMessageRecordEntity record = findMessageRecord(contextId, nodeId, messageId);
         if (record == null) {
-            log.debug("[MQ-v2] db recorder.errorFlag miss, contextId={}, messageId={}", contextId, messageId);
+            log.debug("[MQ-v2] db recorder.errorFlag miss, contextId={}, nodeId={}, messageId={}", contextId, nodeId,
+                messageId);
             return;
         }
         MqMessageRecordEntity update = new MqMessageRecordEntity();
@@ -421,8 +429,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         update.setErrorMessage(summarizeException(e));
         update.setUpdateTime(new Date());
         int affected = messageRecordMapper.updateByPrimaryKeySelective(update);
-        log.debug("[MQ-v2] db recorder.errorFlag to FAILED, contextId={}, messageId={}, affected={}, error={}",
-            contextId, messageId, affected, e == null ? null : e.getClass().getName());
+        log.debug("[MQ-v2] db recorder.errorFlag to FAILED, contextId={}, nodeId={}, messageId={}, affected={}, error={}",
+            contextId, nodeId, messageId, affected, e == null ? null : e.getClass().getName());
     }
 
     /**
@@ -475,16 +483,18 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 按 contextId + messageId 查询主记录（重复行场景按创建时间、主键倒序取首行）
+     * 按 contextId + nodeId + messageId 查询主记录（重复行场景按创建时间、主键倒序取首行）
      *
      * @param contextId 上下文作用域
+     * @param nodeId    节点ID
      * @param messageId 消息ID
      * @return 主记录实体，不存在返回 null
      */
-    private MqMessageRecordEntity findMessageRecord(Long contextId, String messageId) {
+    private MqMessageRecordEntity findMessageRecord(Long contextId, String nodeId, String messageId) {
         var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query()
             .where()
             .equal(MqMessageRecordEntity::getContextId, contextId)
+            .equal(MqMessageRecordEntity::getNodeId, nodeId)
             .equal(MqMessageRecordEntity::getMessageId, messageId)
             .pour();
         builder.getOrderSupport().ifPresent(order -> {
@@ -495,13 +505,14 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
-     * 批量查询已存在的消息ID（建档判存，按 IN 上限分批）
+     * 批量查询已存在的消息ID（三元业务身份键建档判存，按 IN 上限分批）
      *
      * @param contextId  上下文作用域
+     * @param nodeId     节点ID
      * @param messageIds 待判存的消息ID集合
      * @return 已存在的消息ID集合
      */
-    private Set<String> queryExistingMessageIds(Long contextId, Set<String> messageIds) {
+    private Set<String> queryExistingMessageIds(Long contextId, String nodeId, Set<String> messageIds) {
         Set<String> existing = new HashSet<>();
         if (CollUtil.isEmpty(messageIds)) {
             return existing;
@@ -512,6 +523,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query()
                 .where()
                 .equal(MqMessageRecordEntity::getContextId, contextId)
+                .equal(MqMessageRecordEntity::getNodeId, nodeId)
                 .in(MqMessageRecordEntity::getMessageId, batch)
                 .pour();
             List<MqMessageRecordEntity> rows = builder.fetch();
@@ -575,13 +587,15 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
      * 主记录VO转实体（payload/headers 序列化后落库）
      *
      * @param contextId 上下文作用域
+     * @param nodeId    节点ID
      * @param vo        消息主记录VO
      * @param now       建档时间
      * @return 主记录实体
      */
-    private MqMessageRecordEntity toMessageEntity(Long contextId, MqMessageIncomeVO<R, T> vo, Date now) {
+    private MqMessageRecordEntity toMessageEntity(Long contextId, String nodeId, MqMessageIncomeVO<R, T> vo, Date now) {
         MqMessageRecordEntity entity = new MqMessageRecordEntity();
         entity.setContextId(contextId);
+        entity.setNodeId(nodeId);
         entity.setMessageId(vo.getMessageId());
         entity.setBusinessId(vo.getBusinessId());
         entity.setPayload(encodeObject(vo.getPayload(),

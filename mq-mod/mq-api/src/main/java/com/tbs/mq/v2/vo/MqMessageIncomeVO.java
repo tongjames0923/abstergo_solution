@@ -33,6 +33,11 @@ public class MqMessageIncomeVO<R, T extends Serializable> implements Serializabl
     private String messageId;
 
     /**
+     * 节点ID，来自接收上下文 {@code IMqContext#getNodeId()}，主记录三元身份键组成部分
+     */
+    private String nodeId;
+
+    /**
      * 业务id
      */
     private String businessId;

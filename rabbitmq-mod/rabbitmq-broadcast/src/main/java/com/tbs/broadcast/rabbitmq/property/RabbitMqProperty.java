@@ -101,7 +101,7 @@ public class RabbitMqProperty extends MqConsumerProperties {
      * @return 广播队列名
      */
     public String getBroadcastQueueName() {
-        return getQueueName() + "." + contextId + "." + getNodeId();
+        return getQueueName() + "." + getContextId() + "." + getNodeId();
     }
 
     /**
@@ -110,6 +110,6 @@ public class RabbitMqProperty extends MqConsumerProperties {
      * @return 路由键
      */
     public String getBroadcastRoutingKey() {
-        return String.valueOf(contextId);
+        return String.valueOf(getContextId());
     }
 }

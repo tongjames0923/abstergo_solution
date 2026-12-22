@@ -211,7 +211,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
                 continue;
             }
             // ponytail: 逐条 HSETNX，批大小在百级时仍是一次批量建档内 N 次往返；若成为瓶颈改用 RBatch 一次发送
-            boolean isNew = main.putIfAbsent(vo.getMessageId(), stored) == null;
+            boolean isNew = main.putIfAbsent(messageKey(context, vo.getMessageId()), stored) == null;
             if (isNew) {
                 created++;
             } else {
@@ -255,17 +255,18 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             return;
         }
         RMap<String, MqMessageIncomeVO<R, T>> main = mainRecords(context);
-        MqMessageIncomeVO<R, T> vo = main.get(messageId);
+        String recordKey = messageKey(context, messageId);
+        MqMessageIncomeVO<R, T> vo = main.get(recordKey);
         if (vo == null) {
             log.debug("[MQ-v2] redis recorder.updateFlag miss, key={}, messageId={}", mainKey(context), messageId);
             return;
         }
         vo.setFlag(flag.getCode());
         if (MqMessageStatusEnum.PROCESSED == flag) {
-            archiveProcessed(context, messageId, vo);
+            archiveProcessed(context, recordKey, vo);
             return;
         }
-        main.put(messageId, vo);
+        main.put(recordKey, vo);
         log.debug("[MQ-v2] redis recorder.updateFlag to {}, key={}, messageId={}", flag, mainKey(context), messageId);
     }
 
@@ -276,16 +277,16 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
      * </p>
      *
      * @param context   当前上下文
-     * @param messageId 消息ID
+     * @param recordKey 主记录内层键（nodeId#messageId）
      * @param vo        已推进为 PROCESSED 的主记录
      */
-    private void archiveProcessed(IMqContext<R, T> context, String messageId, MqMessageIncomeVO<R, T> vo) {
+    private void archiveProcessed(IMqContext<R, T> context, String recordKey, MqMessageIncomeVO<R, T> vo) {
         String doneKey = doneKey(context);
         RMap<String, MqMessageIncomeVO<R, T>> done = redissonClient.getMap(doneKey, CODEC);
-        done.put(messageId, vo);
+        done.put(recordKey, vo);
         done.expire(DONE_TTL);
-        mainRecords(context).remove(messageId);
-        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, messageId={}, ttlDays={}", doneKey, messageId,
+        mainRecords(context).remove(recordKey);
+        log.debug("[MQ-v2] redis recorder.archive PROCESSED, key={}, recordKey={}, ttlDays={}", doneKey, recordKey,
             DONE_TTL.toDays());
     }
 
@@ -306,7 +307,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
         }
         applyUpdateFlag(context, messageId, MqMessageStatusEnum.FAILED);
         try {
-            errorStore(context).put(messageId, e);
+            errorStore(context).put(messageKey(context, messageId), e);
         } catch (Exception storeError) {
             log.error("[MQ-v2] redis recorder.errorFlag persist exception failed, key={}, messageId={}",
                 errorKey(context), messageId, storeError);
@@ -378,7 +379,7 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             log.debug("[MQ-v2] redis recorder.get skip, blank messageId");
             return null;
         }
-        MqMessageIncomeVO<R, T> vo = mainRecords(context).get(messageId);
+        MqMessageIncomeVO<R, T> vo = mainRecords(context).get(messageKey(context, messageId));
         log.debug("[MQ-v2] redis recorder.get {}, key={}, messageId={}", vo == null ? "miss" : "hit",
             mainKey(context), messageId);
         return vo;
@@ -568,6 +569,18 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
     private String scopeKey(IMqContext<R, T> context) {
         Long contextId = context == null ? null : context.getContextId();
         return KEY_PREFIX + recorderId + ":" + (contextId == null ? NULL_SCOPE : contextId);
+    }
+
+    /**
+     * 主记录内层键：nodeId#messageId（contextId 已由作用域键隔离）
+     *
+     * @param context   当前上下文
+     * @param messageId 消息ID
+     * @return 内层键
+     */
+    private String messageKey(IMqContext<R, T> context, String messageId) {
+        String nodeId = context == null ? null : context.getNodeId();
+        return (nodeId == null ? "" : nodeId) + "#" + messageId;
     }
 
     /**

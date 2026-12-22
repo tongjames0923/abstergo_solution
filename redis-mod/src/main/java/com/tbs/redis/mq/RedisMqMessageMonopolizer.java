@@ -121,7 +121,8 @@ public class RedisMqMessageMonopolizer implements IMqMessageMonopolizer {
      * @return 锁键
      */
     private static String key(IMqContext<?, ?> context, String messageId) {
-        return KEY_PREFIX + contextId(context) + ":" + messageId;
+        String nodeId = context == null ? null : context.getNodeId();
+        return KEY_PREFIX + contextId(context) + ":" + (nodeId == null ? "" : nodeId) + ":" + messageId;
     }
 
     /**
