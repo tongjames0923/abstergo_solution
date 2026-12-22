@@ -166,6 +166,7 @@ if (lock.tryLock(Duration.ofSeconds(10))) {
   - `@PostConstruct initMessageListenerContainer()`：`RTopic.addListener` 注册监听——收到消息后若容器内 `IEventBus` 已装配 `IDistributedBusSupport` 则走该支持分发，否则 `unbridge` 后直接 `getEventBus().inqueueEvent()` 入队；
   - `broadcastEvent(result)`：`topic.publish(result)` 发布到频道。
 - **`SimpleRedisEventSupport`**（默认桥接实现）：频道固定 **`tbs.event.channel`**；`nodeId()` 返回频道名；`handleEvent` 经 `IEventDispatcher` 分发到本地订阅者；桥接 `IPublishResult` ↔ `SimpleDistributedAcceptedPublishResult`（内部 `SimpleDataBridge`：bridge 取 `event`/`publisherId`/`handleMode`，unbridge 还原为 `SimplePublishResult`，发布者身份以仅携带标识的 `SimplePublisherRef` 承载，接收方不需要同名发布者 Bean）。
+- **事件序列化**：广播载荷多态字段 `IEvent` 经 common 类型化载荷信封（`@TypedPayload`）序列化，事件实现类需提供无参构造且字段可 JSON 反序列化；Redis 值默认经 `TypedPayloadRedisSerializer`（String 等 raw final 值保持普通 JSON，非 final/强制白名单对象套信封），完整规则见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 ```java
 @EnableTbsRedisBroadcast

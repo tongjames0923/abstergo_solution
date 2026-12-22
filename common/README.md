@@ -775,12 +775,17 @@ public class BizErrorTransformer implements IErrorTransformer {
 com.tbs.common
 ├── annotation        # @EnableCommonPack
 ├── config            # 自动配置：DataHolderConfig / DelegateConfig / StartUpConfig /
-│   │                 #   UuidConfig / I18nAutoConfiguration / NacosConfig / CommonPackAutoRegister
+│   │                 #   UuidConfig / I18nAutoConfiguration / NacosConfig / CommonPackAutoRegister /
+│   │                 #   TypedPayloadConfig
 │   └── property      # UuidProperty / DataHolderProperty / DelegateProperty /
-│                     #   StartUpProperty / I18nProperty / ObjectProviderProperty
+│                     #   StartUpProperty / I18nProperty / ObjectProviderProperty / TypedPayloadProperty
 ├── constant          # CommonI18nConstant / DataHolderBeanNameConstant / ProviderConstant
 ├── context           # IContext / ContextPropagator / ContextPropagators
-├── data              # IDataHolder / IDataHolderManager / PageVO 等
+├── data              # IDataHolder / IDataHolderManager / PageVO / ITransformer 等
+│   ├── envelope      # 类型化载荷信封协议核心：TypedPayloadEnvelope / TypedPayloadUtils / TypedPayloadTransformer /
+│   │                 #   ITypedPayloadFormat / ITypedPayloadPolicy / IPayloadTypeResolver / NoTypedPayload
+│   │   └── jackson   # Jackson 适配层：@TypedPayload / TypedPayloadSerializer/Deserializer / TypedPayloadAutoModule /
+│   │                 #   JacksonTypedPayloadFormat（META-INF/services 注册）
 │   ├── impl          # MapDataHolder / SpringManagedDataHolderManager / JsonTransformer 等
 │   ├── serializer    # ToStringOrNumberDeserializer
 │   └── structs       # KeyValuePair

@@ -27,7 +27,7 @@
 | `AbstractGenericApiInstance` / `DubboGenericApiInstance` / `HttpTriGenericApiInstance` | **不改**（含已知的参数名折叠、每次 new+destroy 引用、`support()` 未接线、appName 逐实例枚举）——属旧链路缺陷，迁移期一并处理 |
 | `AbstractGenericApiController` 及其 Auth/NoAuth 子类 | **不改**，新链路另立控制器类；Spring 映射按「完整路径 + 方法」判唯一，新旧子路径不冲突 |
 | `com.tbs.common.provider`（`IRegistryCenter`/contributor/coordinator） | **不改**（不抽 holder、不加按名寻址入口） |
-| 模块依赖图（`web` 不依赖 `shared-pojo`） | **保持**，新链路在 web 侧使用中立配置模型，由 app/system 侧从实体映射 |
+| 模块依赖图（`web` 不依赖 `shared-pojo`） | **保持**，新链路在 `web-generic-api`/`web-generic-impl` 侧使用中立配置模型（包名 `com.tbs.web.generic.*`），由 app/system 侧从实体映射 |
 
 **已知的必然重复（有意接受）**：新链路的泛化引用缓存与 `DubboRegisterContributor` 内部那份引用缓存同构但各一份。
 `ponytail:` 上限=同一接口可能被两处各建一个引用（类型化引用与 `generic=true` 引用），键与语义互不干扰；
@@ -134,7 +134,7 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 3. 未登记参数且 body 非空 → 报错「先登记参数定义」，绝不猜类型；
 4. `paramTypes[i]` 取登记 `param_type`；`args[i]` 原样传 JSON 值（POJO 以 Map/List 传，服务端 realize）。
 
-控制器：`AbstractGenericInvokeController`（web，新增）+ app 侧两个具体类（`/private/genric` 认证版、`/public/genric` 免认证版，
+控制器：`AbstractGenericInvokeController`（`web-generic-impl`，新增）+ app 侧两个具体类（`/private/genric` 认证版、`/public/genric` 免认证版，
 沿用 `AuthUtil` 取当前用户）；`@RequestMapping` 前缀与旧控制器相同但子路径不冲突，旧 `/invoke` 不受影响。
 
 ---
@@ -210,12 +210,12 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 | default-system-impl | `GenericApiServiceImpl` | 新增两个可调用配置方法（规则断言下沉） |
 | default-system-impl | `GenericApiParamServiceImpl` | 新增：apiId 归属/顺序必填与不重复/类型必填均用断言，`@Cacheable(GENERIC_API_PARAM)` 与写路径成对失效 |
 | default-system-impl | `CacheNamesConstants`/`SystemI18nConstant`/`BuisnessBeanConfig` | 新增缓存名常量、5 个校验文案、服务 Bean 装配 |
-| web | `genric.config.GenericApiConfig`、`GenericApiParamConfig` | 新增中立模型（web 不依赖实体包） |
-| web | `genric.GenericReferenceHolder` | 新增：`interfaceName#business` → `generic=true` 引用，停机统一释放（不映射 Dubbo 版本） |
-| web | `genric.GenericArgumentAssembler` | 新增：命名式/位置式 body → `paramTypes/args`，类型只取登记值 |
-| web | `genric.ConfiguredGenericApiInstance` | 新增：自有编排（避开旧 `invokeApi` 的参数名折叠） |
-| web | `genric.GenericApiTargetFactory` | 新增：预认证索引一次性构建，目标不做缓存 |
-| web | `genric.AbstractGenericInvokeController` | 新增：`POST /call/{apiId}`、`GET /meta/{apiId}` |
+| web-generic-api | `com.tbs.web.generic.config.GenericApiConfig`、`GenericApiParamConfig` | 新增中立模型（不依赖实体包） |
+| web-generic-impl | `com.tbs.web.generic.GenericReferenceHolder` | 新增：`interfaceName#business` → `generic=true` 引用，停机统一释放（不映射 Dubbo 版本） |
+| web-generic-impl | `com.tbs.web.generic.GenericArgumentAssembler` | 新增：命名式/位置式 body → `paramTypes/args`，类型只取登记值 |
+| web-generic-impl | `com.tbs.web.generic.ConfiguredGenericApiInstance` | 新增：自有编排（避开旧 `invokeApi` 的参数名折叠） |
+| web-generic-impl | `com.tbs.web.generic.GenericApiTargetFactory` | 新增：预认证索引一次性构建，目标不做缓存 |
+| web-generic-impl | `com.tbs.web.generic.AbstractGenericInvokeController` | 新增：`POST /call/{apiId}`、`GET /meta/{apiId}` |
 | app | `GenericApiConfigLoader`、`GenricInvokeController`、`PublicGenricInvokeController` | 新增：实体→中立模型映射 + 两个具体入口（private/public） |
 | logging-impl | `demo.IStandaloneDemoService`/`StandaloneDemoVo`/`StandaloneDemoStatus`/`StandaloneDemoServiceImpl` + `LoggingServiceConfig` | 新增演示服务（`group=demo`）；接口与实现均不进 api 模块，**有意偏离 07 清单 7.8**，理由写在类注释：验收标准就是网关看不到接口类 |
 | i18n | `messages-web*`、`messages-system*` | 新增 10 + 5 个文案，中英同步 |

@@ -140,7 +140,7 @@
 
 v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`），负载序列化由自建契约承担：
 
-- 实现声明唯一 `payloadFormat()` 标识（默认 `JsonMqPayloadConverter` → `"json"`，委托 common `ITransformer`；`JdkMqPayloadConverter` → `"jdk"` 保留旧消息读取）；
+- 实现声明唯一 `payloadFormat()` 标识（默认 `JsonMqPayloadConverter` → `"json"`，委托 common `ITransformer`，默认 Bean 为 `TypedPayloadTransformer`：内部类型化载荷 profile，非 final/强制白名单对象套 `{type,payload}` 信封、String 等 raw 值保持普通 JSON、旧普通 JSON 兼容读取，详见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)；`JdkMqPayloadConverter` → `"jdk"` 保留旧消息读取）；
 - 发送端按信封 `payloadFormat` 经 `MqPayloadConverterRegistry.resolve(...)` 选定实现序列化，接收端按同一头选定实现反序列化，两端严格对称；无 `payloadFormat` 头的历史消息先 JSON 后 JDK 双读；
 - 容器内全部 `IMqMessagePayloadConverter` Bean 会被注册表自动汇集，新增格式只需注册新 Bean；Rabbit 侧按 Bean 名称分别覆盖 `jsonMqPayloadConverter`/`jdkMqPayloadConverter`。
 

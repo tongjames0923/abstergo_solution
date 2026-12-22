@@ -138,7 +138,7 @@ state：`token`、`refreshToken`、`name`（昵称）、`userName`、`avatar`、
 
 **请求拦截器**：携带 Token 请求头（`settings.tokenHeader`，默认 `Authorization`）+ `Accept-Language`（`i18n.locale === 'en' ? 'en_US' : 'zh_CN'`）。
 
-**响应拦截器**按业务码路由（码值与后端 web 模块 `AjaxResult` 约定一致）：
+**响应拦截器**按业务码路由（码值与后端 `web-result-api` 的 `AjaxResult` 约定一致）：
 
 | 业务码 | 处理 |
 | --- | --- |
@@ -157,7 +157,7 @@ state：`token`、`refreshToken`、`name`（昵称）、`userName`、`avatar`、
 
 - `src/i18n/`：`zh.js` / `en.js` 语言包 + Element UI 中英文 locale 合并；`vue-i18n` 实例语言取 cookie `language`（默认 `zh`）；
 - `main.js` 中 Element UI 经 `i18n: (key, value) => i18n.t(key, value)` 接入；
-- 请求自动携带 `Accept-Language`（`zh_CN` / `en_US`，与后端 web 模块 `I18nFilter` 的解析约定匹配）；
+- 请求自动携带 `Accept-Language`（`zh_CN` / `en_US`，与后端 `web-context-impl` 的 `I18nFilter` 解析约定匹配）；
 - 顶栏 `LangSelect` 组件切换语言。
 
 ## API 模块清单
@@ -177,7 +177,7 @@ state：`token`、`refreshToken`、`name`（昵称）、`userName`、`avatar`、
 | `app-version.js` | 应用版本管理（对接 `system` 模块版本服务） |
 | `cache.js` | 缓存管理（对接 `cache` 模块） |
 | `oss.js` | 对象存储（对接 `oss` 模块） |
-| `generic-api.js` | 泛化 API 调试（对接 `web` 模块 `generic` 泛化调用入口，接口路径仍为 `/private/genric`、`/public/genric`） |
+| `generic-api.js` | 泛化 API 调试（对接 `web-generic-impl` 泛化调用入口，接口路径仍为 `/private/genric`、`/public/genric`） |
 | `trace.js` | 链路追踪查询 |
 | `table.js` | 表格演示数据 |
 | `eventSubscription.js` | 事件上报器/事件/触发器元数据、订阅 CRUD 与启停、`POST report` 模拟上报（对接 `private/event-subscription/*`） |
@@ -356,7 +356,7 @@ devServer: {
 1. **无 Mock 能力**：工程不含 MockJS 等依赖，开发需要真实后端（app 模块 + Nacos/Redis/MySQL 等依赖服务）在 `backend` 地址运行。
 2. **路由缓存 15 分钟**：动态路由缓存于 localStorage（`dynamic_routes_cache`），过期自动清除；另有独立视图版本号键 `dynamic_routes_version`（仅在实际拉取路由后更新，`clearCache` 不清除）。强制刷新用 `refreshRoutes()` 或页面 `route-manager` 的版本管理功能。
 3. **Token 在 localStorage**：XSS 场景下可被脚本读取，属权衡后的实现（代码注释保留了 Cookie 方案的痕迹但当前只读写 localStorage）。
-4. **405/468 语义**：405 = Token 失效先静默刷新重试（并发排队），468 = 刷新失败确认弹窗整页重登；与后端 web 模块 `AjaxResult` 的 `RELOGIN_CODE(405)`/`REFRESH_FAIL_CODE(468)` 呼应。
+4. **405/468 语义**：405 = Token 失效先静默刷新重试（并发排队），468 = 刷新失败确认弹窗整页重登；与后端 `web-result-api` 的 `AjaxResult` 中 `RELOGIN_CODE(405)`/`REFRESH_FAIL_CODE(468)` 呼应。
 5. **`require.context` 全量预载 views**：动态路由组件按 `.${component}` key 匹配，视图文件名与后端路由配置的 `component` 字段必须严格对应，否则 fallback 404。
 6. **生产 base api 为 `/api`**：与 staging 的 `/stage-api` 不同，生产 Nginx 代理路径须与之一致。
 7. **axios 0.18.1 较老**：`AbortController` 超时控制依赖较新浏览器环境。

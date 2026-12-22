@@ -135,7 +135,7 @@ public class OrderPaidEvent extends SimpleEvent {
 
     public OrderPaidEvent(String orderId) {
         super("ORDER_PAID_" + orderId, "订单支付完成事件");  // (eventId, eventName)
-        setDataForSerialization(new OrderPayload(orderId));  // 载荷经 Java 序列化存入 byte[]
+        setDataForSerialization(new OrderPayload(orderId));  // 载荷经统一序列化入口（jsonTransformer）存入 byte[]
         setEventPriority(10);                                // 可选：越小越先出队；同优先级按入队先后 FIFO
     }
 }
@@ -143,6 +143,8 @@ public class OrderPaidEvent extends SimpleEvent {
 // 订阅侧还原载荷
 OrderPayload payload = (OrderPayload) event.getDeserializedData();
 ```
+
+> **事件序列化约定**：`setDataForSerialization`/`getDeserializedData` 经默认 `jsonTransformer`（内部类型化载荷 profile：非 final/强制白名单对象套 `{type,payload}` 信封，String 等 raw 值保持普通 JSON，旧普通 JSON 兼容读取）；分布式广播模型 `SimpleDistributedAcceptedPublishResult.event` 显式标注 `@TypedPayload`，事件实现类需提供无参构造且字段可被 Jackson 读写（`SimpleEvent` 已通过 `@JsonAutoDetect` 仅暴露标准字段，`PushMessageEvent`/`PushSentEvent` 已提供无参构造）。详见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 #### 发布事件
 

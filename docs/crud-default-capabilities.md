@@ -14,7 +14,7 @@
 | HTTP 契约层 | 继承 CRUD 控制器的业务 Controller，负责声明路径、HTTP 方法、权限与 OpenAPI 注解 | `app/src/main/java/com/tbs/app/controller/privates/` 下的 `*Controller` |
 | 服务模板 | `IServiceTemplate<T, K>` 及 `AbstractFullFeatureServiceTemplate` 系列，承载事务、审计、增删差异、数据权限 | `service-template/src/main/java/com/tbs/service/template/` |
 | 查询条件对象（Q） | 实现 `IQueryCriteria` 的 `*Criteria`，通过注解把字段映射为 SQL 条件 | `shared/shared-pojo/src/main/java/com/tbs/shared/pojo/criteria/` |
-| 响应包络 | `AjaxResult`，固定 `code` / `message` / `data` 三键，出参前由 `ResponseAjaxAspect` 摊平为 JSON | `web/src/main/java/com/tbs/web/result/` |
+| 响应包络 | `AjaxResult`，固定 `code` / `message` / `data` 三键，出参前由 `ResponseAjaxAspect` 摊平为 JSON | `web/web-result-api/src/main/java/com/tbs/web/result/`（`AjaxResult`）与 `web/web-result-impl/.../result/`（`ResponseAjaxAspect`） |
 | 分页包络 | `PageVO<T>{total, data}`，分页参数固定 `pageNum` / `pageSize` | `common/src/main/java/com/tbs/common/data/PageVO.java` |
 | 表单配置 | 描述 `DynamicForm` 字段布局的 JSON 对象，按配置键（`configName`）从 props / Vuex / 后端获取 | `app-ui-vue/src/components/DynamicForm/` |
 | 配置键（configName） | 表单配置的业务标识，通常集中登记在 `app-ui-vue/src/settings.js` 的 `*FormKey` | `app-ui-vue/src/store/modules/FormConfig.js` |

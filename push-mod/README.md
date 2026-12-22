@@ -245,7 +245,7 @@ tbs:
       async: true     # 广播事件是否异步交给订阅者处理
 ```
 
-链路：`IPushEndpoint.publish` → 补齐消息标识/入库时间 → `IPushMessageBroadcaster.broadcast` → 经广播事件总线（如 RabbitMQ 扇出交换）送达全部实例 → 各实例订阅者反序列化 `PushMessage` 后调用 `IPushDispatcher.dispatch(message)` **只向本机会话投递**（不写消息源、不二次广播）。发布方自身同样通过自己的队列收到回环事件，因此不会漏投也不会重复投递；广播发射失败时实现可降级为本机直接投递。
+链路：`IPushEndpoint.publish` → 补齐消息标识/入库时间 → `IPushMessageBroadcaster.broadcast` → 经广播事件总线（如 RabbitMQ 扇出交换）送达全部实例 → 各实例订阅者反序列化 `PushMessage` 后调用 `IPushDispatcher.dispatch(message)` **只向本机会话投递**（不写消息源、不二次广播）。发布方自身同样通过自己的队列收到回环事件，因此不会漏投也不会重复投递；广播发射失败时实现可降级为本机直接投递。广播事件 `IEvent` 经 common 类型化载荷信封（`@TypedPayload`，线格式 `{type,payload}`）序列化，事件实现类需提供无参构造且字段可被 JSON 反序列化（`PushMessageEvent`/`PushSentEvent` 已提供无参构造）；详见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 接入注意：
 

@@ -338,7 +338,7 @@ public class User { ... }
 
 `AbstractTtlCache` 在 `get(Object key)` 时执行 `bridge.unbridge`（TRANSFORM_READ）、`put` 时执行 `bridge.bridge`（TRANSFORM_WRITE，null 跳过）。桥接器经 Spring 容器获取，解析结果缓存在 `CacheUtils` 手动缓存中（key 为 `CACHE_TRANSFORM_INFO` + 类名）。
 
-> `IDataBridge` 只负责对象↔对象的值形态适配，不是 bytes 序列化 SPI；缓存失效事件的字节序列化统一走 common `ITransformer`（默认 `jsonTransformer`），Caffeine 不新增序列化，Redis 层级缓存沿用 Redisson client codec。
+> `IDataBridge` 只负责对象↔对象的值形态适配，不是 bytes 序列化 SPI；缓存失效事件的字节序列化统一走 common `ITransformer`（默认 `jsonTransformer`，内部类型化载荷 profile），Caffeine 不新增序列化，Redis 层级缓存沿用 Redisson client codec（默认 `TypedPayloadRedisSerializer`，内部类型化载荷 profile）。
 
 ### 7. CacheUtils 手动缓存
 
@@ -365,7 +365,7 @@ cacheUtils.cacheableEvict("key");
 cacheUtils.cacheableEvictAll();
 ```
 
-> **CACHE_UTILS_SET 类型保持**：该缓存存的是泛型擦除后的实体列表，`CacheUtils` 使用 common 类型化载荷信封协议（`TypedPayloadUtils`，线格式 `{type, payload}`，集合及非 final 元素递归套信封）以 JSON 字符串形式存储与读取，不再使用受限 default typing；不进入全局 ObjectMapper，不影响 HTTP 契约。旧 `@class` 格式缓存数据读取失败按缓存未命中返回 `null`，由调用方回源重建；无法还原类型的元素按 Map 兜底保留。
+> **CACHE_UTILS_SET 类型保持**：该缓存存的是泛型擦除后的实体列表，`CacheUtils` 使用 common 类型化载荷信封协议（`TypedPayloadUtils`，线格式 `{type, payload}`，集合及非 final/强制白名单元素递归套信封，String 等 raw final 值保持原样）以 JSON 字符串形式存储与读取，不再使用受限 default typing；不进入全局 ObjectMapper，不影响 HTTP 契约。旧 `@class` 格式缓存数据读取失败按缓存未命中返回 `null`，由调用方回源重建；无法还原类型的元素按 Map 兜底保留。完整规则见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 **淘汰限流**（`SimpleCacheLimiter`）：每 128 次手动缓存操作检查一次，当条目数超过 2048 时，按 `lastGetTime` 越早越先淘汰（从未被 get 的条目最后淘汰，同序按 putCount 少者先），一次多淘汰 `maxSize/8`（256）个，防止手动缓存无限增长。
 

@@ -33,7 +33,7 @@
 5. **配置管理**：配置项统一收拢到 `@ConfigurationProperties` 的 Property 类，**禁止**散落的 `@Value` 注入；
    模块必须提供 `tbs.{module}.enable` 总开关。
 6. **职责分离**：Controller 只做 HTTP 接入、参数组装、调用服务层；**所有业务校验与规则判断在 Service 层**。
-7. **模块拆分**：技术型模块必须拆分 `api`（契约，不含实现依赖）与 `impl`（实现）两个 Maven 子模块。
+7. **模块拆分**：技术型模块必须拆分 `api`（契约，不含实现依赖）与 `impl`（实现）两个 Maven 子模块；`web` 已按功能域拆分为 `web-api` 全量契约聚合 + `web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 五组 api/impl 子模块，详见 [web/README](web/README.md)。
 8. **统一响应**：所有 HTTP 接口返回 `AjaxResult`（code/message/data），错误码语义全局统一（200/401/403/405/468/500 等），禁止自定义结构。
 9. **接口分区**：`/public/**` 免认证，`/private/**` 必须认证；私有管理接口统一放在 `controller/privates` 包下。
 10. **评审前置**：任何 MR/提交在合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md) 的检查。
@@ -70,8 +70,8 @@
     **禁止复制默认实现另起一套**。能力与用法见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md)。
 18. **JSON 处理统一（强制）**：应用级 JSON 序列化、反序列化、对象转换与树节点处理统一走 `com.tbs.common.util.base.JsonUtils`；
     Spring Boot 容器中的 `ObjectMapper` 使用 Boot 自动配置的唯一 `jacksonObjectMapper`，由 common 的 `JsonMapperConfig` 等 customizer 统一注入配置，`JsonUtils` 优先复用该 Bean；禁止业务代码自行 `new ObjectMapper()`、额外注册第二个 Primary ObjectMapper 或直接使用 fastjson/Gson/Hutool JSON。
-    MQ/cache/redis 等跨进程或持久化场景的 bytes 序列化统一以 common `ITransformer` 为 SPI，默认实现 `JsonTransformer` 委托 `JsonUtils`，各模块只做薄适配；
-    JSON 默认不携带类型信息（不启用 Jackson default typing）；唯一例外是 `CACHE_UTILS_SET` 在 `CacheUtils` 类内使用独立受限 default typing mapper 将泛型擦除实体列表序列化为带 `@class` 的 JSON 字符串存储、读取还原，不进入全局 ObjectMapper。RedisMqRecorder、DB 历史 Base64 格式、Dubbo RPC 及跨语言 SDK/前端作为书面例外纳入例外清单，细则见 [02 分册 2.8](docs/guideline/02-中间件模块开发规范.md)。
+    MQ/cache/redis 等跨进程或持久化场景的 bytes 序列化统一以 common `ITransformer` 为 SPI，默认实现 `TypedPayloadTransformer`（内部类型化序列化 profile，非 final/强制白名单对象套 `{type,payload}` 信封并兼容旧普通 JSON）；`JsonTransformer` 保留纯 JSON 转换，各模块只做薄适配。第三方可直接调用 `TypedPayloadUtils.serialize/deserialize` 保持一致；
+    不启用 Jackson 全局 default typing，HTTP/前端契约 mapper 不携带类型信息；内部 profile（`jsonTransformer`/Redis 值序列化/`CacheUtils`）统一按类型化载荷信封处理，`CacheUtils` 已移除独立 default typing mapper。RedisMqRecorder、DB 历史 Base64 格式、Dubbo RPC、跨语言 SDK/前端及 `SimpleTokenModel` 的 `@JsonTypeInfo` 作为书面例外纳入例外清单，细则见 [02 分册 2.8](docs/guideline/02-中间件模块开发规范.md) 与 [类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md)。
 
 ## AI 辅助开发使用说明
 
@@ -105,13 +105,15 @@ AI 助手在本项目中工作时：
 
 ---
 
-**版本**: 1.15.3　**最后更新**: 2026-12　**维护人**: abstergo
+**版本**: 1.16.0　**最后更新**: 2026-12　**维护人**: abstergo
 
 ## 变更记录
 
 | 版本 | 时间 | 说明 |
 |------|------|------|
-| 1.15.3 | 2026-12 | 明确 `CACHE_UTILS_SET` 类型信息唯一例外：`CacheUtils` 类内使用独立受限 default typing mapper 序列化为 JSON 字符串存储、读取还原，不进入全局 mapper（配合 02 分册 1.5.3） |
+| 1.16.0 | 2026-12 | `web` 模块按功能域拆分为聚合模块 + `web-api` 全量契约聚合 + `web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 五组 api/impl 子模块，铁律 7 补充拆分约定并同步 web/README 迁移映射；07 清单新增 web 拆分检查项 |
+| 1.15.4 | 2026-12 | 铁律 18 序列化口径更新：内部序列化统一类型化载荷信封（`TypedPayloadTransformer`/`ITypedPayloadFormat`/`TypedPayloadUtils` 统一入口），移除 `CACHE_UTILS_SET` 受限 default typing 例外，HTTP/前端契约 mapper 保持不携带类型信息（`SimpleTokenModel` 的 `@JsonTypeInfo` 登记为例外）；同步详细文档 |
+| 1.15.3 | 2026-12 | 明确 `CACHE_UTILS_SET` 类型信息唯一例外：`CacheUtils` 类内使用独立受限 default typing mapper 序列化为 JSON 字符串存储、读取还原，不进入全局 mapper（配合 02 分册 1.5.3；**该例外已于 1.15.4 移除**） |
 | 1.15.2 | 2026-12 | 取消 default typing / `@class` 类型信息方案，停用 `tbs.json.*` 与专用序列化 mapper；Redis 普通值使用 Boot 统一 ObjectMapper，JSON 不携带类型信息（推翻 1.15.0 中受控 `@class` 的表述） |
 | 1.15.1 | 2026-12 | 修正铁律 18 的 ObjectMapper 口径：不额外注册 `tbsObjectMapper`，复用 Boot 唯一 `jacksonObjectMapper`，由 common customizer 统一配置，避免双 Primary 启动失败（推翻 1.14.0 中「common 提供唯一 @Primary Bean」的表述） |
 | 1.15.0 | 2026-12 | 铁律 18 补充统一序列化 SPI：MQ/cache/redis 以 `ITransformer` 为 bytes 序列化入口、默认 `JsonTransformer`/`JsonUtils`，统一 ObjectMapper 通过 `tbs.json.*` 全局启用受控 `@class` 类型信息；MQ 默认格式切 JSON 并保留 JDK 兼容读取 |

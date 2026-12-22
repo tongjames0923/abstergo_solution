@@ -195,7 +195,7 @@ public class DemoService
 }
 ```
 
-> **注意**：本模块不提供 Controller 模板（无 `AbstractCrudController`），Web 层由 web 模块与应用自行实现，注入 `IServiceTemplate` 即可。
+> **注意**：本模块不提供 Controller 模板（无 `AbstractCrudController`），Web 层由 `web-result-api` 等 web 子模块与应用自行实现，注入 `IServiceTemplate` 即可。
 
 ### 自定义审计
 
