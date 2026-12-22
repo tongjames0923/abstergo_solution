@@ -25,9 +25,9 @@ spring:
     # nullCatalogMeansCurrent=true：修正 MySQL 8.x 驱动默认行为——让 JDBC 元数据只扫描当前连接的库，
     # 避免 jkit-sql-auto 用 DatabaseMetaData 对比表结构时误把同服务器上其它库已有的同名表当作“已存在”而跳过建表，
     # 进而对当前库执行 create index 时报 “Table 'xxx.yyy' doesn't exist”
-    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:core_app}?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&useUnicode=true&allowMultiQueries=true&nullCatalogMeansCurrent=true
+    url: jdbc:mysql://${DB_HOST:192.168.80.32}:${DB_PORT:3306}/${DB_NAME:core_app}?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&useUnicode=true&allowMultiQueries=true&nullCatalogMeansCurrent=true
     username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:123456}
+    password: ${DB_PASSWORD:123456789}
     type: com.zaxxer.hikari.HikariDataSource
     hikari:
       # 连接池名称
