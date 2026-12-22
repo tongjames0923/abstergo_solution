@@ -197,7 +197,10 @@ final class TypedPayloadJacksonSupport {
             if (!payloadNode.isArray()) {
                 return null;
             }
-            JavaType contentType = contentType(expectedType, mapper);
+            JavaType contentType = expectedType.getContentType();
+            if (contentType == null) {
+                contentType = mapper.constructType(Object.class);
+            }
             Collection<Object> collection = newCollection(implClass);
             for (JsonNode elementNode : payloadNode) {
                 collection.add(decodeElementNode(elementNode, contentType, mapper));
@@ -256,11 +259,7 @@ final class TypedPayloadJacksonSupport {
             return mapper.treeToValue(elementNode, effectiveType);
         } catch (Exception e) {
             log.debug("集合元素直接绑定失败，尝试自然值/Map 兜底: elementType={}", effectiveType.getRawClass().getName(), e);
-            Object fallback = toFallbackValue(elementNode);
-            if (fallback != null && effectiveType.getRawClass().isInstance(fallback)) {
-                return fallback;
-            }
-            return fallback;
+            return toFallbackValue(elementNode);
         }
     }
 
@@ -334,18 +333,6 @@ final class TypedPayloadJacksonSupport {
             return node.numberValue();
         }
         return null;
-    }
-
-    /**
-     * 解析集合内容类型
-     *
-     * @param expectedType 期望类型
-     * @param mapper       ObjectMapper
-     * @return 内容类型，缺省为 Object
-     */
-    private static JavaType contentType(JavaType expectedType, ObjectMapper mapper) {
-        JavaType contentType = expectedType.getContentType();
-        return contentType == null ? mapper.constructType(Object.class) : contentType;
     }
 
     /**

@@ -172,18 +172,7 @@ public final class TypedPayloadUtils {
     public static <T> T parseObject(byte[] bytes, Class<T> expectedType) {
         AssertUtil.isTrueSystemError(bytes == null || bytes.length == 0)
             .i18n(CommonI18nConstant.TYPED_PAYLOAD_PARSE_FAILED).throwIt();
-        AssertUtil.isTrueSystemError(expectedType == null)
-            .i18n(CommonI18nConstant.TYPED_PAYLOAD_EXPECTED_TYPE_REQUIRED).throwIt();
-        ITypedPayloadFormat format = requireFormat();
-        TypedPayloadEnvelope envelope = format.decodeEnvelope(bytes);
-        if (envelope != null) {
-            return parseObject(envelope, expectedType);
-        }
-        T plain = format.parsePlain(bytes, expectedType);
-        if (plain != null) {
-            return plain;
-        }
-        return assertMapFallback(format.parsePlainMap(bytes), expectedType);
+        return parseObject(new String(bytes, StandardCharsets.UTF_8), expectedType);
     }
 
     /**
@@ -247,25 +236,7 @@ public final class TypedPayloadUtils {
                 } catch (Exception e) {
                     log.debug("类型化信封还原失败，尝试 Map 兜底: type={}, target={}", envelope.getType(),
                         expectedType.getName(), e);
-                    if (expectedType.isAssignableFrom(LinkedHashMap.class)) {
-                        Map<String, Object> fallback = new LinkedHashMap<>();
-                        parseObjectOrMap(bytes, expectedType, fallback);
-                        if (fallback.isEmpty()) {
-                            return null;
-                        }
-                        try {
-                            Object result = format.convertPayload(fallback, expectedType);
-                            if (result != null) {
-                                return (T)result;
-                            }
-                        } catch (Exception convertError) {
-                            log.debug("类型化信封 Map 兜底转换失败: target={}", expectedType.getName(), convertError);
-                        }
-                        if (expectedType.isInstance(fallback)) {
-                            return (T)fallback;
-                        }
-                    }
-                    return null;
+                    return fallbackMap(format, bytes, expectedType);
                 }
             }
             T plain = format.parsePlain(bytes, expectedType);
@@ -281,6 +252,35 @@ public final class TypedPayloadUtils {
             log.debug("类型化载荷反序列化失败: target={}", expectedType.getName(), e);
             return null;
         }
+    }
+
+    /**
+     * 反序列化失败时尝试将载荷降级为 Map 或按目标类型转换
+     *
+     * @param format       序列化适配实现
+     * @param bytes        序列化字节
+     * @param expectedType 期望类型
+     * @param <T>          目标类型泛型
+     * @return 兜底结果，无法兜底返回 {@code null}
+     */
+    private static <T> T fallbackMap(ITypedPayloadFormat format, byte[] bytes, Class<T> expectedType) {
+        if (!expectedType.isAssignableFrom(LinkedHashMap.class)) {
+            return null;
+        }
+        Map<String, Object> fallback = new LinkedHashMap<>();
+        parseObjectOrMap(bytes, expectedType, fallback);
+        if (fallback.isEmpty()) {
+            return null;
+        }
+        try {
+            Object result = format.convertPayload(fallback, expectedType);
+            if (result != null) {
+                return expectedType.cast(result);
+            }
+        } catch (Exception convertError) {
+            log.debug("类型化信封 Map 兜底转换失败: target={}", expectedType.getName(), convertError);
+        }
+        return expectedType.isInstance(fallback) ? expectedType.cast(fallback) : null;
     }
 
     /**
@@ -414,7 +414,14 @@ public final class TypedPayloadUtils {
                 log.debug("旧普通数据无法还原为目标类型，降级写入Map: expectedType={}", expectedType.getName(), e);
             }
         }
-        fillRawMap(format.parsePlainMap(json), dataMap);
+        Map<String, Object> rawMap = format.parsePlainMap(json);
+        if (rawMap != null && dataMap != null) {
+            rawMap.forEach((key, value) -> {
+                if (key != null) {
+                    dataMap.put(key, unwrapGeneric(value));
+                }
+            });
+        }
         return null;
     }
 
@@ -745,23 +752,6 @@ public final class TypedPayloadUtils {
                 }
             });
         }
-    }
-
-    /**
-     * 将普通 Map 数据写入承载容器
-     *
-     * @param rawMap  普通 Map 数据
-     * @param dataMap 承载容器，可为空
-     */
-    private static void fillRawMap(Map<String, Object> rawMap, Map<String, Object> dataMap) {
-        if (rawMap == null || dataMap == null) {
-            return;
-        }
-        rawMap.forEach((key, value) -> {
-            if (key != null) {
-                dataMap.put(key, unwrapGeneric(value));
-            }
-        });
     }
 
     /**
