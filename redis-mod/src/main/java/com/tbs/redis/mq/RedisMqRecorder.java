@@ -24,9 +24,7 @@ import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 /**
  * 消息记录器的 Redis 实现（v2 记录驱动模型 · 跨实例共享的可靠性真源）
@@ -331,19 +329,36 @@ public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R
             log.debug("[MQ-v2] redis recorder.recordConsume skip empty ledger, key={}", ledgerKey(context));
             return;
         }
-        List<MqConsumeVO<T>> rows = new LinkedList<>();
-        for (MqConsumeVO<T> row : record) {
+        RList<MqConsumeVO<T>> ledger = redissonClient.getList(ledgerKey(context), CODEC);
+        Set<String> existing = new HashSet<>();
+        for (MqConsumeVO<T> row : ledger) {
             if (row != null) {
-                rows.add(row);
+                existing.add(consumeIdentity(row));
             }
         }
-        if (rows.isEmpty()) {
-            log.debug("[MQ-v2] redis recorder.recordConsume skip all-null ledger, key={}", ledgerKey(context));
+        List<MqConsumeVO<T>> fresh = new LinkedList<>();
+        for (MqConsumeVO<T> row : record) {
+            if (row != null && existing.add(consumeIdentity(row))) {
+                fresh.add(row);
+            }
+        }
+        if (fresh.isEmpty()) {
+            log.debug("[MQ-v2] redis recorder.recordConsume skip existing ledger, key={}", ledgerKey(context));
             return;
         }
-        RList<MqConsumeVO<T>> ledger = redissonClient.getList(ledgerKey(context), CODEC);
-        ledger.addAll(rows);
-        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}", rows.size(), ledgerKey(context));
+        ledger.addAll(fresh);
+        log.debug("[MQ-v2] redis recorder.recordConsume append {} rows, key={}", fresh.size(), ledgerKey(context));
+    }
+
+    /**
+     * 构造台账三元业务身份键（contextId + nodeId + messageId）
+     *
+     * @param row 台账行
+     * @return 身份键字符串
+     */
+    private String consumeIdentity(MqConsumeVO<T> row) {
+        return (row.getContextId() == null ? "" : row.getContextId()) + "#"
+            + (row.getNodeId() == null ? "" : row.getNodeId()) + "#" + row.getMessageId();
     }
 
     /**

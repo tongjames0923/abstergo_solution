@@ -1,63 +1,54 @@
 package com.tbs.broadcast.rabbitmq.property;
 
+import com.tbs.mq.v2.core.MqContextIdentity;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.UUID;
 
 /**
- * RabbitMQ配置属性类
+ * RabbitMQ广播配置属性类（投递/消费解耦模型）
  * <p>
- * 用于绑定tbs.rabbitmq前缀的配置属性，提供RabbitMQ的基本配置信息
+ * 绑定前缀 {@code tbs.rabbitmq}，传输层配置（队列/交换机/路由键/TTL/并发/死信等）继承框架级 {@link MqConsumerProperties}，
+ * 本类只持有广播链路特有的身份属性：{@code nodeId}（本实例是谁）、{@code contextId}（消费哪些业务）、{@code recorderId}。
+ * 消费队列按 {@code tbs.broadcast.queue.{contextId}.{nodeId}} 命名，由 contextId 对齐投递端路由、nodeId 区分实例；
+ * contextId 必填，缺省即启动失败。构造时写入广播传输默认值，yml 覆盖同名项即可。
+ * 不加 {@code @Component}，由 {@code RabbitMqBroadcastConfig} 经 {@code @EnableConfigurationProperties} 激活。
  * </p>
  *
  * @author tongj
  * @since 1.0.0
  */
-@ConfigurationProperties("tbs.rabbitmq")
 @Data
-public class RabbitMqProperty {
+@EqualsAndHashCode(callSuper = true)
+@ConfigurationProperties("tbs.rabbitmq")
+public class RabbitMqProperty extends MqConsumerProperties {
 
     /**
-     * v2消费上下文ID基准值：未显式配置时按 nodeId 派生多实例作用域
+     * 广播交换机默认名称
      */
-    private static final long BASE_CONTEXT_ID = 20010L;
+    private static final String DEFAULT_EXCHANGE = "tbs.broadcast.fanout.exchange";
 
     /**
-     * v2消费上下文ID派生范围：nodeId 哈希偏移量上限，避免长整型溢出
+     * 广播队列默认基础名（实际队列名为 基础名 + contextId + nodeId）
      */
-    private static final long CONTEXT_ID_NODE_RANGE = 100000L;
+    private static final String DEFAULT_QUEUE = "tbs.broadcast.queue";
 
     /**
-     * 交换机名称
+     * 广播消息默认TTL（毫秒）
      */
-    private String exchangeName = "tbs.broadcast.fanout.exchange";
+    private static final long DEFAULT_MESSAGE_TTL = 60000L;
 
     /**
-     * 队列名称
-     */
-    private String queueName = "tbs.broadcast.queue";
-
-    /**
-     * 路由键
-     */
-    private String routingKey = "tbs.broadcast.routing.key";
-
-    /**
-	 * 交换机类型：广播链路使用扇出交换机，每个实例绑定独立队列
-	 */
-	private MqConsumerProperties.ExchangeType exchangeType = MqConsumerProperties.ExchangeType.FANOUT;
-
-	/**
-     * 节点ID，为空时启动时自动生成UUID
+     * 节点ID，为空时启动时自动生成UUID；仅用于区分实例，不参与业务路由
      */
     private String nodeId;
 
     /**
-     * v2消费上下文ID：记录层按此隔离广播队列的消息与台账归属，多广播实例必须各不相同。
-     * 默认按 nodeId 派生，显式配置时以配置值为准（需自行保证实例间不同）。
+     * v2消费上下文ID：代表消费哪些业务，由投递端与消费端共同对齐，必填（20000段）
      */
     private Long contextId;
 
@@ -67,50 +58,50 @@ public class RabbitMqProperty {
     private Long recorderId = 10003L;
 
     /**
-     * 消息TTL（毫秒），默认60秒
+     * 构造广播配置：写入传输层默认值（框架级 MqConsumerProperties 默认值面向通用 direct 链路，此处覆盖为广播语义）
      */
-    private long messageTtl = 60000;
+    public RabbitMqProperty() {
+        setExchangeName(DEFAULT_EXCHANGE);
+        setQueueName(DEFAULT_QUEUE);
+        setExchangeType(ExchangeType.FANOUT);
+        setMessageTtl(DEFAULT_MESSAGE_TTL);
+    }
 
     /**
-     * 消费者最大重试次数，超过后消息将被丢弃或路由到死信队列
+     * 启动初始化：生成缺省节点ID，并校验 contextId 必填
      */
-    private int maxRetryCount = 3;
+    @PostConstruct
+    public void initIdentity() {
+        if (nodeId == null || nodeId.trim().isEmpty()) {
+            nodeId = UUID.randomUUID().toString();
+        }
+        MqContextIdentity.require(contextId);
+    }
 
     /**
-     * 消费者并发度，格式："min-max"，如 "1-5"，默认 "1-1"
+     * 广播上下文ID：契约要求必填，直接返回配置值
+     *
+     * @return 上下文ID
      */
-    private String consumerConcurrency = "1-1";
+    public Long getContextId() {
+        return MqContextIdentity.require(contextId);
+    }
 
     /**
-     * 死信交换机名称，为空则不启用死信队列
+     * 广播实际队列名：基础队列名 + contextId + nodeId，按业务对齐投递、按实例隔离消费
+     *
+     * @return 广播队列名
      */
-    private String deadLetterExchange;
+    public String getBroadcastQueueName() {
+        return getQueueName() + "." + contextId + "." + nodeId;
+    }
 
     /**
-     * 死信队列名称
+     * 广播绑定路由键：以 contextId 作为业务路由标识（当前 fanout 交换机忽略该值，保留以对齐投递端语义）
+     *
+     * @return 路由键
      */
-    private String deadLetterQueue;
-
-	/**
-	 * 节点ID缺省时生成UUID，保证每个实例拥有独立的广播队列名
-	 */
-	@PostConstruct
-	public void initNodeId() {
-		if (nodeId == null || nodeId.trim().isEmpty()) {
-			nodeId = UUID.randomUUID().toString();
-		}
-	}
-
-	/**
-	 * 广播上下文ID：显式配置优先，未配置时按 nodeId 派生，保证多实例作用域隔离
-	 *
-	 * @return 上下文ID
-	 */
-	public Long getContextId() {
-		if (contextId != null) {
-			return contextId;
-		}
-		return BASE_CONTEXT_ID + Math.abs(nodeId.hashCode() % CONTEXT_ID_NODE_RANGE);
-	}
-
+    public String getBroadcastRoutingKey() {
+        return String.valueOf(contextId);
+    }
 }

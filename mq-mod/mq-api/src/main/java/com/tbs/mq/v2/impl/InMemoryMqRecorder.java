@@ -17,10 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -220,9 +217,32 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
         }
         List<MqConsumeVO<T>> ledger =
             consumeLedgers.computeIfAbsent(scopeKey(context), k -> new CopyOnWriteArrayList<>());
-        ledger.addAll(record);
-        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", record.size(),
+        Set<String> existing = new HashSet<>();
+        for (MqConsumeVO<T> row : ledger) {
+            if (row != null) {
+                existing.add(consumeIdentity(row));
+            }
+        }
+        List<MqConsumeVO<T>> fresh = new ArrayList<>();
+        for (MqConsumeVO<T> row : record) {
+            if (row != null && existing.add(consumeIdentity(row))) {
+                fresh.add(row);
+            }
+        }
+        ledger.addAll(fresh);
+        log.debug("[MQ-v2] recorder.recordConsume append {} rows, scope={}, ledgerSize={}", fresh.size(),
             scopeKey(context), ledger.size());
+    }
+
+    /**
+     * 构造台账三元业务身份键（contextId + nodeId + messageId）
+     *
+     * @param row 台账行
+     * @return 身份键字符串
+     */
+    private String consumeIdentity(MqConsumeVO<T> row) {
+        return (row.getContextId() == null ? "" : row.getContextId()) + "#"
+            + (row.getNodeId() == null ? "" : row.getNodeId()) + "#" + row.getMessageId();
     }
 
     /**

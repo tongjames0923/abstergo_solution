@@ -69,7 +69,7 @@ com.tbs.mq.v2
 | 层 | 承载方法 | 身份键 | 状态 | 职责 |
 |----|----------|--------|------|------|
 | 消息主记录 | `record` / 会话 `updateFlag`·`errorFlag` / `get` | messageId | RECEIVED → PROCESSED/FAILED（处理中语义由单飞锁表达，不落中间态） | 投递可靠性真源：建档、终态留痕 |
-| 消费台账 | 会话 `recordConsume` | messageId + consumeId | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
+| 消费台账 | 会话 `recordConsume` | contextId + nodeId + messageId（业务身份键，写入前判重；consumeId 细分同一消息的多消费者行） | SUCCESS / FAIL（+ 起止时间 + 异常） | 消费可靠性依据：逐消费者事后结果，重试扫描的回灌目标来源 |
 | 发送记录 | `updateSend` / `getSend` | messageId（不带上下文作用域） | SENT / SEND_FAILED（投递后记录结果，无预建档） | 生产端留痕：与主记录同 messageId 关联，供对账“已发送未消费” |
 
 > 发送记录由生产段装饰器 `RecordingMqMessageProducer` 写入（RabbitMQ 侧 `RabbitMqV2SupportConfig` 默认装配）：

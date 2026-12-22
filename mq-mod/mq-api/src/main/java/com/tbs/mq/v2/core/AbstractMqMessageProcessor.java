@@ -63,8 +63,9 @@ public abstract class AbstractMqMessageProcessor<R, T extends Serializable> impl
      */
     protected MqConsumeVO<T> buildConsumeSuccess(Date startTime, IMqContext<R, T> context, IMqConsumer<T> consumer,
         MqMessageIncomeVO<R, T> messageVo) {
-        return MqConsumeVO.<T>builder().messageId(messageVo.getMessageId()).businessId(messageVo.getBusinessId())
-            .consumeId(consumer.consumeId()).consumeStartTime(startTime).consumeEndTime(new Date())
+        return MqConsumeVO.<T>builder().messageId(messageVo.getMessageId()).contextId(context.getContextId())
+            .nodeId(context.getNodeId()).businessId(messageVo.getBusinessId()).consumeId(consumer.consumeId())
+            .consumeStartTime(startTime).consumeEndTime(new Date())
             .flag(MqMessageConsumeStatusEnum.SUCCESS.getCode()).build();
     }
 
@@ -80,8 +81,9 @@ public abstract class AbstractMqMessageProcessor<R, T extends Serializable> impl
      */
     protected MqConsumeVO<T> buildConsumeFail(Date startTime, IMqContext<R, T> context, IMqConsumer<T> consumer,
         MqMessageIncomeVO<R, T> messageVo, Exception e) {
-        return MqConsumeVO.<T>builder().messageId(messageVo.getMessageId()).businessId(messageVo.getBusinessId())
-            .consumeId(consumer.consumeId()).consumeStartTime(startTime).consumeEndTime(new Date())
+        return MqConsumeVO.<T>builder().messageId(messageVo.getMessageId()).contextId(context.getContextId())
+            .nodeId(context.getNodeId()).businessId(messageVo.getBusinessId()).consumeId(consumer.consumeId())
+            .consumeStartTime(startTime).consumeEndTime(new Date())
             .flag(MqMessageConsumeStatusEnum.FAIL.getCode()).exception(e).build();
     }
 

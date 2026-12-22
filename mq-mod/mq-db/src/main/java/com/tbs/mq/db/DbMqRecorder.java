@@ -438,18 +438,39 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return 0;
         }
         Long contextId = scopeKey(context);
+        Set<String> messageIds = new HashSet<>();
+        String nodeId = null;
+        Long ledgerContextId = null;
+        for (MqConsumeVO<T> row : record) {
+            if (row == null) {
+                continue;
+            }
+            messageIds.add(row.getMessageId());
+            if (nodeId == null) {
+                nodeId = row.getNodeId();
+            }
+            if (ledgerContextId == null) {
+                ledgerContextId = row.getContextId();
+            }
+        }
+        if (ledgerContextId == null) {
+            ledgerContextId = contextId;
+        }
+        Set<String> existing = queryExistingConsumeMessages(ledgerContextId, nodeId, messageIds);
         List<MqConsumeRecordEntity> entities = new ArrayList<>(record.size());
         for (MqConsumeVO<T> row : record) {
-            if (row != null) {
+            if (row != null && !existing.contains(row.getMessageId())) {
                 entities.add(toConsumeEntity(contextId, row));
             }
         }
         if (entities.isEmpty()) {
-            log.debug("[MQ-v2] db recorder.recordConsume skip all-null ledger, contextId={}", contextId);
+            log.debug("[MQ-v2] db recorder.recordConsume skip existing ledger, contextId={}, nodeId={}, messageIds={}",
+                contextId, nodeId, messageIds);
             return 0;
         }
         consumeRecordMapper.insertList(entities);
-        log.debug("[MQ-v2] db recorder.recordConsume append {} rows, contextId={}", entities.size(), contextId);
+        log.debug("[MQ-v2] db recorder.recordConsume append {} rows, contextId={}, nodeId={}", entities.size(), contextId,
+            nodeId);
         return entities.size();
     }
 
@@ -504,6 +525,38 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     }
 
     /**
+     * 批量查询已存在的消费台账消息ID（三元业务身份键判存，按 IN 上限分批）
+     *
+     * @param contextId  上下文作用域
+     * @param nodeId     节点ID
+     * @param messageIds 待判存的消息ID集合
+     * @return 已存在台账行的消息ID集合
+     */
+    private Set<String> queryExistingConsumeMessages(Long contextId, String nodeId, Set<String> messageIds) {
+        Set<String> existing = new HashSet<>();
+        if (CollUtil.isEmpty(messageIds)) {
+            return existing;
+        }
+        List<String> ids = new ArrayList<>(messageIds);
+        for (int from = 0; from < ids.size(); from += IN_QUERY_BATCH) {
+            List<String> batch = ids.subList(from, Math.min(from + IN_QUERY_BATCH, ids.size()));
+            var builder = QueryEngine.getEntityQueryWrapper(MqConsumeRecordEntity.class).query()
+                .where()
+                .equal(MqConsumeRecordEntity::getContextId, contextId)
+                .equal(MqConsumeRecordEntity::getNodeId, nodeId)
+                .in(MqConsumeRecordEntity::getMessageId, batch)
+                .pour();
+            List<MqConsumeRecordEntity> rows = builder.fetch();
+            if (rows != null) {
+                for (MqConsumeRecordEntity row : rows) {
+                    existing.add(row.getMessageId());
+                }
+            }
+        }
+        return existing;
+    }
+
+    /**
      * 按 messageId 查询发送记录（重复行场景按主键倒序取首行）
      *
      * @param messageId 消息ID
@@ -549,7 +602,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
      */
     private MqConsumeRecordEntity toConsumeEntity(Long contextId, MqConsumeVO<T> row) {
         MqConsumeRecordEntity entity = new MqConsumeRecordEntity();
-        entity.setContextId(contextId);
+        entity.setContextId(row.getContextId() == null ? contextId : row.getContextId());
+        entity.setNodeId(row.getNodeId());
         entity.setMessageId(row.getMessageId());
         entity.setConsumeId(row.getConsumeId());
         entity.setBusinessId(row.getBusinessId());

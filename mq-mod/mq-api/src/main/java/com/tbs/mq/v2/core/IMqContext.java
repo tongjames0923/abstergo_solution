@@ -30,6 +30,19 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
     Long getContextId();
 
     /**
+     * 获取节点ID
+     * <p>
+     * 消费实例身份，与 contextId、messageId 共同构成消费台账的三元业务身份键，用于区分同一业务下不同实例的消费归属。
+     * 默认返回简短实例标识，广播等多实例链路应覆盖为稳定的配置节点ID。
+     * </p>
+     *
+     * @return 节点ID，不为空
+     */
+    default String getNodeId() {
+        return "pid-" + ProcessHandle.current().pid();
+    }
+
+    /**
      * 消息接收处理
      * <p>
      * 厂商监听回调入口，批量接收并建档；建档成功才允许进入后续处理与重试链路。

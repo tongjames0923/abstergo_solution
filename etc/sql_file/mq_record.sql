@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS `mq_consume_record`;
 CREATE TABLE `mq_consume_record` (
   `id` bigint NOT NULL COMMENT '主键（雪花算法生成）',
   `context_id` bigint DEFAULT NULL COMMENT '消费上下文ID（队列级作用域）',
+  `node_id` varchar(128) DEFAULT NULL COMMENT '节点ID（消费实例身份，三元业务身份键组成）',
   `message_id` varchar(128) DEFAULT NULL COMMENT '消息ID',
   `consume_id` int DEFAULT NULL COMMENT '消费者ID（IMqConsumer.consumeId）',
   `business_id` varchar(128) DEFAULT NULL COMMENT '业务标识',
@@ -31,7 +32,8 @@ CREATE TABLE `mq_consume_record` (
   `flag` int DEFAULT NULL COMMENT '台账状态：1成功 0失败',
   `error_message` longtext COMMENT '消费失败原因摘要',
   PRIMARY KEY (`id`),
-  KEY `idx_flag` (`flag`)
+  KEY `idx_flag` (`flag`),
+  KEY `idx_context_node_message` (`context_id`,`node_id`,`message_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ消费台账';
 
 DROP TABLE IF EXISTS `mq_send_record`;
