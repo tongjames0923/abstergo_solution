@@ -1,5 +1,6 @@
 package com.tbs.web.result;
 
+import com.tbs.common.data.envelope.NoTypedPayload;
 import com.tbs.common.i18n.I18nUtil;
 import lombok.Data;
 
@@ -18,6 +19,7 @@ import java.util.Map;
  * @see AjaxResultFluentBuilder 流式构建器
  */
 @Data
+@NoTypedPayload
 public class AjaxResult implements Serializable {
 	private static final long serialVersionUID = 1L;
 

@@ -1,9 +1,9 @@
 package com.tbs.redis.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tbs.common.util.base.BeanUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.redis.codec.DefaultSystemCodec;
+import com.tbs.redis.codec.TypedPayloadRedisSerializer;
 import com.tbs.redis.config.property.RedisProperty;
 import com.tbs.redis.constants.RedisBeanNameConstants;
 import jakarta.annotation.Resource;
@@ -16,7 +16,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
@@ -43,12 +42,6 @@ public class BasicRedisConfig {
 
     @Resource
     RedisProperty property;
-
-    /**
-     * Spring Boot 统一 ObjectMapper，JSON 正文不携带类型信息
-     */
-    @Resource
-    private ObjectMapper objectMapper;
 
     @Bean
     RedissonAutoConfigurationCustomizer redissonAutoConfigurationCustomizer() {
@@ -94,7 +87,7 @@ public class BasicRedisConfig {
     /**
      * 创建Redis值序列化器
      * <p>
-     * 默认使用公共统一 ObjectMapper 构建 GenericJackson2JsonRedisSerializer，JSON 不携带类型信息；
+     * 默认使用类型化载荷信封序列化器（内部序列化 profile，自动处理非 final 多态对象并兼容旧普通 JSON 数据）；
      * 可通过 tbs.redis.value-serializer 指定自定义实现，仅当不存在 REDIS_VALUE_SERIALIZER 实例时创建。
      * </p>
      *
@@ -105,7 +98,7 @@ public class BasicRedisConfig {
     @ConditionalOnMissingBean(name = RedisBeanNameConstants.REDIS_VALUE_SERIALIZER)
     @ConditionalOnProperty(prefix = "tbs.redis", value = "enable", havingValue = "true", matchIfMissing = true)
     RedisSerializer valueSerializer() throws Throwable {
-        return BeanUtil.buildBeanFromProperties(() -> new GenericJackson2JsonRedisSerializer(objectMapper),
+        return BeanUtil.buildBeanFromProperties(() -> new TypedPayloadRedisSerializer(),
             property.getValueSerializer(),
             BeanUtil::buildByEmptyArgs);
     }

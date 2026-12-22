@@ -135,6 +135,7 @@
 | [禁止] | Jackson 模块注册使用 `modules` 覆盖其它模块；必须使用 `modulesToInstall` |
 | [建议] | Dubbo/框架绑定/跨语言 SDK 例外在 MR 中说明并登记到 02 分册 2.8.2 |
 | [必须] | MQ 默认 `payloadFormat=json`，继续写 `payloadType`/`payloadFormat`/`contentType`；无 format 时 JSON 优先、JDK 兜底双读 |
+| [必须] | 内部序列化统一使用 common 类型化载荷信封（`TypedPayloadUtils`/`jsonTransformer`/Redis 序列化，线格式 `{type, payload}`）；所有非 final 类型自动套信封，HTTP/前端契约（`AjaxResult` 等）不挂载自动模块仅支持显式 `@TypedPayload`；禁止全局 default typing/`@JsonTypeInfo` 类级多态；旧数据读取兼容、容错用 `parseObjectOrMap`/`parseListOrMap` 写入 Map 兜底（02 分册 2.8.4） |
 | [必须] | Redis 普通值序列化使用统一 ObjectMapper 构建的 JSON 序列化器，不启用 default typing、不写入类型信息 |
 | [禁止] | 将 `RedisMqRecorder`、DB 历史 Base64 格式切到统一 JSON；把 `IDataBridge` 与 bytes 序列化职责混用 |
 
@@ -209,6 +210,7 @@
 
 | 版本     | 时间 | 说明 |
 |--------|------|------|
+| 1.25.0 | 2026-12 | 7.7 新增类型化载荷信封检查项：内部序列化 profile 自动处理非 final 类型（`{type,payload}`，排除 `@NoTypedPayload`/配置清单与前端契约）、禁止全局 default typing/类级多态注解、旧数据兼容与 Map 兜底（配合 02 分册 2.8.4） |
 | 1.24.2 | 2026-12 | 修正 7.7 Redis 检查项：不启用 default typing、不写入类型信息，停用 `tbs.json.*` 配置（配合总纲 1.15.2 / 02 分册 1.5.2） |
 | 1.24.1 | 2026-12 | 修正 7.7 JSON 检查项：复用 Boot 唯一 `jacksonObjectMapper`，禁止再注册 `@Primary tbsObjectMapper`；避免双 Primary 启动失败（配合总纲 1.15.1 / 02 分册 1.5.1） |
 | 1.24.0 | 2026-12 | 7.7 新增统一序列化入口检查项：MQ 默认 JSON 与双读、Redis 统一 ObjectMapper/@class 白名单、RedisMqRecorder/DB 历史格式/IDataBridge 例外禁止项（配合总纲 1.15.0 / 02 分册 2.8.3） |

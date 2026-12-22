@@ -64,7 +64,7 @@ spring:
 tbs:
   redis:
     enable: true            # 必须为 true：控制序列化器 Bean 装配（见"使用注意事项"）
-    value-serializer: org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer  # 可选：自定义序列化器实现类
+    value-serializer: com.tbs.redis.codec.TypedPayloadRedisSerializer  # 可选：自定义序列化器实现类
 ```
 
 > **启用即必须 `tbs.redis.enable=true`**：`BasicRedisConfig` 中的 Customizer 以急切求值方式引用 `REDIS_VALUE_SERIALIZER` Bean，`enable=false` 时该 Bean 不存在，Redisson 初始化将抛出异常（详见"使用注意事项"）。
@@ -78,9 +78,9 @@ tbs:
   - **线程**：`threads=8`、`nettyThreads=8`（硬编码）。
 - **`REDIS_VALUE_SERIALIZER`** Bean（`@ConditionalOnMissingBean(name=...)` + `@ConditionalOnProperty(tbs.redis.enable=true)`）：
   - `tbs.redis.value-serializer` 配置了实现类 → 经无参构造反射实例化；
-  - 未配置 → 使用公共统一 `ObjectMapper` 构造 `GenericJackson2JsonRedisSerializer`，JSON 不携带类型信息。
+  - 未配置 → 使用 `TypedPayloadRedisSerializer`（内部类型化序列化 profile）：非 final 对象自动套类型化信封还原运行时类型，String 等 final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时回落 Map）。
 
-**DefaultSystemCodec**：将 Spring `RedisSerializer` 包装为 Redisson `BaseCodec`（编码 `serializer.serialize` → ByteBuf，解码反向）。注意：JSON 序列化器会把 key 也包装成 JSON 字符串（不带类型信息），调度 TaskStore 等需纯文本 key 的组件因此改用 `StringCodec`，见下文。
+**DefaultSystemCodec**：将 Spring `RedisSerializer` 包装为 Redisson `BaseCodec`（编码 `serializer.serialize` → ByteBuf，解码反向）。注意：字符串 key 会被 JSON 序列化为带引号的 JSON 字符串，调度 TaskStore 等需纯文本 key 的组件因此改用 `StringCodec`，见下文。
 
 ### 2. 配置说明
 
@@ -231,7 +231,7 @@ public IMqMessageMonopolizer myMonopolizer() {
 
 1. **`clear()` = `flushall()`**：`RedisDataHolder.clear()` 清空整个 Redis 实例，共享实例环境严禁调用
 2. **必须 `tbs.redis.enable=true`**：Customizer 中 `orElse(new DefaultSystemCodec(SpringUtil.getBean(REDIS_VALUE_SERIALIZER, ...)))` 为急切求值——`enable=false` 时 Bean 不存在，`getBean` 抛异常导致 Redisson 初始化失败（当前实现行为，启用模块即意味着置 true）
-3. **Jackson key 包装**：`GenericJackson2JsonRedisSerializer` 序列化的 key 为 JSON 字符串（不带类型信息），与本模块 StringCodec 纯文本 key 组件（如 `RedisTaskStore`）共存时注意键空间隔离；StringCodec 方案即为此设计
+3. **key JSON 包装**：默认 `TypedPayloadRedisSerializer` 序列化的 String key 为 JSON 字符串，与本模块 StringCodec 纯文本 key 组件（如 `RedisTaskStore`）共存时注意键空间隔离；StringCodec 方案即为此设计
 4. **序列化器跨服务一致**：读写两端（多个微服务）应配置相同 `value-serializer`，否则反序列化失败
 5. **广播无确认/TTL**：Redis Pub/Sub 为即发即失，节点离线期间的广播事件不会补投；可靠事件请使用 rabbitmq-mod 的 MQ 广播
 6. **条件锁 signalAll 语义弱化**：基于 CountDownLatch，`signalAll()` 等价 `signal()`，仅唤醒一次等待；多等待者场景需自行循环 signal

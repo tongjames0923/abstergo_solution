@@ -1,17 +1,15 @@
 package com.tbs.cache;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import com.tbs.cache.limit.ICacheLimiter;
 import com.tbs.cache.limit.ICacheOperationRecorder;
 import com.tbs.cache.manual.IManualCacheHandler;
 import com.tbs.common.IStartup;
+import com.tbs.common.constant.CommonI18nConstant;
 import com.tbs.common.data.ValueWrapper;
+import com.tbs.common.data.envelope.TypedPayloadUtils;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.function.SSupplier;
 import com.tbs.common.util.base.CollUtil;
-import com.tbs.common.util.base.JsonUtils;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.helper.FeatureWrapperHelper;
 import com.tbs.lock.util.LockUtil;
@@ -30,13 +28,13 @@ import static com.tbs.cache.CacheNamesConstants.CACHE_UTILS_SET;
  * 缓存工具类
  * <p>
  * 提供缓存的获取、放入、删除等操作的工具类
- * 实现了单例模式，通过IStartup接口在Spring启动时初始化实例
+ * 实现了单例模式，通过IStartup接口在Spring启动时实例化
  * </p>
  * <p>
- * CACHE_UTILS_SET 存的是泛型擦除后的实体列表，不带类型信息时读回为 LinkedHashMap 会
- * ClassCastException。因此本类自行负责该缓存的值编解码：写入时序列化为带受限 {@code @class}
- * 的 JSON 字符串，读取时反序列化还原。该 ObjectMapper 仅在类内使用，不注册为 Bean，
- * 不影响全局 ObjectMapper 与 HTTP 契约；全局缓存序列化器只面对 String，无需类型信息。
+ * CACHE_UTILS_SET 存的是泛型擦除后的实体列表，本类使用 common 类型化载荷信封协议
+ * （{@link TypedPayloadUtils}）以 JSON 字符串形式存储集合及元素类型信息，读取时还原原类型；
+ * 不再使用受限 default typing，不影响全局 ObjectMapper 与 HTTP 契约。
+ * 旧格式缓存数据解析失败按缓存未命中处理，由调用方回源重建；无法还原类型的元素按 Map 兜底保留。
  * </p>
  *
  * @author tongj
@@ -71,32 +69,7 @@ public class CacheUtils implements IStartup {
     @Resource
     private CacheManager cacheManager;
 
-    /**
-     * CACHE_UTILS_SET 专用 ObjectMapper
-     * <p>
-     * 仅在副本上启用受限 default typing（{@code @class}），用于还原泛型擦除后的实体列表；
-     * 不注册为 Bean，不影响全局 ObjectMapper 与 HTTP 契约。
-     * </p>
-     */
-    private static final ObjectMapper CACHE_MAPPER = createCacheMapper();
-
     private static CacheUtils instance = null;
-
-    /**
-     * 创建 CACHE_UTILS_SET 专用 ObjectMapper
-     *
-     * @return 启用受限 default typing 的 ObjectMapper
-     */
-    private static ObjectMapper createCacheMapper() {
-        ObjectMapper mapper = JsonUtils.createMapper();
-        BasicPolymorphicTypeValidator validator = BasicPolymorphicTypeValidator.builder()
-            .allowIfSubType("com.tbs.")
-            .allowIfSubType("java.")
-            .allowIfSubType("[")
-            .build();
-        mapper.activateDefaultTypingAsProperty(validator, ObjectMapper.DefaultTyping.NON_FINAL, "@class");
-        return mapper;
-    }
 
     /**
      * Spring启动时的初始化方法
@@ -237,7 +210,10 @@ public class CacheUtils implements IStartup {
         list.add(value);
         Cache cache = cacheManager.getCache(CACHE_UTILS_SET);
         if (cache != null) {
-            cache.put(key, writeJson(list));
+            String json = TypedPayloadUtils.toJSONString(list);
+            AssertUtil.isTrueSystemError(json == null).i18n(CommonI18nConstant.TYPED_PAYLOAD_SERIALIZE_FAILED)
+                .throwIt();
+            cache.put(key, json);
         }
         return list;
     }
@@ -280,37 +256,7 @@ public class CacheUtils implements IStartup {
         if (!(raw instanceof String json)) {
             return null;
         }
-        return (List<T>) readJson(json);
-    }
-
-    /**
-     * 将缓存值序列化为带类型信息的 JSON 字符串
-     *
-     * @param value 待序列化的值
-     * @return JSON 字符串
-     */
-    private static String writeJson(Object value) {
-        try {
-            return CACHE_MAPPER.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            AssertUtil.throwError(() -> new IllegalStateException("缓存值序列化失败", e));
-            return null;
-        }
-    }
-
-    /**
-     * 将带类型信息的 JSON 字符串反序列化为原对象
-     *
-     * @param json JSON 字符串
-     * @return 还原后的对象
-     */
-    private static Object readJson(String json) {
-        try {
-            return CACHE_MAPPER.readValue(json, Object.class);
-        } catch (JsonProcessingException e) {
-            AssertUtil.throwError(() -> new IllegalStateException("缓存值反序列化失败", e));
-            return null;
-        }
+        return (List<T>)TypedPayloadUtils.parseListOrMap(json, null);
     }
 
 }

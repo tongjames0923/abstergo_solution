@@ -161,7 +161,7 @@ mqMessageProducer.send(envelope);
 在启动类标注 `@EnableTbsRabbitMqBroadcast` 后，将 async 模块的进程内事件系统桥接到 RabbitMQ 实现跨节点分发，**已整体运行在 v2 链路**。与 Redis 广播同时标注时，Redis 支持以 `@Primary` 优先被事件总线选中。
 
 - `AbstractRabbitMqSupport<T>`：`extends RabbitMqContext<T>`（复用 v2 自装配容器与接收→建档→分发→确认全链路），同时实现 async 的 `IDistributedBusSupport<T>`、`IDistributedDispatcherSupport` 与 common 的 `IDataBridge<T, IPublishResult>`——消费动作即把负载交回分布式事件系统；
-- **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；广播交换机为 fanout，routeKey 不参与路由；
+- **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；广播交换机为 fanout，routeKey 不参与路由；广播负载 `SimpleDistributedAcceptedPublishResult` 默认走 JSON，其中多态字段 `IEvent` 经 common 类型化载荷信封（`@TypedPayload`，线格式 `{type, payload}`）序列化与还原；
 - **即开即用**：`RabbitMqBroadcastConfig` 自动装配 `SimpleRabbitMqSupport`（可用同类型 Bean 覆盖）与广播负载的接收器/分发器，业务侧无需手工注册；记录器由上下文按 `recorderId` 从记录器注册表解析（复用宿主 MQ v2 基础设施 Bean），单飞抢占器与消费者注册表同样复用宿主 Bean；
 - `SimpleRabbitMqSupport`：内置 `SimpleDistributedAcceptedPublishResult` 负载的开箱实现；
 - `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：`exchangeName`（默认 `tbs.broadcast.fanout.exchange`）、`exchangeType`（默认 `FANOUT`，扇出到所有实例队列）、`queueName`（默认 `tbs.broadcast.queue`，实际队列名为 `{queueName}.{nodeId}`）、`nodeId`（为空时启动时生成 UUID）、`routingKey`（fanout 忽略）、`contextId`（默认 20010，广播链路的记录层作用域身份）、`recorderId`（默认 10003，需与容器内 `IMqRecorder` Bean 的记录器ID一致）、`messageTtl`（默认 60000）、`consumerConcurrency`、`deadLetterExchange/Queue`。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。

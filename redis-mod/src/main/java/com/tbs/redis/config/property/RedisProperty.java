@@ -31,7 +31,7 @@ public class RedisProperty {
      * Redis值的序列化器类
      * <p>
      * 指定用于Redis值序列化的实现类
-     * 默认使用带统一 ObjectMapper 的 GenericJackson2JsonRedisSerializer，JSON 不携带类型信息
+     * 默认使用内部类型化序列化 profile 的 TypedPayloadRedisSerializer（非 final 对象自动套类型化信封）
      * </p>
      */
     private Class<? extends RedisSerializer> valueSerializer = null;
