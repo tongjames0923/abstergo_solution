@@ -5,9 +5,9 @@ import com.tbs.service.template.IServiceTemplate;
 import com.tbs.sql.criteria.IQueryCriteria;
 import com.tbs.sql.model.query.QueryPageModel;
 import com.tbs.web.BaseController;
-import com.tbs.web.enums.WebMessageTypeEnum;
 import com.tbs.web.result.AjaxResult;
-import com.tbs.web.uitl.AjaxUtil;
+import com.tbs.web.result.enums.WebMessageTypeEnum;
+import com.tbs.web.result.util.AjaxUtil;
 
 /**
  * 抽象的CRUD控制器 提供基本的增删改查操作的RESTful接口实现

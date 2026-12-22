@@ -28,7 +28,7 @@ import com.tbs.shared.pojo.entity.push.PushMessageOperationLogEntity;
 import com.tbs.shared.pojo.entity.push.PushMessageReceiverEntity;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.sql.util.TransactionUtil;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;

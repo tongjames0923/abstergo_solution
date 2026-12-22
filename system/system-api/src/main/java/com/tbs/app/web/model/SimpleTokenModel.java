@@ -3,9 +3,9 @@ package com.tbs.app.web.model;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.tbs.app.web.model.bridge.SimpleTokenDtoBridge;
 import com.tbs.cache.serialize.annotation.CacheTransform;
-import com.tbs.web.enums.TokenCreateTypeEnum;
-import com.tbs.web.enums.TokenStatusEnum;
-import com.tbs.web.enums.TokenTypeEnum;
+import com.tbs.web.security.enums.TokenCreateTypeEnum;
+import com.tbs.web.security.enums.TokenStatusEnum;
+import com.tbs.web.security.enums.TokenTypeEnum;
 import com.tbs.web.security.token.ITokenModel;
 import lombok.Data;
 

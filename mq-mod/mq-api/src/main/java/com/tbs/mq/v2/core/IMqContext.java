@@ -1,5 +1,6 @@
 package com.tbs.mq.v2.core;
 
+import com.tbs.common.identity.IDistributedIdentity;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 
@@ -17,7 +18,7 @@ import java.util.List;
  * @param <R> 厂商原始消息类型（传输层）
  * @param <T> 业务负载类型（消费者面对的类型）
  */
-public interface IMqContext<R, T extends Serializable> extends InitializingBean, DisposableBean {
+public interface IMqContext<R, T extends Serializable> extends IDistributedIdentity, InitializingBean, DisposableBean {
 
     /**
      * 获取上下文ID
@@ -28,6 +29,19 @@ public interface IMqContext<R, T extends Serializable> extends InitializingBean,
      * @return 上下文ID，全局唯一
      */
     Long getContextId();
+
+    /**
+     * 获取节点ID
+     * <p>
+     * 消费实例身份，与 contextId、messageId 共同构成消费台账的三元业务身份键，用于区分同一业务下不同实例的消费归属。
+     * 默认返回简短实例标识，广播等多实例链路应覆盖为稳定的配置节点ID。
+     * </p>
+     *
+     * @return 节点ID，不为空
+     */
+    default String getNodeId() {
+        return "pid-" + ProcessHandle.current().pid();
+    }
 
     /**
      * 消息接收处理

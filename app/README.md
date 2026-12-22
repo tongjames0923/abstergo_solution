@@ -24,7 +24,7 @@ Abstergo Solution 的**主应用入口**（pom 描述：后端 web 运行包）�
 | --- | --- |
 | 角色 | 全平台的组装层与运行入口（唯一可执行模块之一，另见 dic/logging 独立服务） |
 | 打包 | `spring-boot-maven-plugin` repackage 可执行 jar + `build-info`（供版本接口读取构建信息） |
-| Web 容器 | Undertow（经 web 模块排除 Tomcat） |
+| Web 容器 | Jetty（由 `web-core-impl` 提供，已排除 Tomcat） |
 | 服务名 | `app-service`（Dubbo 应用名 `dubbo-app-system-service`） |
 | 注册/配置中心 | Nacos（`NACOS_ADDRESS` 环境变量，默认 `127.0.0.1:8848`） |
 | 前端配套 | `app-ui-vue`（开发代理默认指向本服务 8080 端口） |
@@ -35,7 +35,8 @@ Abstergo Solution 的**主应用入口**（pom 描述：后端 web 运行包）�
 
 | 依赖 | 启用的能力 |
 | --- | --- |
-| `common` / `async` | 基础工具、代理模式、事件广播、任务调度、线程池、本地锁 |
+| `common` / `async` | 基础工具、类型化载荷序列化、代理模式、事件广播、任务调度、线程池、本地锁 |
+| `web-api` + `web-core-impl`/`web-result-impl`/`web-context-impl`/`web-security-impl`/`web-generic-impl` | Web 框架契约与实现：认证授权、路径网关、统一响应 `AjaxResult`、请求上下文（Dubbo 传播）、i18n、泛化调用，Jetty + Spring MVC 运行时 |
 | `default-system-impl` | 系统管理全套实现：用户/角色/角色组/公司/部门/版本/泛化 API/功能开关服务、`DefaultTokenSignCenter` 令牌签发、认证 SPI 落地 |
 | `cache-impl` + `cache-caffeine-impl` | TTL 缓存 + 多级缓存（Caffeine L1） |
 | `view-route-default-impl` | 动态视图路由（数据库实现） |
@@ -91,7 +92,7 @@ java -jar app/target/app-1.0-SNAPSHOT.jar
 
 ```java
 @SpringBootApplication(scanBasePackages = {"com.tbs.app"})
-@EnableWebPack                // web：Spring Security + 令牌认证 + 统一响应（含 @EnableCommonPack）
+@EnableWebPack                // web：自动注册 com.tbs.web 组件（含 @EnableCommonPack）；安全/响应由 web-*-impl 提供
 @EnableTbsAsyncPack           // async：线程池/事件广播/调度
 @EnableTbsCache               // cache：TTL/多级缓存
 @EnableRabbitMq               // rabbitmq：MQ 收发
@@ -217,6 +218,8 @@ tbs:
     # ... 连接项见环境变量表
 ```
 
+> MQ v2 默认 `payloadFormat` 已切换为 `json`，生产端继续写 `payloadType`/`payloadFormat`/`contentType`；JSON 转换器委托 common `jsonTransformer`（内部类型化载荷 profile，非 final/强制白名单对象套 `{type,payload}` 信封，String 等 raw 值保持普通 JSON，旧普通 JSON 兼容读取），存量 `jdk` 消息由消费端双读兼容。跨服务滚动升级期间保持新旧节点对 `payloadFormat` 头的识别即可；新旧信封 JSON 格式互认限制见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
+
 ### 应用自有配置（app.*）
 
 ```yaml
@@ -239,7 +242,7 @@ app:
 
 ## REST API 清单
 
-路径前缀约定：`/public/**` 免登录放行，`/private/**` 需认证。统一响应结构 `{code, message, data}`（web 模块 `AjaxResult`）。
+路径前缀约定：`/public/**` 免登录放行，`/private/**` 需认证。统一响应结构 `{code, message, data}`（`web-result-api` 的 `AjaxResult`）。
 
 > **实现位置说明**：本模块的 Controller 仅承担 HTTP 接入；对象存储/公开下载码/数据处理/应用包管理的服务实现位于 `default-system-impl`（`com.tbs.app.service.impl.oss.downloadcode`、`com.tbs.app.data` 等），契约位于 `system-api` 与 `oss-api`（`com.tbs.oss.downloadcode`：存储抽象/条件装配），Redis 存储实现位于 `redis-mod`（`com.tbs.redis.oss.RedisDownloadCodeStorage`），下载码实体与 Mapper 位于 `shared-pojo`/`shared-api` 的 `oss` 子包。
 
@@ -251,7 +254,7 @@ app:
 | `PublicLoginGrantController` | `/public/user` | 统一登录授权入口：`POST /login/{grantType}`（按授权类型分发到 `ILoginGrantProvider`）、`GET /login-grants`（支持的授权类型） |
 | `PublicGatewayVersionController` | `/public/gateway` | `GET /version`（版本探针，见[特殊机制](#特殊机制)） |
 | `PublicAppVersionUpdateController` | `/public/app-update` | `POST /check`（客户端更新检查） |
-| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
+| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenericApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
 | `PublicGenricInvokeController` | `/public/genric` | 配置驱动的匿名泛化调用新入口：`POST /call/{apiId}`（参数定义取自 `sys_generic_api_param`）；`need_auth=true` 的登记项禁止走本入口 |
 | `PublicOssDownloadCodeController` | `/public/oss/download-code` | `GET /download?code=` 免认证下载（与私有下载码管理配套） |
 | `PublicTestController` | `/public` | 测试接口（条件装配）：树结构 `getChildren`/`getParentNodes`/`deleteNode`、SpEL `scriptTest` |
@@ -307,11 +310,10 @@ app:
 | `logCacheListenner` | 全量缓存操作日志监听（debug 观测用） |
 | `xxlJobTrigger` | `XxlJobScheduleTrigger`：async 调度内核的外部驱动 |
 | `redisTaskStore` | `RedisTaskStore`：async 任务持久化存储 |
-| `redissonCodec` | `Kryo5Codec`：Redisson 序列化编解码器 |
 
 ### DubboGenericCallConfig
 
-注册 Dubbo `ApplicationConfig`/`RegistryConfig` Bean，供 `PublicGenricController` 构造 `DubboGenricApiInstance` 泛化调用使用。
+注册 Dubbo `ApplicationConfig`/`RegistryConfig` Bean，供 `PublicGenricController` 构造 `DubboGenericApiInstance` 泛化调用使用。
 
 ### 条件装配（测试控制器开关）
 
@@ -463,12 +465,12 @@ DB_HOST=mysql.internal NACOS_ADDRESS=nacos.internal:8848 java -jar app-*.jar
 
 1. **MyBatis 读写 + jkit 建表**：jkit-sql-auto 只负责启动期 DDL（`jkit.sql.auto.mode: update`），业务 CRUD 走自研 sql 框架/MyBatis 的 `GenericMapper`；生产环境建议把 `jkit.sql.auto.enabled` 置 `false`（或 `mode: none`），用迁移脚本管理表结构。
 2. **`enable-test-controller` 默认 none，本模块配置为 `pri`**：`PrivateTestController`（`/private/test`、`/private/testAuth`）默认注册；生产部署应改回 `none` 关闭全部测试控制器。
-3. **`dubbo.consumer.filter: -ContextHolderAuthenticationPrepareFilter`**：显式移除 web 模块的 Dubbo 消费端认证上下文过滤器，本应用作为消费端调用时不注入用户身份头。
-4. **上传大小限制 1024MB/2048MB**：远大于 Spring Boot 默认（1MB/10MB），网关/反向代理层需同步放开限制，且 Undertow 缓冲区会占用内存。
+3. **`dubbo.consumer.filter: -ContextHolderAuthenticationPrepareFilter`**：显式移除 web 框架的 Dubbo 消费端认证上下文过滤器，本应用作为消费端调用时不注入用户身份头。
+4. **上传大小限制 1024MB/2048MB**：远大于 Spring Boot 默认（1MB/10MB），网关/反向代理层需同步放开限制，且 Jetty 缓冲区会占用内存。
 5. **`view-route.yml` 仅在 YML 路由实现下生效**：当前 `tbs.view.route.view-route-service-class` 默认数据库实现，菜单实际从 `view_route` 等表加载；该文件只是兜底参考。
 6. **Nacos optional 语义**：配置中心不可用不阻断启动，但 MQ/DB 等远程覆盖配置失效后回退本地默认值，多环境部署时注意本地默认值与远程配置的一致性。
 7. **`oss.enable` 默认 false**：未显式开启（`OSS_ENABLE=true` 或 tbs.oss.enable=true）时 `OssController` 的对象存储调用会因无 `OssClient` Bean 而失败。
-8. **登录依赖 system 模块实现**：`DefaultTokenSignCenter` 等来自 `default-system-impl`，直接移除该依赖会导致登录不可用（web 模块默认 `NoImplTokenIssuanceCenter` 调用即抛异常）。
+8. **登录依赖 system 模块实现**：`DefaultTokenSignCenter` 等来自 `default-system-impl`，直接移除该依赖会导致登录不可用（`web-security-api` 默认 `NoImplTokenIssuanceCenter` 调用即抛异常）。
 9. **上传进度仅内存态**：`UploadTaskProgressManager` 为单实例内存注册表，多实例负载均衡下进度查询可能落到其他实例而查不到（返回 null）；条目 10 分钟过期。
 10. **日志链路依赖 RabbitMQ 与 logging 服务**：操作日志经 `tbs.log.queue` 异步落库，logging-service 未启动时日志仅滞留 MQ；`flushLogData` 定时任务负责兜底刷盘。
 

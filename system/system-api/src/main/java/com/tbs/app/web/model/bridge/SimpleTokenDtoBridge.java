@@ -4,10 +4,9 @@ import com.tbs.app.web.model.SimpleTokenModel;
 import com.tbs.app.web.model.dto.TokenModelDto;
 import com.tbs.common.data.IDataBridge;
 import com.tbs.common.util.function.EnumUtil;
-import com.tbs.web.enums.TokenCreateTypeEnum;
-import com.tbs.web.enums.TokenStatusEnum;
-import com.tbs.web.enums.TokenTypeEnum;
-import org.jetbrains.annotations.NotNull;
+import com.tbs.web.security.enums.TokenCreateTypeEnum;
+import com.tbs.web.security.enums.TokenStatusEnum;
+import com.tbs.web.security.enums.TokenTypeEnum;
 import org.springframework.stereotype.Component;
 
 @Component

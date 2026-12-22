@@ -11,9 +11,9 @@ import java.util.Date;
 /**
  * MQ 消息主记录实体（v2 记录驱动模型）
  * <p>
- * 对应表 {@code mq_message_record}：以 contextId + messageId 定位一条消息主记录，
+ * 对应表 {@code mq_message_record}：以 contextId + nodeId + messageId 三元定位一条消息主记录，
  * 承载接收建档初始态与分发终态（PROCESSED/FAILED）及失败原因摘要；厂商原始消息不落库。
- * 索引依据：{@code get}/{@code record} 建档判存与状态推进按 contextId + messageId 定位（idx_context_message）；
+ * 索引依据：{@code get}/{@code record} 建档判存与状态推进按三元定位（idx_context_node_message）；
  * flag 为状态列，按规范保留单列索引（idx_flag）。
  * </p>
  *
@@ -23,7 +23,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "mq_message_record",
-    indexes = {@Index(name = "idx_context_message", columnList = "context_id,message_id"),
+    indexes = {@Index(name = "idx_context_node_message", columnList = "context_id,node_id,message_id"),
         @Index(name = "idx_flag", columnList = "flag")})
 public class MqMessageRecordEntity implements Serializable {
 
@@ -42,6 +42,12 @@ public class MqMessageRecordEntity implements Serializable {
      */
     @Column(name = "context_id")
     private Long contextId;
+
+    /**
+     * 节点ID（消费实例身份，三元业务身份键组成）
+     */
+    @Column(name = "node_id", length = 128)
+    private String nodeId;
 
     /**
      * 消息ID，与发送记录共用

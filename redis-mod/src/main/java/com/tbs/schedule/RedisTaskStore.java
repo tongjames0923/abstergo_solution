@@ -17,7 +17,9 @@ import java.util.*;
  * Redis 实现的任务持久化存储
  * <p>
  * 任务提交描述经 {@link TaskSubmissionTransformer}（{@code ITransformer} 数据转换 SPI）序列化为 JSON 字符串后 存入 Redis Hash：key 与 value 均使用
- * {@link StringCodec} 编码，保证键编码统一且存储内容可读。 进程重启后经 {@link #loadUnfinished()} 逐条还原恢复；单条损坏数据记错误日志并跳过，不阻断整体恢复。
+ * {@link StringCodec} 编码，保证键编码统一且存储内容可读。
+ * 该转换器是公共 ITransformer SPI 的任务特化实现，不替换为通用 jsonTransformer，以保留任务快照的受控多态协议。
+ * 进程重启后经 {@link #loadUnfinished()} 逐条还原恢复；单条损坏数据记错误日志并跳过，不阻断整体恢复。
  * </p>
  *
  * @author abstergo

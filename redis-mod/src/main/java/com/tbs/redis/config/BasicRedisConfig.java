@@ -3,6 +3,7 @@ package com.tbs.redis.config;
 import com.tbs.common.util.base.BeanUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.redis.codec.DefaultSystemCodec;
+import com.tbs.redis.codec.TypedPayloadRedisSerializer;
 import com.tbs.redis.config.property.RedisProperty;
 import com.tbs.redis.constants.RedisBeanNameConstants;
 import jakarta.annotation.Resource;
@@ -15,7 +16,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
@@ -87,8 +87,8 @@ public class BasicRedisConfig {
     /**
      * 创建Redis值序列化器
      * <p>
-     * 使用BeanUtil从配置属性构建GenericJackson2JsonRedisSerializer实例
-     * 仅当tbs.redis.enable属性为true且不存在REDIS_VALUE_SERIALIZER实例时创建
+     * 默认使用类型化载荷信封序列化器（内部序列化 profile，自动处理非 final 多态对象并兼容旧普通 JSON 数据）；
+     * 可通过 tbs.redis.value-serializer 指定自定义实现，仅当不存在 REDIS_VALUE_SERIALIZER 实例时创建。
      * </p>
      *
      * @return Redis值序列化器
@@ -98,7 +98,7 @@ public class BasicRedisConfig {
     @ConditionalOnMissingBean(name = RedisBeanNameConstants.REDIS_VALUE_SERIALIZER)
     @ConditionalOnProperty(prefix = "tbs.redis", value = "enable", havingValue = "true", matchIfMissing = true)
     RedisSerializer valueSerializer() throws Throwable {
-        return BeanUtil.buildBeanFromProperties(() -> new GenericJackson2JsonRedisSerializer(),
+        return BeanUtil.buildBeanFromProperties(() -> new TypedPayloadRedisSerializer(),
             property.getValueSerializer(),
             BeanUtil::buildByEmptyArgs);
     }

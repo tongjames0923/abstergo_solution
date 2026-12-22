@@ -24,16 +24,16 @@
 | 既有资产 | 处置 |
 |---|---|
 | `POST /private(genric)` `/public/genric/invoke` + `HttpInvokeForm` 信封 | **原样保留**，请求体/响应体/双层成功标志一字不改 |
-| `AbstractGenricApiInstance` / `DubboGenricApiInstance` / `HttpTriGenricApiInstance` | **不改**（含已知的参数名折叠、每次 new+destroy 引用、`support()` 未接线、appName 逐实例枚举）——属旧链路缺陷，迁移期一并处理 |
-| `AbstractGenricApiController` 及其 Auth/NoAuth 子类 | **不改**，新链路另立控制器类；Spring 映射按「完整路径 + 方法」判唯一，新旧子路径不冲突 |
+| `AbstractGenericApiInstance` / `DubboGenericApiInstance` / `HttpTriGenericApiInstance` | **不改**（含已知的参数名折叠、每次 new+destroy 引用、`support()` 未接线、appName 逐实例枚举）——属旧链路缺陷，迁移期一并处理 |
+| `AbstractGenericApiController` 及其 Auth/NoAuth 子类 | **不改**，新链路另立控制器类；Spring 映射按「完整路径 + 方法」判唯一，新旧子路径不冲突 |
 | `com.tbs.common.provider`（`IRegistryCenter`/contributor/coordinator） | **不改**（不抽 holder、不加按名寻址入口） |
-| 模块依赖图（`web` 不依赖 `shared-pojo`） | **保持**，新链路在 web 侧使用中立配置模型，由 app/system 侧从实体映射 |
+| 模块依赖图（`web` 不依赖 `shared-pojo`） | **保持**，新链路在 `web-generic-api`/`web-generic-impl` 侧使用中立配置模型（包名 `com.tbs.web.generic.*`），由 app/system 侧从实体映射 |
 
 **已知的必然重复（有意接受）**：新链路的泛化引用缓存与 `DubboRegisterContributor` 内部那份引用缓存同构但各一份。
 `ponytail:` 上限=同一接口可能被两处各建一个引用（类型化引用与 `generic=true` 引用），键与语义互不干扰；
 迁移路径=抽公共 `DubboReferenceHolder`（`reference(String/Class, business, version, generic)`）并让 contributor 委托，届时一并修 §7 旧链路缺陷表。
 
-新链路的组件全部为**新增文件**；唯一跨包引用是 web 内部：新目标类继承既有 `AbstractGenricApiInstance`（只复用字段、`equals/hashCode` 与预认证容器，为兼容 `IApiInstancePreAuth` 既有签名而**不修改 SPI**），并显式不走其 `invokeApi(...)` 编排（避开参数名折叠），见 §4.3。
+新链路的组件全部为**新增文件**；唯一跨包引用是 web 内部：新目标类继承既有 `AbstractGenericApiInstance`（只复用字段、`equals/hashCode` 与预认证容器，为兼容 `IApiInstancePreAuth` 既有签名而**不修改 SPI**），并显式不走其 `invokeApi(...)` 编排（避开参数名折叠），见 §4.3。
 
 ---
 
@@ -87,28 +87,31 @@
 ### 4.1 中立配置模型（web，不依赖 shared-pojo）
 
 ```
-com.tbs.web.genric.config.GenericApiConfig      apiId/interfaceName/methodName/business/version/needAuth/preAuthBeans/params
-com.tbs.web.genric.config.GenericApiParamConfig order/name/type/required/description/example
+com.tbs.web.generic.config.GenericApiConfig      apiId/interfaceName/methodName/business/version/needAuth/preAuthBeans/params
+com.tbs.web.generic.config.GenericApiParamConfig order/name/type/required/description/example
 ```
 由 app 侧控制器从 `SystemGenericApiEntity` + `SystemGenericApiParamEntity` 映射（Controller 只做组装，规则在 Service）。
 
 ### 4.2 引用治理与调用
 
 ```
-com.tbs.web.genric.GenericReferenceHolder   @Component + DisposableBean
+com.tbs.web.generic.GenericReferenceHolder   @Component + DisposableBean
     ReferenceConfig<GenericService>：键 interfaceName#business#version
     generic=true、check=false、超时 ProviderConstant.DEFAULT_DUBBO_TIMEOUT、停机统一 destroy
-com.tbs.web.genric.GenericArgumentAssembler 纯装配
+com.tbs.web.generic.GenericArgumentAssembler 纯装配
     入参：GenericApiConfig + Jackson JsonNode（对象=命名式 / 数组=位置式）
     出参：String[] paramTypes + Object[] args
 ```
+
+> `JsonNode` 仅用于 HTTP/泛化入参边界，底层 mapper 来自 common 统一 Bean；Dubbo RPC 与 hessian2 不纳入 JSON 工具迁移，参数装配最终走 `JsonUtils.convertValue`。
+
 分流全交 Dubbo 原生：服务发现（Directory，接口级/应用级皆可）、实例负载均衡（LoadBalance）、集群容错（`setCluster`）、
 group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2）、试机直连指定实例（`ReferenceConfigBase.setUrl("dubbo://h:p")`，可逗号多地址）、
 标签分流（`AbstractInterfaceConfig.setTag`）。因此**不需要** contributor 枚举与 `IRouteCoordinator` 裁决。
 
 ### 4.3 目标与编排
 
-`com.tbs.web.genric.ConfiguredGenricApiInstance extends AbstractGenricApiInstance<Serializable>`
+`com.tbs.web.generic.ConfiguredGenericApiInstance extends AbstractGenericApiInstance<Serializable>`
 
 - 复用父类的 `apiId/apiVersion/needAuth/preAuths` 与 `equals/hashCode`，从而**不改 `IApiInstancePreAuth` 签名**即可跑既有预认证链；
 - 新增自有入口 `invokeByConfig(JsonNode body, UserDetails u)`：登录断言 → 预认证链 → 装配 → `$invoke` → **返回远端结果本体**；
@@ -131,7 +134,7 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 3. 未登记参数且 body 非空 → 报错「先登记参数定义」，绝不猜类型；
 4. `paramTypes[i]` 取登记 `param_type`；`args[i]` 原样传 JSON 值（POJO 以 Map/List 传，服务端 realize）。
 
-控制器：`AbstractGenricInvokeController`（web，新增）+ app 侧两个具体类（`/private/genric` 认证版、`/public/genric` 免认证版，
+控制器：`AbstractGenericInvokeController`（`web-generic-impl`，新增）+ app 侧两个具体类（`/private/genric` 认证版、`/public/genric` 免认证版，
 沿用 `AuthUtil` 取当前用户）；`@RequestMapping` 前缀与旧控制器相同但子路径不冲突，旧 `/invoke` 不受影响。
 
 ---
@@ -160,13 +163,13 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 
 | 编号 | 缺陷 | 位置 |
 |------|------|------|
-| P1 | 类型契约泄露给调用方（缺 `exceptdClassName` 时按值运行时类推断，复杂类型必失败） | `DubboGenricApiInstance` |
-| P2 | 参数名折叠丢参（重名/null 名被 `HashMap` 静默覆盖） | `AbstractGenricApiInstance#invokeApi` |
+| P1 | 类型契约泄露给调用方（缺 `exceptdClassName` 时按值运行时类推断，复杂类型必失败） | `DubboGenericApiInstance` |
+| P2 | 参数名折叠丢参（重名/null 名被 `HashMap` 静默覆盖） | `AbstractGenericApiInstance#invokeApi` |
 | P3 | 按 `appName` 逐实例 new 出 N 个完全相同实例，只执行第一个 | `GenricController`/`PublicGenricController` |
-| P4 | 版本匹配依赖候选遍历顺序，与注释声明的优先级不符 | `AbstractGenricApiController` |
+| P4 | 版本匹配依赖候选遍历顺序，与注释声明的优先级不符 | `AbstractGenericApiController` |
 | P5 | `support()` 抽象钩子从不调用 | 控制器三件套 |
-| P6 | 每次调用 new + destroy `ReferenceConfig` | `DubboGenricApiInstance` |
-| P7 | 一个 `/invoke` 吃掉全部 API，无自描述与文档 | `AbstractGenricApiController` |
+| P6 | 每次调用 new + destroy `ReferenceConfig` | `DubboGenericApiInstance` |
+| P7 | 一个 `/invoke` 吃掉全部 API，无自描述与文档 | `AbstractGenericApiController` |
 
 新链路不复用这些路径，因此不受上述缺陷影响；旧调用方继续按旧行为工作。
 
@@ -186,7 +189,7 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 
 1. shared-pojo：`SystemGenericApiParamEntity` + 主表 `business` 列；`etc/sql_file` 建表/增列脚本；
 2. system：`ISystemGenericApiParamService`/实现 + `IGenericApiService` 两个新方法 + 校验 + 缓存常量 + i18n 中英；
-3. web：`config` 两模型、`GenericReferenceHolder`、`GenericArgumentAssembler`、`ConfiguredGenricApiInstance`、`AbstractGenricInvokeController` + i18n 中英；
+3. web：`config` 两模型、`GenericReferenceHolder`、`GenericArgumentAssembler`、`ConfiguredGenericApiInstance`、`AbstractGenericInvokeController` + i18n 中英；
 4. app：`GenricInvokeController`（private）与 `PublicGenricInvokeController`（public），旧控制器不动；
 5. logging-impl：演示服务 + `LoggingServiceConfig` 增导出 + `demo_generic_api.sql`；
 6. 静态自检（07 清单）+ `mvn -o compile`；运行期实机与 §8 矩阵回填由开发者完成。
@@ -194,7 +197,7 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 
 ## 十、本轮已落地清单
 
-旧链路（`AbstractGenricApiInstance`、`AbstractGenricApiController`、`DubboGenricApiInstance`、`HttpTriGenricApiInstance`、
+旧链路（`AbstractGenericApiInstance`、`AbstractGenericApiController`、`DubboGenericApiInstance`、`HttpTriGenericApiInstance`、
 `GenricController`、`PublicGenricController`、`common/provider` 全部类）**未改一行**，P1–P7 依旧只在旧链路存在。
 
 | 模块 | 文件 | 动作 |
@@ -207,12 +210,12 @@ group 匹配（`setGroup`；`version` 不映射 Dubbo 服务版本，见 §12.2�
 | default-system-impl | `GenericApiServiceImpl` | 新增两个可调用配置方法（规则断言下沉） |
 | default-system-impl | `GenericApiParamServiceImpl` | 新增：apiId 归属/顺序必填与不重复/类型必填均用断言，`@Cacheable(GENERIC_API_PARAM)` 与写路径成对失效 |
 | default-system-impl | `CacheNamesConstants`/`SystemI18nConstant`/`BuisnessBeanConfig` | 新增缓存名常量、5 个校验文案、服务 Bean 装配 |
-| web | `genric.config.GenericApiConfig`、`GenericApiParamConfig` | 新增中立模型（web 不依赖实体包） |
-| web | `genric.GenericReferenceHolder` | 新增：`interfaceName#business` → `generic=true` 引用，停机统一释放（不映射 Dubbo 版本） |
-| web | `genric.GenericArgumentAssembler` | 新增：命名式/位置式 body → `paramTypes/args`，类型只取登记值 |
-| web | `genric.ConfiguredGenricApiInstance` | 新增：自有编排（避开旧 `invokeApi` 的参数名折叠） |
-| web | `genric.GenericApiTargetFactory` | 新增：预认证索引一次性构建，目标不做缓存 |
-| web | `genric.AbstractGenricInvokeController` | 新增：`POST /call/{apiId}`、`GET /meta/{apiId}` |
+| web-generic-api | `com.tbs.web.generic.config.GenericApiConfig`、`GenericApiParamConfig` | 新增中立模型（不依赖实体包） |
+| web-generic-impl | `com.tbs.web.generic.GenericReferenceHolder` | 新增：`interfaceName#business` → `generic=true` 引用，停机统一释放（不映射 Dubbo 版本） |
+| web-generic-impl | `com.tbs.web.generic.GenericArgumentAssembler` | 新增：命名式/位置式 body → `paramTypes/args`，类型只取登记值 |
+| web-generic-impl | `com.tbs.web.generic.ConfiguredGenericApiInstance` | 新增：自有编排（避开旧 `invokeApi` 的参数名折叠） |
+| web-generic-impl | `com.tbs.web.generic.GenericApiTargetFactory` | 新增：预认证索引一次性构建，目标不做缓存 |
+| web-generic-impl | `com.tbs.web.generic.AbstractGenericInvokeController` | 新增：`POST /call/{apiId}`、`GET /meta/{apiId}` |
 | app | `GenericApiConfigLoader`、`GenricInvokeController`、`PublicGenricInvokeController` | 新增：实体→中立模型映射 + 两个具体入口（private/public） |
 | logging-impl | `demo.IStandaloneDemoService`/`StandaloneDemoVo`/`StandaloneDemoStatus`/`StandaloneDemoServiceImpl` + `LoggingServiceConfig` | 新增演示服务（`group=demo`）；接口与实现均不进 api 模块，**有意偏离 07 清单 7.8**，理由写在类注释：验收标准就是网关看不到接口类 |
 | i18n | `messages-web*`、`messages-system*` | 新增 10 + 5 个文案，中英同步 |
@@ -338,7 +341,7 @@ boolean groupMatches = ANY_VALUE.equals(consumerGroup)
   1. 执行 `upgrade_sys_generic_api.sql`（旧链行为不变）；
   2. 在新页面逐行补登记：参数定义 + `business`（带 group 的服务必须填，要不限填 `*`）；
   3. 调用方按 API 粒度从 `/invoke` 切 `/call`；未切的继续走旧入口；
-  4. 全量切完再单独立项删旧链（旧 `/invoke`、`DubboGenricApiInstance` 的每次 new+destroy、与 provider 中心的重复引用缓存）；
+  4. 全量切完再单独立项删旧链（旧 `/invoke`、`DubboGenericApiInstance` 的每次 new+destroy、与 provider 中心的重复引用缓存）；
   5. 二期：「用 provider 真实签名核对登记」的体检接口，控制元数据腐化。
 - 迁移期代价：同一接口会被旧链（每次新建再销毁）与新链（长期缓存一个引用）各建引用，只有瞬时开销差异，不影响正确性。
 
@@ -372,17 +375,17 @@ boolean groupMatches = ANY_VALUE.equals(consumerGroup)
 
 | 已标弃用 | 层级 | 替代 |
 |---|---|---|
-| `AbstractGenricApiController` | 类 | `AbstractGenricInvokeController` |
-| `AbstractGenricApiController#invoke` | 方法 | `#call`（新控制器） |
-| `AbstractAuthGenricApiController` / `AbstractNoAuthGenricApiController` | 类 | 新控制器及其子类 |
-| `DubboGenricApiInstance` | 类 | `ConfiguredGenricApiInstance` + `GenericReferenceHolder` |
-| `HttpTriGenricApiInstance` | 类 | 无接管者（建议直接删除，见本节末尾） |
-| `AbstractGenricApiInstance#invokeApi(List, UserDetails)` | 方法 | `ConfiguredGenricApiInstance#invokeByConfig` |
+| `AbstractGenericApiController` | 类 | `AbstractGenericInvokeController` |
+| `AbstractGenericApiController#invoke` | 方法 | `#call`（新控制器） |
+| `AbstractAuthGenericApiController` / `AbstractNoAuthGenericApiController` | 类 | 新控制器及其子类 |
+| `DubboGenericApiInstance` | 类 | `ConfiguredGenericApiInstance` + `GenericReferenceHolder` |
+| `HttpTriGenericApiInstance` | 类 | 无接管者（建议直接删除，见本节末尾） |
+| `AbstractGenericApiInstance#invokeApi(List, UserDetails)` | 方法 | `ConfiguredGenericApiInstance#invokeByConfig` |
 | app `GenricController` / `PublicGenricController` | 类 | `GenricInvokeController` / `PublicGenricInvokeController` |
 
 未标弃用但已注明“仅旧链路使用”的：`HttpInvokeForm`（被 `IApiInstancePreAuth` 活签名引用，新链传 `null`）、
-`ApiInvokeResultVo`（被旧链抽象方法 `invoke(Map, ApiInvokeResultVo, Optional)` 引用）、`GenricParameterForm`、
-`AbstractGenricApiInstance`（新链仍继承以复用预认证与字段，不改 SPI 代价最小的选择）。
+`ApiInvokeResultVo`（被旧链抽象方法 `invoke(Map, ApiInvokeResultVo, Optional)` 引用）、`GenericParameterForm`、
+`AbstractGenericApiInstance`（新链仍继承以复用预认证与字段，不改 SPI 代价最小的选择）。
 
 移除条件统一为：**旧 `/invoke` 监控到调用量归零后的首个发布版本**（当前版本线 `1.0-SNAPSHOT`）。
 在此之前旧入口行为一字不改，包括双层成功标志（D3 对其仍成立）。
@@ -407,7 +410,7 @@ boolean groupMatches = ANY_VALUE.equals(consumerGroup)
 结论：堆栈是协议层与兼容层附带的，服务方改抛法也绕不开；但**不需要解析文本**——Dubbo 已经把干净的业务描述
 以结构字段交给我们，读对字段即可。
 
-做法（结构化读取，不做文本手术）：`ConfiguredGenricApiInstance#remoteErrorMessage` 先整条扫异常链找
+做法（结构化读取，不做文本手术）：`ConfiguredGenericApiInstance#remoteErrorMessage` 先整条扫异常链找
 `org.apache.dubbo.rpc.service.GenericException`（`com.alibaba.dubbo.rpc.service.GenericException` 继承自它，
 一个 `instanceof` 同时覆盖两套包名，`Dubbo2GenericExceptionUtils` 的 `isAssignableFrom` 检查已证实这一点），
 然后只读它的两个结构字段：`getExceptionClass()` + `getExceptionMessage()` → 拼成「类名: 消息」。
@@ -432,7 +435,7 @@ boolean groupMatches = ANY_VALUE.equals(consumerGroup)
 |------|------|------|
 | 3.7.0 | 2026-11 | 改用结构化读取取代文本手术：先找异常链上的 `GenericException`（兼容层同类继承它，一个 instanceof 覆盖两套包名），读 `getExceptionClass()`/`getExceptionMessage()`；删除换行切分、`at `/`Caused by:` 过滤、包装前缀剔除与文本特征黑名单，仅保留 `StrUtil.maxLength` 定长防御；`RpcException` 回归纯 `getCode()` 分类 |
 | 3.6.0 | 2026-11 | 远端异常描述裁剪（§12.7）：确认堆栈来自 Triple 的 `buildVerboseMessage` 而非 `ExceptionFilter`；`/call` 回显只取描述首行、剥传输层包装前缀、限长 512，链路特征改为只看首行；完整堆栈保留在网关日志 |
-| 3.5.0 | 2026-11 | 旧链路打弃用标记（§十三）：旧 `/invoke` 入口与其基类/实现类/app 控制器均标 `@Deprecated` + `@deprecated` 块注释（替代方法与移除时机）；仍被活签名引用的 `HttpInvokeForm`/`ApiInvokeResultVo`/`GenricParameterForm` 只补“仅旧链路使用”注释而不标注解，避免自相矛盾；旧入口行为仍一字未改 |
+| 3.5.0 | 2026-11 | 旧链路打弃用标记（§十三）：旧 `/invoke` 入口与其基类/实现类/app 控制器均标 `@Deprecated` + `@deprecated` 块注释（替代方法与移除时机）；仍被活签名引用的 `HttpInvokeForm`/`ApiInvokeResultVo`/`GenericParameterForm` 只补“仅旧链路使用”注释而不标注解，避免自相矛盾；旧入口行为仍一字未改 |
 | 3.4.0 | 2026-11 | 新入口响应收敛（§12.6）：`/call/{apiId}` 去掉双层结果，`AjaxResult.data` 直接是远端返回值本体，执行失败统一抛错误码；耗时不再随响应返回（进日志 + 前端计时）；旧 `/invoke` 的双层结构不变，`ApiInvokeResultVo` 保留；新页面 `executeTest` 同步适配 |
 | 3.3.0 | 2026-11 | 坐标语义定版（实测校正）：`business` 留空只匹配未声明 group 的提供者、`*` 才是不限；`version` 定为业务配置版本并从 `ReferenceConfig` 构建中移除（引用键降为 `interfaceName#business`）；新增第十二节记录路由接入现状、新旧共存与逐 API 迁移步骤；demo 登记脚本与前端提示同步修正 |
 | 3.2.0 | 2026-11 | 管理面落地：新开 `views/admin/generic-api-config` 页面（旧页面一行未改）；新增 `params/{apiId}` 与 `saveWithParams` 管理接口；主表删除联动清除入参登记；修正参数服务的 Bean 循环依赖；补 `compareAndUpdateValue` 的 `business` 合并分支；菜单 key 与路由登记脚本入库 |

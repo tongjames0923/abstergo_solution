@@ -1,8 +1,8 @@
 package com.tbs.app.controller.publics;
 
 import com.tbs.app.service.GenericApiConfigLoader;
-import com.tbs.web.genric.AbstractGenricInvokeController;
-import com.tbs.web.genric.config.GenericApiConfig;
+import com.tbs.web.generic.AbstractGenericInvokeController;
+import com.tbs.web.generic.config.GenericApiConfig;
 import jakarta.annotation.Resource;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/public/genric")
-public class PublicGenricInvokeController extends AbstractGenricInvokeController {
+public class PublicGenricInvokeController extends AbstractGenericInvokeController {
 
 	@Resource
 	private GenericApiConfigLoader genericApiConfigLoader;

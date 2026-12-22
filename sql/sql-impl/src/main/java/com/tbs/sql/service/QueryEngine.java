@@ -92,7 +92,10 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
             this.mappedName = mappedName;
         }
     }
-    private List<SqlComposeInterceptor> interceptors;
+    /**
+     * SQL WHERE 条件拦截器链：启动前保持空列表，启动完成后由 {@link #startUp()} 替换为排序后的完整链
+     */
+    private volatile List<SqlComposeInterceptor> interceptors = new ArrayList<>(0);
 
     /**
      * 构造函数，使用方言解析器按数据源动态选择方言与组装器。
@@ -106,6 +109,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
         this.sqlProperty = sqlProperty;
         this.dialect = null;
         this.sqlAssembler = null;
+        instance = this;
     }
 
     /**
@@ -120,6 +124,7 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
         this.sqlProperty = sqlProperty;
         this.sqlAssembler = sqlAssembler;
         this.dialectResolver = null;
+        instance = this;
     }
 
     // ==================== 实体包装器工厂方法 ====================
@@ -188,14 +193,14 @@ public class QueryEngine implements IStartup, IQueryEngine, Ordered {
         try {
             Collection<SqlComposeInterceptor> interceptorBeans =
                 SpringUtil.getBeansOfType(SqlComposeInterceptor.class).values();
-            this.interceptors = new ArrayList<>(interceptorBeans);
-            this.interceptors.sort(Comparator.comparingInt(SqlComposeInterceptor::getOrder));
-            instance = this;
-            log.info("SQL QueryEngine 初始化完成，SQL拦截器数={}", this.interceptors.size());
+            List<SqlComposeInterceptor> sortedInterceptors = new ArrayList<>(interceptorBeans);
+            sortedInterceptors.sort(Comparator.comparingInt(SqlComposeInterceptor::getOrder));
+            this.interceptors = sortedInterceptors;
+            log.info("SQL QueryEngine 初始化完成，SQL拦截器数={}", sortedInterceptors.size());
         } catch (Exception e) {
             log.error("获取SQL拦截器失败", e);
-            this.interceptors = new ArrayList<>(1);
         }
+        instance = this;
     }
 
     // ==================== 核心SQL构建 ====================

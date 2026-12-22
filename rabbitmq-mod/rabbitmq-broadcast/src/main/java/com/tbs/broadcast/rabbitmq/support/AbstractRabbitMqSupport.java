@@ -7,6 +7,7 @@ import com.tbs.broadcast.publisher.IPublishResult;
 import com.tbs.broadcast.rabbitmq.property.RabbitMqProperty;
 import com.tbs.common.context.IOperatorContext;
 import com.tbs.common.data.IDataBridge;
+import com.tbs.common.util.base.BeanUtil;
 import com.tbs.mq.constants.MqHeaderConstants;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
@@ -84,26 +85,29 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
     /**
      * 获取消费者配置
      * <p>
-     * 基于RabbitMqProperty构建MqConsumerProperties，将全局配置适配为实例级配置。
+     * 广播配置继承框架级 MqConsumerProperties，复制后覆盖实例级队列名（含 contextId + nodeId）与业务路由键，
+     * 并强制 MANUAL 确认，避免修改全局配置实例。
      * </p>
      *
      * @return 消费者配置实例
      */
     @Override
     protected MqConsumerProperties getMqConsumerProperties() {
-        return MqConsumerProperties.builder(broadcastQueueName()).exchange(property.getExchangeName())
-            .exchangeType(property.getExchangeType()).routingKey(property.getRoutingKey())
-            .concurrency(property.getConsumerConcurrency()).maxRetryCount(property.getMaxRetryCount())
-            .acknowledgeMode(AcknowledgeMode.MANUAL).messageTtl(property.getMessageTtl()).deadLetterExchange(property.getDeadLetterExchange()).build();
+        MqConsumerProperties props = new MqConsumerProperties();
+        BeanUtil.copyProperties(property, props);
+        props.setQueueName(broadcastQueueName());
+        props.setRoutingKey(property.getBroadcastRoutingKey());
+        props.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        return props;
     }
 
     /**
-     * 广播队列名：基础队列名 + 节点ID，保证每个实例独占持久化队列
+     * 广播队列名：基础队列名 + contextId + nodeId，按业务对齐投递、按实例隔离消费
      *
      * @return 当前实例的广播队列名
      */
     private String broadcastQueueName() {
-        return property.getQueueName() + "." + property.getNodeId();
+        return property.getBroadcastQueueName();
     }
 
     /**
@@ -198,6 +202,16 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
      */
     @Override
     public String nodeId() {
+        return property.getNodeId();
+    }
+
+    /**
+     * 消费上下文节点ID：台账三元身份键组成，复用广播配置的稳定节点ID
+     *
+     * @return 节点ID
+     */
+    @Override
+    public String getNodeId() {
         return property.getNodeId();
     }
 

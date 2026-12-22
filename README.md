@@ -93,7 +93,7 @@ flowchart LR
 | 对象存储 | MinIO（Java SDK） | 8.5.7 |
 | API 文档 | Knife4j（OpenAPI3） | 4.5.0 |
 | 脚本引擎 | Spring Expression | - |
-| 工具库 | Hutool / fastjson2 | 5.8.22 / 2.x |
+| 工具库 | Hutool / Jackson（common `JsonUtils` + `ITransformer`/`TypedPayloadUtils` 统一序列化入口） | 5.8.22 / 2.17.x |
 | 前端 | Vue / Element UI / vue-i18n / ECharts | 2.6.10 / 2.15.14 / 8.x / 6.x |
 | 客户端 SDK（Java） | OkHttp + okhttp-sse + Jackson（无 Spring 依赖） | - |
 | 客户端 SDK（C#） | netstandard2.0 + System.Text.Json | .NET 6/8 |
@@ -107,10 +107,10 @@ flowchart LR
 
 | 模块 | 职责 | 文档 |
 |------|------|------|
-| [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵 | [README](common/README.md) |
+| [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵、类型化载荷序列化（`com.tbs.common.data.envelope`） | [README](common/README.md) |
 | [async](async/README.md) | 线程池管理、事件广播、任务调度（时间轮/延迟队列）、本地锁 | [README](async/README.md) |
 | [sql](sql/README.md) | QueryEngine SQL 构建引擎：注解驱动 QO → DSL → 多方言 SQL，自动填充、逻辑删除拦截 | [README](sql/README.md) |
-| [web](web/README.md) | 令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、泛化 API 调用 | [README](web/README.md) |
+| [web](web/README.md) | 聚合模块：`web-api` 汇总契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl——令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、泛化 API 调用 | [README](web/README.md) |
 
 ### 契约层（*-api，业务只依赖这些）
 
@@ -301,6 +301,8 @@ curl -X POST http://127.0.0.1:8080/public/user/login/password \
 }
 ```
 
+> 响应 `data` 中的 `@class` 来自 `SimpleTokenModel` 上的 `@JsonTypeInfo` 安全契约例外（见 02 分册 2.8.2），不是全局序列化默认行为；HTTP/前端契约 mapper 不启用自动类型信封，内部类型化序列化规则见 [类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md)。
+
 ### 2. 携带令牌访问私有接口
 
 ```bash
@@ -370,12 +372,12 @@ curl http://127.0.0.1:8080/public/gateway/version
 4. 所有用户可见文案走 i18n 资源 key（后端）/`$t()`（前端），禁止硬编码
 5. 配置统一 `@ConfigurationProperties` Property 类（提供 `tbs.{module}.enable` 总开关），禁止散落 `@Value`
 6. Controller 只做接入与参数组装，业务校验全部在 Service 层
-7. 技术型模块必须拆分 `api`/`impl` 子模块（存量 `web`/`async`/`sql`/`redis-mod` 等单模块按现状保留）
+7. 技术型模块必须拆分 `api`/`impl` 子模块（`web` 已按功能域拆分为多组 api/impl 并提供 `web-api` 汇总契约；存量 `async`/`redis-mod` 等单模块按现状保留）
 8. 接口统一返回 `AjaxResult`；`/public/**` 免认证、`/private/**` 必须认证
 9. 公共契约方法改造：新增方法 + 旧方法标 `@Deprecated`（渐进迁移），禁止直接改签名
 10. `@Cacheable` 等 cacheNames 必须引用模块 `CacheNamesConstants` 常量，禁止魔法值字符串
 
-**文档维护约定**：修改模块行为时同步更新该模块 README（本仓库 26 份模块 README 均基于源码核实维护）；合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md)。
+**文档维护约定**：修改模块行为时同步更新该模块 README（本仓库 26 份模块 README 均基于源码核实维护）；合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md)。专题说明见 [类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md) 与 [web 模块 README](web/README.md)。
 
 ## 许可证
 

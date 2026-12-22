@@ -5,7 +5,7 @@ import com.tbs.push.api.session.IConnectionSession;
 import com.tbs.push.api.session.IUploadGuard;
 import com.tbs.push.constants.PushSessionAttrConstants;
 import com.tbs.push.model.frame.PushFrame;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import lombok.extern.slf4j.Slf4j;
 
 /**

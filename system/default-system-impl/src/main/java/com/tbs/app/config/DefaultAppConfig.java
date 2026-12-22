@@ -31,6 +31,7 @@ import com.tbs.web.security.user.access.IRefreshAccessTokenProvider;
 import com.tbs.web.security.user.access.IUsernamePasswordAccessTokenProvider;
 import com.tbs.web.security.user.access.impl.DefaultRefreshAccessTokenProvider;
 import com.tbs.web.security.user.access.impl.DefaultUserPasswordAccessTokenProvider;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -39,7 +40,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import jakarta.annotation.Resource;
 import java.util.List;
 import java.util.Optional;
 

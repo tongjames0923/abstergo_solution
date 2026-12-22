@@ -207,7 +207,7 @@ graph TD
 |------|------|------|
 | `ILoginGrantProvider<FORM>` | `web/security/user/access/grant` | 登录授权 SPI：授权类型 / 表单类型 / 启用开关 / 公开参数自描述 |
 | `LoginGrantRegistry` | 同上 | Spring 收集全部 SPI 按 `grantType` 建 Map；重复注册启动期 fail-fast |
-| `LoginGrantService` | 同上 | 门面：查找 → 开关校验 → `ObjectMapper.convertValue` 反序列化为强类型表单 → 委托 `requestToken` |
+| `LoginGrantService` | 同上 | 门面：查找 → 开关校验 → `JsonUtils.convertValue` 反序列化为强类型表单 → 委托 `requestToken` |
 | `LoginGrantDescriptor` | 同上 | 元数据 VO（grantType / labelKey / publicOptions），供 `login-grants` 接口导出 |
 | `PublicLoginGrantController` | `app/controller/publics` | `POST /public/user/login/{grantType}` + `GET /public/user/login-grants`，仅 HTTP 接入 |
 | `PasswordGrantProviderAdapter` | `system-impl/security/grant` | 桥接既有 `IUsernamePasswordAccessTokenProvider` 为 `password` 类型，既有实现零修改（铁律 11） |
@@ -227,7 +227,8 @@ graph TD
 ### 10.3 关键取舍
 
 - **路径变量分发**（`/{grantType}`）优于包体分发：URL 语义清晰，Spring 按类型注入天然消灭 Controller 分支。
-- **类型安全下沉**：Controller 收 `Map`，门面反序列化为 Provider 声明的强类型 FORM，各方式契约仍强类型。
+- **类型安全下沉**：Controller 收 `Map`，门面经 `JsonUtils.convertValue` 反序列化为 Provider 声明的强类型 FORM，各方式契约仍强类型；统一 OM Bean 由 common 提供。
+- **UserDetails 特化兼容**：Web 只保留 Spring Security 通用契约；`ISystemUserDetails` / `DefaultSystemUserDetails` 的敏感字段排除规则由 system 侧 `SystemUserDetailsJacksonConfig` 承载，token 的 `@JsonTypeInfo` 与缓存 bridge 保持兼容。
 - **缓存代理注意**：企微 `access_token` 获取与换票拆为两个方法由 Provider 编排，规避 `@Cacheable` 自调用代理失效。
 - **兼容性**：旧端点 `POST /public/user/login` 与 `DefaultUserPasswordAccessTokenProvider` 原样保留；新端点统一 `AjaxResult{data: ITokenModel}`（铁律 8）。
 

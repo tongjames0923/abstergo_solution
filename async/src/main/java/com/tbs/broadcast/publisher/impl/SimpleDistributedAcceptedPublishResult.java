@@ -1,17 +1,14 @@
 package com.tbs.broadcast.publisher.impl;
 
-import java.io.Serializable;
-
 import com.tbs.broadcast.enums.HandleMode;
 import com.tbs.broadcast.event.IEvent;
-
+import com.tbs.common.data.envelope.jackson.TypedPayload;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * @author abstergo
- */
+import java.io.Serializable;
+
 /**
  * 简单分布式接受发布结果类
  * <p>
@@ -28,6 +25,7 @@ public class SimpleDistributedAcceptedPublishResult implements Serializable {
 	/**
 	 * 事件对象
 	 */
+	@TypedPayload
 	private IEvent event;
 	/**
 	 * 发布者ID

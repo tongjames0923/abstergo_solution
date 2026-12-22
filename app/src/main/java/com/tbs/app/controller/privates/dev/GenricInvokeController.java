@@ -1,9 +1,9 @@
 package com.tbs.app.controller.privates.dev;
 
 import com.tbs.app.service.GenericApiConfigLoader;
-import com.tbs.web.genric.AbstractGenricInvokeController;
-import com.tbs.web.genric.config.GenericApiConfig;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.generic.AbstractGenericInvokeController;
+import com.tbs.web.generic.config.GenericApiConfig;
+import com.tbs.web.security.util.AuthUtil;
 import jakarta.annotation.Resource;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/private/genric")
 @PreAuthorize("@preAuthUtils.accountActived")
-public class GenricInvokeController extends AbstractGenricInvokeController {
+public class GenricInvokeController extends AbstractGenericInvokeController {
 
 	@Resource
 	private GenericApiConfigLoader genericApiConfigLoader;

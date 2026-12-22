@@ -15,7 +15,7 @@ import com.tbs.service.template.IAuditService;
 import com.tbs.shared.mapper.SystemTokenMapper;
 import com.tbs.shared.pojo.criteria.CommonTokenQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemTokenEntity;
-import com.tbs.web.enums.TokenStatusEnum;
+import com.tbs.web.security.enums.TokenStatusEnum;
 import jakarta.annotation.Resource;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;

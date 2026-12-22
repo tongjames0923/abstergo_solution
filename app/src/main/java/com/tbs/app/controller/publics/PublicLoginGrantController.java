@@ -1,17 +1,11 @@
 package com.tbs.app.controller.publics;
 
-import java.util.List;
-import java.util.Map;
-
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import com.tbs.web.security.token.ITokenModel;
 import com.tbs.web.security.user.access.grant.LoginGrantDescriptor;
-import com.tbs.web.security.user.access.grant.LoginGrantService;
-
+import com.tbs.web.security.user.access.grant.impl.LoginGrantService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -20,6 +14,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * 公开登录授权控制器

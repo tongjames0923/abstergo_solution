@@ -6,10 +6,10 @@ import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.shared.enums.CommonFlagEnum;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
-import com.tbs.web.genric.AbstractAuthGenricApiController;
-import com.tbs.web.genric.AbstractGenricApiInstance;
-import com.tbs.web.genric.DubboGenricApiInstance;
-import com.tbs.web.uitl.DubboUtils;
+import com.tbs.web.generic.AbstractAuthGenericApiController;
+import com.tbs.web.generic.AbstractGenericApiInstance;
+import com.tbs.web.generic.DubboGenericApiInstance;
+import com.tbs.web.util.DubboUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.dubbo.config.ApplicationConfig;
@@ -43,7 +43,7 @@ import java.util.Objects;
 @RestController
 @RequestMapping("/private/genric")
 @PreAuthorize("@preAuthUtils.accountActived")
-public class GenricController extends AbstractAuthGenricApiController {
+public class GenricController extends AbstractAuthGenericApiController {
 
 	@Resource
 	IGenericApiService genericApiService;
@@ -74,7 +74,7 @@ public class GenricController extends AbstractAuthGenricApiController {
 	 * @return 泛化 API 实例集合
 	 */
 	@Override
-	protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) {
+	protected Collection<AbstractGenericApiInstance> getGenricApiInstance(String id) {
 		// 从数据库获取API配置，而不是从字典
 		SystemGenericApiEntity apiConfig = genericApiService.getByApiId(id);
 		AssertUtil.isTrue(apiConfig == null).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
@@ -87,7 +87,7 @@ public class GenricController extends AbstractAuthGenricApiController {
 		AssertUtil.isTrue(CollUtil.isEmpty(services)).errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR)
 				.i18n("generic.api.service.instance.not.found").params(apiConfig.getAppName()).throwIt();
 
-		List<AbstractGenricApiInstance> instances = new ArrayList<>();
+		List<AbstractGenericApiInstance> instances = new ArrayList<>();
 		for (var service : services) {
 			// 从预认证Bean名称字符串解析为数组
 			String[] preAuthBeanNames = null;
@@ -98,7 +98,7 @@ public class GenricController extends AbstractAuthGenricApiController {
 					preAuthBeanNames[i] = preAuthBeanNames[i].trim();
 				}
 			}
-			instances.add(new DubboGenricApiInstance(applicationConfig, registryConfig, id, apiConfig.getVersion(),
+			instances.add(new DubboGenericApiInstance(applicationConfig, registryConfig, id, apiConfig.getVersion(),
 					apiConfig.getNeedAuth(), apiConfig.getInterfaceName(), apiConfig.getMethodName(),
 					preAuthBeanNames));
 		}

@@ -3,7 +3,7 @@ package com.tbs.app.service;
 import com.tbs.app.service.user.ISystemUserService;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.framework.SpringUtil;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Objects;

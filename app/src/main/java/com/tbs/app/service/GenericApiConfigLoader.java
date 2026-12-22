@@ -4,8 +4,8 @@ import com.tbs.app.service.genericapi.IGenericApiService;
 import com.tbs.app.service.genericapi.ISystemGenericApiParamService;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
-import com.tbs.web.genric.config.GenericApiConfig;
-import com.tbs.web.genric.config.GenericApiParamConfig;
+import com.tbs.web.generic.config.GenericApiConfig;
+import com.tbs.web.generic.config.GenericApiParamConfig;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 

@@ -1,8 +1,10 @@
 package com.tbs.push.config;
 
+import com.tbs.common.error.AssertUtil;
 import com.tbs.push.api.auth.IPushAuthenticator;
 import com.tbs.push.api.auth.IPushCredentialStore;
 import com.tbs.push.api.auth.IPushTopicGranter;
+import com.tbs.push.api.cluster.IPushMessageBroadcaster;
 import com.tbs.push.api.coordinator.IRouteCoordinator;
 import com.tbs.push.api.dispatch.IPushDispatcher;
 import com.tbs.push.api.frame.IPushCodec;
@@ -19,23 +21,25 @@ import com.tbs.push.api.transport.IPushEndpoint;
 import com.tbs.push.api.transport.ITransportAdapter;
 import com.tbs.push.api.transport.IUpstreamListener;
 import com.tbs.push.config.property.PushAuthProperty;
+import com.tbs.push.config.property.PushClusterProperty;
 import com.tbs.push.config.property.PushDispatchProperty;
 import com.tbs.push.config.property.PushProperty;
+import com.tbs.push.constants.PushI18nConstant;
 import com.tbs.push.impl.auth.NoopAuthenticator;
 import com.tbs.push.impl.auth.PushCredentialService;
 import com.tbs.push.impl.endpoint.*;
+import com.tbs.push.impl.protocol.DefaultHeartbeatRecommender;
 import com.tbs.push.impl.protocol.JsonPushCodec;
 import com.tbs.push.impl.protocol.PushFrameProcessor;
-import com.tbs.push.impl.protocol.DefaultHeartbeatRecommender;
 import com.tbs.push.impl.protocol.SessionCountBusyIndicator;
 import com.tbs.push.impl.session.DefaultSessionRegistry;
 import com.tbs.push.impl.session.DefaultTopicRegistry;
 import com.tbs.push.impl.session.HeartbeatMonitor;
-import com.tbs.push.impl.transport.PushConnectionOrchestrator;
-import com.tbs.push.impl.transport.PushGracefulShutdownLifecycle;
 import com.tbs.push.impl.store.InMemoryCredentialStore;
 import com.tbs.push.impl.store.InMemoryDeliveryRecordStore;
 import com.tbs.push.impl.store.InMemoryPushMessageStore;
+import com.tbs.push.impl.transport.PushConnectionOrchestrator;
+import com.tbs.push.impl.transport.PushGracefulShutdownLifecycle;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -66,7 +70,8 @@ import java.util.stream.Collectors;
  * @since 1.0.0
  */
 @Configuration
-@EnableConfigurationProperties({PushProperty.class, PushDispatchProperty.class, PushAuthProperty.class})
+@EnableConfigurationProperties({PushProperty.class, PushDispatchProperty.class, PushAuthProperty.class,
+    PushClusterProperty.class})
 public class PushSupportConfig {
 
     /**
@@ -282,18 +287,29 @@ public class PushSupportConfig {
 
     /**
      * 推送统一门面
+     * <p>
+     * 开启集群广播时发布走IPushMessageBroadcaster，要求容器中存在实现Bean，
+     * 缺失即启动失败避免多实例下静默退化为单机本地发布。
+     * </p>
      *
-     * @param messageStore    消息源
-     * @param dispatcher      消息分发器
-     * @param codec           协议编解码器
-     * @param sessionRegistry 会话注册表
+     * @param messageStore      消息源
+     * @param dispatcher        消息分发器
+     * @param codec             协议编解码器
+     * @param sessionRegistry   会话注册表
+     * @param broadcasterProvider 集群广播器提供者
+     * @param clusterProperty   集群广播配置属性
      * @return 推送统一门面
      */
     @Bean
     @ConditionalOnMissingBean(IPushEndpoint.class)
     public IPushEndpoint pushEndpoint(IPushMessageStore messageStore, IPushDispatcher dispatcher, IPushCodec codec,
-        ISessionRegistry sessionRegistry) {
-        return new DefaultPushEndpoint(messageStore, dispatcher, codec, sessionRegistry);
+        ISessionRegistry sessionRegistry, ObjectProvider<IPushMessageBroadcaster> broadcasterProvider,
+        PushClusterProperty clusterProperty) {
+        IPushMessageBroadcaster broadcaster = broadcasterProvider.getIfAvailable();
+        AssertUtil.isTrue(clusterProperty.isEnabled() && broadcaster == null)
+            .i18n(PushI18nConstant.CLUSTER_BROADCASTER_REQUIRED).throwIt();
+        return new DefaultPushEndpoint(messageStore, dispatcher, codec, sessionRegistry,
+            clusterProperty.isEnabled() ? broadcaster : null);
     }
 
     /**
