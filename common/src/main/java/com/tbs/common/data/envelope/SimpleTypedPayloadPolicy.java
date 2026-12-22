@@ -12,7 +12,9 @@ import java.util.List;
  * <p>
  * 默认规则：所有非 final 的具体/抽象/接口类型均自动套用信封；基本类型、数组、枚举、
  * 注解类型以及标注 {@link NoTypedPayload} 或命中排除清单的类型不套信封。
- * 支持按类型全限定名与包名配置排除，用于前端契约、协议帧等特定类型。
+ * 另支持强制信封白名单，用于全局 Jackson 定制会改变 JSON 值形态的基础类型：
+ * 默认包含 {@code java.lang.Long}/{@code long}（全局 Long→String，无目标类型读取会失真），
+ * 可继续通过配置追加；强制白名单同样受排除清单约束。
  * </p>
  *
  * @author abstergo
@@ -27,6 +29,11 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
         List.of(TypedPayloadEnvelope.class.getName(), TypedPayloadEnvelope.class.getPackage().getName());
 
     /**
+     * 内置强制信封类型（全局 Long→String 会改变无目标类型读取结果）
+     */
+    private static final List<String> BUILTIN_FORCED_TYPES = List.of(Long.class.getName(), Long.TYPE.getName());
+
+    /**
      * 额外排除的类型全限定名
      */
     private final List<String> excludedTypes;
@@ -37,10 +44,15 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
     private final List<String> excludedPackages;
 
     /**
-     * 默认构造：仅使用内置排除规则
+     * 额外强制信封的类型全限定名
+     */
+    private final List<String> forcedTypes;
+
+    /**
+     * 默认构造：内置排除与强制规则
      */
     public SimpleTypedPayloadPolicy() {
-        this(Collections.emptyList(), Collections.emptyList());
+        this(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
     }
 
     /**
@@ -50,8 +62,22 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
      * @param excludedPackages 排除的包名集合，可为空
      */
     public SimpleTypedPayloadPolicy(List<String> excludedTypes, List<String> excludedPackages) {
+        this(excludedTypes, excludedPackages, Collections.emptyList());
+    }
+
+    /**
+     * 构建带排除与强制清单的策略
+     *
+     * @param excludedTypes    排除的类型全限定名集合，可为空
+     * @param excludedPackages 排除的包名集合，可为空
+     * @param forcedTypes      强制信封的类型全限定名集合，可为空
+     */
+    public SimpleTypedPayloadPolicy(List<String> excludedTypes, List<String> excludedPackages,
+        List<String> forcedTypes) {
         this.excludedTypes = excludedTypes == null ? Collections.emptyList() : new ArrayList<>(excludedTypes);
-        this.excludedPackages = excludedPackages == null ? Collections.emptyList() : new ArrayList<>(excludedPackages);
+        this.excludedPackages =
+            excludedPackages == null ? Collections.emptyList() : new ArrayList<>(excludedPackages);
+        this.forcedTypes = forcedTypes == null ? Collections.emptyList() : new ArrayList<>(forcedTypes);
     }
 
     /**
@@ -102,6 +128,31 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
             }
             String pkg = excludedPackage.trim();
             if (typeName.equals(pkg) || typeName.startsWith(pkg + ".")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断类型是否在强制信封白名单中
+     *
+     * @param type 待判断类型
+     * @return 强制套信封返回 {@code true}
+     */
+    @Override
+    public boolean isForcedType(Class<?> type) {
+        if (type == null || isExcludedType(type)) {
+            return false;
+        }
+        String typeName = type.getName();
+        for (String builtin : BUILTIN_FORCED_TYPES) {
+            if (typeName.equals(builtin)) {
+                return true;
+            }
+        }
+        for (String forcedType : forcedTypes) {
+            if (StrUtil.isNotEmpty(forcedType) && typeName.equals(forcedType.trim())) {
                 return true;
             }
         }

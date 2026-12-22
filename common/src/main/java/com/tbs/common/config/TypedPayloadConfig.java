@@ -31,6 +31,7 @@ public class TypedPayloadConfig {
     @Bean
     @ConditionalOnMissingBean(ITypedPayloadPolicy.class)
     public ITypedPayloadPolicy typedPayloadPolicy(TypedPayloadProperty property) {
-        return new SimpleTypedPayloadPolicy(property.getExcludedTypes(), property.getExcludedPackages());
+        return new SimpleTypedPayloadPolicy(property.getExcludedTypes(), property.getExcludedPackages(),
+            property.getForcedTypes());
     }
 }

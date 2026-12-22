@@ -68,8 +68,7 @@ final class TypedPayloadJacksonSupport {
     /**
      * 集合/Map 元素包装为类型化信封
      * <p>
-     * 容器元素处在泛型擦除后的匿名位置，无法依赖声明类型反序列化；除 String、数组和排除类型外统一套信封，
-     * 避免 Long、时间等 final 类型被全局定制序列化后在 Object 读取时丢失运行时类型。
+     * 按非 final 规则或强制白名单（默认 Long）套元素信封；String、数组、排除类型等 final raw 值保持原样。
      * </p>
      *
      * @param value 元素内容
@@ -79,12 +78,16 @@ final class TypedPayloadJacksonSupport {
         if (value == null || value instanceof TypedPayloadEnvelope) {
             return value;
         }
-        if (value instanceof String || value.getClass().isArray()
-            || TypedPayloadUtils.getPolicy().isExcludedType(value.getClass())) {
-            // ponytail: String/数组/排除类型保持原样，不套元素信封；需多态元素时改用集合字段
+        Class<?> valueClass = value.getClass();
+        if (valueClass.isArray()) {
+            // ponytail: 数组保持原样，不套元素信封；需多态元素时改用集合字段
             return value;
         }
-        return new TypedPayloadEnvelope(value.getClass().getName(), normalizePayload(value));
+        var policy = TypedPayloadUtils.getPolicy();
+        if (!policy.shouldEnvelope(valueClass) && !policy.isForcedType(valueClass)) {
+            return value;
+        }
+        return new TypedPayloadEnvelope(valueClass.getName(), normalizePayload(value));
     }
 
     /**

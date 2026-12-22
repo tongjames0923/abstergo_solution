@@ -625,6 +625,7 @@ tbs:
   typed-payload:
     excluded-types: []            # 排除自动套信封的类型全限定名
     excluded-packages: []         # 排除自动套信封的包名
+    forced-types: []              # 额外强制套信封的基础类型（内置默认已含 java.lang.Long/long）
 
   # UUID 生成器
   uuid:

@@ -9,8 +9,8 @@ import java.util.List;
 /**
  * 类型化载荷信封配置属性
  * <p>
- * 配置内部类型化序列化 profile 自动信封的排除类型/包清单（如前端契约类型、协议帧等）；
- * 与字段/类型上的 {@code @NoTypedPayload} 注解共同决定排除范围。
+ * 配置内部类型化序列化 profile 自动信封的排除类型/包清单（如前端契约类型、协议帧等），
+ * 以及强制信封的基础类型白名单（默认内置 Long；用于全局 Jackson 定制改变了 JSON 值形态的类型）。
  * </p>
  *
  * @author abstergo
@@ -29,4 +29,9 @@ public class TypedPayloadProperty {
      * 排除自动套信封的包名列表
      */
     private List<String> excludedPackages = new ArrayList<>();
+
+    /**
+     * 额外强制套信封的基础类型全限定名列表（内置已包含 java.lang.Long/long）
+     */
+    private List<String> forcedTypes = new ArrayList<>();
 }

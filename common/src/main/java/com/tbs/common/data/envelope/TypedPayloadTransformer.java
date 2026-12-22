@@ -35,11 +35,10 @@ public class TypedPayloadTransformer implements ITransformer<Object> {
         Class<?> valueClass = value.getClass();
         ITypedPayloadPolicy policy = TypedPayloadUtils.getPolicy();
         /*
-         * ponytail: 内部字节序列化对除 String 外的根对象统一套类型化信封，避免 Long/LocalDateTime 等 final 类型
-         * 被全局 Jackson 定制（如 Long→String）序列化后在无目标类型读取（Redis 值、Spring Cache Object）时类型失真；
-         * 排除清单（@NoTypedPayload/配置）仍保持原样。
+         * ponytail: 根对象按非 final 规则自动信封；String 等基础 final 值保持 raw，不因内部序列化被包装；
+         * 仅强制白名单（默认 Long，全局 Long→String）在无目标类型读取时额外套信封保类型。
          */
-        if (!policy.isExcludedType(valueClass) && !(value instanceof String)) {
+        if (policy.shouldEnvelope(valueClass) || policy.isForcedType(valueClass)) {
             return format.serializeEnvelope(TypedPayloadUtils.encode(value));
         }
         return format.serializePlain(value);
