@@ -76,9 +76,9 @@ tbs:
   knife4j:
     enable: true
     show-url: true
-  rabbitmq:
-    # 广播队列节点标识：多实例部署必须每台唯一，未配置时启动自动生成UUID（每次重启队列名变化，建议按实例配置稳定的APP_NODE_ID）
-    node-id: ${APP_NODE_ID:}
+  # 分布式实例标识（框架级，顶层）：广播队列名、消费台账三元身份键、后台任务实例坐标共用；
+  # 多实例部署必须每台唯一；留空则按应用名+主机+端口自动生成稳定标识（重启不变）
+  node-id: ${APP_NODE_ID:}
   oss:
     enable: ${OSS_ENABLE:true}
     type: ${OSS_TYPE:minio}

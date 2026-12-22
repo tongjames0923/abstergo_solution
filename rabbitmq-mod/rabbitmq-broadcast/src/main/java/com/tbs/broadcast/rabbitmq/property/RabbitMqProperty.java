@@ -1,19 +1,20 @@
 package com.tbs.broadcast.rabbitmq.property;
 
+import com.tbs.common.config.property.DistributedIdentityProperty;
 import com.tbs.mq.v2.core.MqContextIdentity;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import java.util.UUID;
 
 /**
  * RabbitMQ广播配置属性类（投递/消费解耦模型）
  * <p>
  * 绑定前缀 {@code tbs.rabbitmq}，传输层配置（队列/交换机/路由键/TTL/并发/死信等）继承框架级 {@link MqConsumerProperties}，
- * 本类只持有广播链路特有的身份属性：{@code nodeId}（本实例是谁）、{@code contextId}（消费哪些业务）、{@code recorderId}。
+ * 本类只持有广播链路特有的身份属性：{@code contextId}（消费哪些业务）、{@code recorderId}；
+ * {@code nodeId}（本实例是谁）已上移至框架级 {@link DistributedIdentityProperty}，此处仅引用。
  * 消费队列按 {@code tbs.broadcast.queue.{contextId}.{nodeId}} 命名，由 contextId 对齐投递端路由、nodeId 区分实例；
  * contextId 必填，缺省即启动失败。构造时写入广播传输默认值，yml 覆盖同名项即可。
  * 不加 {@code @Component}，由 {@code RabbitMqBroadcastConfig} 经 {@code @EnableConfigurationProperties} 激活。
@@ -43,9 +44,10 @@ public class RabbitMqProperty extends MqConsumerProperties {
     private static final long DEFAULT_MESSAGE_TTL = 60000L;
 
     /**
-     * 节点ID，为空时启动时自动生成UUID；仅用于区分实例，不参与业务路由
+     * 框架级分布式身份配置：nodeId 唯一来源
      */
-    private String nodeId;
+    @Resource
+    private DistributedIdentityProperty distributedIdentityProperty;
 
     /**
      * v2消费上下文ID：代表消费哪些业务，由投递端与消费端共同对齐，必填（20000段）
@@ -68,13 +70,10 @@ public class RabbitMqProperty extends MqConsumerProperties {
     }
 
     /**
-     * 启动初始化：生成缺省节点ID，并校验 contextId 必填
+     * 启动初始化：校验 contextId 必填（nodeId 由框架级配置负责解析）
      */
     @PostConstruct
     public void initIdentity() {
-        if (nodeId == null || nodeId.trim().isEmpty()) {
-            nodeId = UUID.randomUUID().toString();
-        }
         MqContextIdentity.require(contextId);
     }
 
@@ -88,12 +87,21 @@ public class RabbitMqProperty extends MqConsumerProperties {
     }
 
     /**
+     * 节点ID：委托框架级分布式身份配置
+     *
+     * @return 节点ID
+     */
+    public String getNodeId() {
+        return distributedIdentityProperty.getNodeId();
+    }
+
+    /**
      * 广播实际队列名：基础队列名 + contextId + nodeId，按业务对齐投递、按实例隔离消费
      *
      * @return 广播队列名
      */
     public String getBroadcastQueueName() {
-        return getQueueName() + "." + contextId + "." + nodeId;
+        return getQueueName() + "." + contextId + "." + getNodeId();
     }
 
     /**
