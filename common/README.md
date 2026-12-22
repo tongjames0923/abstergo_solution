@@ -510,7 +510,7 @@ boolean ok = JsonUtils.isJson(json);
 
 #### 统一序列化入口 - ITransformer
 
-跨进程或持久化场景的 bytes ↔ 对象序列化统一使用 `com.tbs.common.data.ITransformer`，默认 Bean `jsonTransformer` 实现为 `TypedPayloadTransformer`（内部类型化序列化 profile，自动处理非 final 多态载荷并兼容旧普通 JSON 数据），`JsonTransformer` 保留纯 JSON 转换。各模块（MQ/Redis/cache）只做薄适配，不再各自维护 JSON 序列化实现。业务可提供同名 Bean 覆盖默认实现。
+跨进程或持久化场景的 bytes ↔ 对象序列化统一使用 `com.tbs.common.data.ITransformer`，默认 Bean `jsonTransformer` 实现为 `TypedPayloadTransformer`（内部类型化序列化 profile，处理非 final 或强制白名单多态载荷并兼容旧普通 JSON 数据），`JsonTransformer` 保留纯 JSON 转换。各模块（MQ/Redis/cache）只做薄适配，不再各自维护 JSON 序列化实现；第三方可直接调用 `TypedPayloadUtils.serialize/deserialize` 保持一致。业务可提供同名 Bean 覆盖默认实现。
 
 统一 ObjectMapper 不启用 Jackson default typing；内部类型化 profile 通过类型化载荷信封显式携带类型信息，HTTP/前端契约 mapper 保持不携带类型信息，日期格式仍沿用 `spring.jackson.*`。
 

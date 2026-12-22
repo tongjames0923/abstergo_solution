@@ -10,9 +10,6 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 
 /**
- * @author abstergo
- */
-/**
  * 简单分布式接受发布结果类
  * <p>
  * 用于表示简单分布式环境中事件发布的结果，包含事件对象、发布者ID和处理模式

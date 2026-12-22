@@ -1,15 +1,15 @@
 package com.tbs.redis.codec;
 
-import com.tbs.common.data.envelope.TypedPayloadTransformer;
+import com.tbs.common.data.envelope.TypedPayloadUtils;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
 
 /**
  * 类型化载荷 Redis 值序列化器
  * <p>
- * 内部类型化序列化 profile 的默认 Redis 值编解码实现：通过 {@link TypedPayloadTransformer}
- * 序列化非 final 对象时自动套用类型化信封，读取时还原运行时类型；字符串等 final 类型保持普通 JSON 语义，
- * 旧普通 JSON 数据读取兼容（无法还原类型时按原行为回落 Map）。
+ * 内部类型化序列化 profile 的默认 Redis 值编解码实现：委托 {@link TypedPayloadUtils} 的
+ * {@code serialize/deserialize}，非 final 对象或强制白名单类型（默认 Long）自动套用类型化信封还原运行时类型；
+ * String 等 raw final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时按原行为回落 Map）。
  * </p>
  *
  * @author abstergo
@@ -21,11 +21,6 @@ public class TypedPayloadRedisSerializer implements RedisSerializer<Object> {
      * 空字节数组（与 Spring 默认 Redis 序列化器一致）
      */
     private static final byte[] EMPTY_ARRAY = new byte[0];
-
-    /**
-     * 内部类型化序列化转换器
-     */
-    private final TypedPayloadTransformer transformer = new TypedPayloadTransformer();
 
     /**
      * 序列化 Redis 值
@@ -40,7 +35,7 @@ public class TypedPayloadRedisSerializer implements RedisSerializer<Object> {
             return EMPTY_ARRAY;
         }
         try {
-            byte[] bytes = transformer.transform(value);
+            byte[] bytes = TypedPayloadUtils.serialize(value);
             if (bytes == null) {
                 throw new SerializationException("Redis值序列化失败: " + value.getClass().getName());
             }
@@ -65,7 +60,7 @@ public class TypedPayloadRedisSerializer implements RedisSerializer<Object> {
             return null;
         }
         try {
-            return transformer.reverseTransform(bytes, Object.class);
+            return TypedPayloadUtils.deserialize(bytes, Object.class);
         } catch (Exception e) {
             throw new SerializationException("Redis值反序列化失败", e);
         }

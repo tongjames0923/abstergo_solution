@@ -73,15 +73,7 @@ public class JacksonTypedPayloadFormat implements ITypedPayloadFormat {
      */
     @Override
     public byte[] serializeEnvelope(TypedPayloadEnvelope envelope) {
-        if (envelope == null) {
-            return null;
-        }
-        try {
-            return mapper.writeValueAsBytes(envelope);
-        } catch (JsonProcessingException e) {
-            log.error("类型化载荷信封序列化失败: type={}", envelope.getType(), e);
-            return null;
-        }
+        return envelope == null ? null : writeBytes(envelope, envelope.getType());
     }
 
     /**
@@ -92,15 +84,7 @@ public class JacksonTypedPayloadFormat implements ITypedPayloadFormat {
      */
     @Override
     public String serializeEnvelopeToString(TypedPayloadEnvelope envelope) {
-        if (envelope == null) {
-            return null;
-        }
-        try {
-            return mapper.writeValueAsString(envelope);
-        } catch (JsonProcessingException e) {
-            log.error("类型化载荷信封序列化失败: type={}", envelope.getType(), e);
-            return null;
-        }
+        return envelope == null ? null : writeString(envelope, envelope.getType());
     }
 
     /**
@@ -111,13 +95,37 @@ public class JacksonTypedPayloadFormat implements ITypedPayloadFormat {
      */
     @Override
     public byte[] serializePlain(Object value) {
-        if (value == null) {
-            return null;
-        }
+        return value == null ? null : writeBytes(value, value.getClass().getName());
+    }
+
+    /**
+     * 序列化对象为字节
+     *
+     * @param value 待序列化对象
+     * @param type  类型标识（仅用于错误日志）
+     * @return 字节数组，失败返回 null
+     */
+    private byte[] writeBytes(Object value, String type) {
         try {
             return mapper.writeValueAsBytes(value);
         } catch (JsonProcessingException e) {
-            log.error("普通载荷序列化失败: type={}", value.getClass().getName(), e);
+            log.error("类型化载荷序列化失败: type={}", type, e);
+            return null;
+        }
+    }
+
+    /**
+     * 序列化对象为字符串
+     *
+     * @param value 待序列化对象
+     * @param type  类型标识（仅用于错误日志）
+     * @return 字符串，失败返回 null
+     */
+    private String writeString(Object value, String type) {
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            log.error("类型化载荷序列化失败: type={}", type, e);
             return null;
         }
     }
@@ -146,7 +154,14 @@ public class JacksonTypedPayloadFormat implements ITypedPayloadFormat {
             return null;
         }
         try {
-            return toEnvelope(mapper.readTree(data));
+            JsonNode node = mapper.readTree(data);
+            if (!TypedPayloadJacksonSupport.isEnvelopeNode(node)) {
+                return null;
+            }
+            JsonNode payloadNode = node.get(TypedPayloadEnvelope.PAYLOAD_KEY);
+            Object payload = payloadNode == null || payloadNode.isNull() ? null
+                : mapper.treeToValue(payloadNode, Object.class);
+            return new TypedPayloadEnvelope(node.get(TypedPayloadEnvelope.TYPE_KEY).asText(), payload);
         } catch (Exception e) {
             log.debug("类型化信封解析失败，按非信封数据处理", e);
             return null;
@@ -154,25 +169,7 @@ public class JacksonTypedPayloadFormat implements ITypedPayloadFormat {
     }
 
     /**
-     * 将 JSON 节点转为信封对象
-     *
-     * @param node JSON 节点
-     * @return 信封对象，非信封返回 null
-     * @throws JsonProcessingException 载荷解析失败
-     */
-    private TypedPayloadEnvelope toEnvelope(JsonNode node) throws JsonProcessingException {
-        if (!TypedPayloadJacksonSupport.isEnvelopeNode(node)) {
-            return null;
-        }
-        String type = node.get(TypedPayloadEnvelope.TYPE_KEY).asText();
-        JsonNode payloadNode = node.get(TypedPayloadEnvelope.PAYLOAD_KEY);
-        Object payload = payloadNode == null || payloadNode.isNull() ? null
-            : mapper.treeToValue(payloadNode, Object.class);
-        return new TypedPayloadEnvelope(type, payload);
-    }
-
-    /**
-     * 将信封载荷绑定额定类型
+     * 将信封载荷绑定到目标类型
      *
      * @param payload     载荷内容
      * @param targetClass 目标类型

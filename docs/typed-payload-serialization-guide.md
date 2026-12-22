@@ -186,7 +186,7 @@ Map 根对象示例（String 值保持 raw，非 final 值套信封）：
 | `byte[] serialize(Object value)` | 内部 profile 序列化：`shouldEnvelope || isForcedType` 套信封，String 等 raw 值按普通 JSON 输出 |
 | `String serializeToString(Object value)` | 同上，返回 UTF-8 JSON 字符串 |
 | `Object deserialize(byte[] bytes)` | 以 `Object` 为目标还原：信封还原原对象，旧普通 JSON 还原为自然 Map/List/标量 |
-| `<T> T deserialize(byte[] bytes, Class<T> expectedType)` | 按目标类型还原：信封严格校验还原，失败 Map 兜底/旧普通 JSON 兼容，最终无法还原返回 `null` |
+| `<T> T deserialize(byte[] bytes, Class<T> expectedType)` | 按目标类型还原：信封严格校验还原，失败且目标可承载 Map 时回退 Map；非信封按旧普通 JSON 绑定；最终无法还原返回 `null` |
 | `Object deserialize(String json)` / `<T> T deserialize(String json, Class<T> expectedType)` | 字符串形态重载 |
 | `<T> T deserializeOrMap(byte[] bytes, Class<T> expectedType, Map<String, Object> dataMap)` | 宽松模式，等价于 `parseObjectOrMap`，失败时写入 `dataMap`、主返回 `null` |
 | `<T> T deserializeOrMap(String json, Class<T> expectedType, Map<String, Object> dataMap)` | 字符串形态重载 |

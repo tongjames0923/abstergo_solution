@@ -78,7 +78,7 @@ tbs:
   - **线程**：`threads=8`、`nettyThreads=8`（硬编码）。
 - **`REDIS_VALUE_SERIALIZER`** Bean（`@ConditionalOnMissingBean(name=...)` + `@ConditionalOnProperty(tbs.redis.enable=true)`）：
   - `tbs.redis.value-serializer` 配置了实现类 → 经无参构造反射实例化；
-  - 未配置 → 使用 `TypedPayloadRedisSerializer`（内部类型化序列化 profile）：非 final 对象自动套类型化信封还原运行时类型，String 等 final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时回落 Map）。
+  - 未配置 → 使用 `TypedPayloadRedisSerializer`（内部类型化序列化 profile）：非 final 对象或强制白名单类型（默认 `Long`）自动套类型化信封还原运行时类型，String 等 raw final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时回落 Map）。
 
 **DefaultSystemCodec**：将 Spring `RedisSerializer` 包装为 Redisson `BaseCodec`（编码 `serializer.serialize` → ByteBuf，解码反向）。注意：字符串 key 会被 JSON 序列化为带引号的 JSON 字符串，调度 TaskStore 等需纯文本 key 的组件因此改用 `StringCodec`，见下文。
 

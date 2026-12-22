@@ -117,10 +117,8 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
                 return true;
             }
         }
-        for (String excludedType : excludedTypes) {
-            if (StrUtil.isNotEmpty(excludedType) && typeName.equals(excludedType.trim())) {
-                return true;
-            }
+        if (matchesTypeName(typeName, excludedTypes)) {
+            return true;
         }
         for (String excludedPackage : excludedPackages) {
             if (StrUtil.isEmpty(excludedPackage)) {
@@ -146,13 +144,19 @@ public class SimpleTypedPayloadPolicy implements ITypedPayloadPolicy {
             return false;
         }
         String typeName = type.getName();
-        for (String builtin : BUILTIN_FORCED_TYPES) {
-            if (typeName.equals(builtin)) {
-                return true;
-            }
-        }
-        for (String forcedType : forcedTypes) {
-            if (StrUtil.isNotEmpty(forcedType) && typeName.equals(forcedType.trim())) {
+        return BUILTIN_FORCED_TYPES.contains(typeName) || matchesTypeName(typeName, forcedTypes);
+    }
+
+    /**
+     * 判断类型名是否命中配置清单
+     *
+     * @param typeName 类型全限定名
+     * @param names    配置的类型名清单
+     * @return 命中返回 {@code true}
+     */
+    private static boolean matchesTypeName(String typeName, List<String> names) {
+        for (String name : names) {
+            if (StrUtil.isNotEmpty(name) && typeName.equals(name.trim())) {
                 return true;
             }
         }
