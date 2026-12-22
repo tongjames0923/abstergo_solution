@@ -1,9 +1,7 @@
 package com.tbs.broadcast.rabbitmq.property;
 
 import com.tbs.common.config.property.DistributedIdentityProperty;
-import com.tbs.mq.v2.core.MqContextIdentity;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -13,10 +11,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * RabbitMQ广播配置属性类（投递/消费解耦模型）
  * <p>
  * 绑定前缀 {@code tbs.rabbitmq}，传输层配置（队列/交换机/路由键/TTL/并发/死信等）继承框架级 {@link MqConsumerProperties}，
- * 本类只持有广播链路特有的身份属性：{@code contextId}（消费哪些业务）、{@code recorderId}；
- * {@code nodeId}（本实例是谁）已上移至框架级 {@link DistributedIdentityProperty}，此处仅引用。
+ * 本类只持有广播链路特有的身份属性：{@code recorderId}；{@code contextId}（消费哪些业务）与 {@code nodeId}（本实例是谁）
+ * 分别是代码常量与框架级 {@link DistributedIdentityProperty}，均不随配置漂移。
  * 消费队列按 {@code tbs.broadcast.queue.{contextId}.{nodeId}} 命名，由 contextId 对齐投递端路由、nodeId 区分实例；
- * contextId 必填，缺省即启动失败。构造时写入广播传输默认值，yml 覆盖同名项即可。
+ * 构造时写入广播传输默认值，yml 覆盖同名项即可。
  * 不加 {@code @Component}，由 {@code RabbitMqBroadcastConfig} 经 {@code @EnableConfigurationProperties} 激活。
  * </p>
  *
@@ -44,15 +42,15 @@ public class RabbitMqProperty extends MqConsumerProperties {
     private static final long DEFAULT_MESSAGE_TTL = 60000L;
 
     /**
+     * 广播链路消费上下文ID：硬编码常量（20000 段，广播基准 20010），与代码同生命周期，不随配置漂移
+     */
+    private static final Long CONTEXT_ID = 20010L;
+
+    /**
      * 框架级分布式身份配置：nodeId 唯一来源
      */
     @Resource
     private DistributedIdentityProperty distributedIdentityProperty;
-
-    /**
-     * v2消费上下文ID：代表消费哪些业务，由投递端与消费端共同对齐，必填（20000段）
-     */
-    private Long contextId;
 
     /**
      * v2记录器ID：广播上下文声明使用的记录器，默认 DB 记录器ID 10003，需与容器内 IMqRecorder Bean 的记录器ID一致
@@ -70,20 +68,12 @@ public class RabbitMqProperty extends MqConsumerProperties {
     }
 
     /**
-     * 启动初始化：校验 contextId 必填（nodeId 由框架级配置负责解析）
-     */
-    @PostConstruct
-    public void initIdentity() {
-        MqContextIdentity.require(contextId);
-    }
-
-    /**
-     * 广播上下文ID：契约要求必填，直接返回配置值
+     * 广播上下文ID：硬编码常量，与代码同生命周期
      *
      * @return 上下文ID
      */
     public Long getContextId() {
-        return MqContextIdentity.require(contextId);
+        return CONTEXT_ID;
     }
 
     /**

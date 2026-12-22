@@ -164,7 +164,7 @@ mqMessageProducer.send(envelope);
 - **发送经 v2 统一契约 `IMqMessageProducer`**：以信封（topic=交换机 / routeKey=路由键）投递，与消费端 payloadType/payloadFormat 头严格对称；广播交换机为 fanout，routeKey 不参与路由；广播负载 `SimpleDistributedAcceptedPublishResult` 默认走 JSON，其中多态字段 `IEvent` 经 common 类型化载荷信封（`@TypedPayload`，线格式 `{type, payload}`）序列化与还原；
 - **即开即用**：`RabbitMqBroadcastConfig` 自动装配 `SimpleRabbitMqSupport`（可用同类型 Bean 覆盖）与广播负载的接收器/分发器，业务侧无需手工注册；记录器由上下文按 `recorderId` 从记录器注册表解析（复用宿主 MQ v2 基础设施 Bean），单飞抢占器与消费者注册表同样复用宿主 Bean；
 - `SimpleRabbitMqSupport`：内置 `SimpleDistributedAcceptedPublishResult` 负载的开箱实现；
-- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：继承框架级 `MqConsumerProperties`（`exchangeName`/`queueName`/`routingKey`/`exchangeType`/`messageTtl`/`concurrency`/`deadLetter*` 等传输字段不再重复定义，构造时写入广播默认值），只持有 `contextId`（消费哪些业务，必填、缺失启动失败，20000 段）与 `recorderId`（默认 10003，需与容器内 `IMqRecorder` Bean 一致）。`nodeId` 已上移到框架级顶层 `tbs.node-id`（common `DistributedIdentityProperty`），支持显式配置（每台唯一），留空则按应用名+主机+端口自动生成稳定标识（重启不变）；与消费台账三元身份键、后台任务实例坐标共用。实际队列名 `{queueName}.{contextId}.{nodeId}`，绑定 routingKey 为 `contextId`；exchange 由投递端管理、类型保持 FANOUT（routingKey 不参与路由）。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。
+- `RabbitMqProperty`（前缀 `tbs.rabbitmq`）：继承框架级 `MqConsumerProperties`（`exchangeName`/`queueName`/`routingKey`/`exchangeType`/`messageTtl`/`concurrency`/`deadLetter*` 等传输字段不再重复定义，构造时写入广播默认值），只持有 `recorderId`（默认 10003，需与容器内 `IMqRecorder` Bean 一致）；`contextId`（消费哪些业务，20000 段，广播 20010）在代码中硬编码常量、不随配置漂移。`nodeId` 已上移到框架级顶层 `tbs.node-id`（common `DistributedIdentityProperty`），支持显式配置（每台唯一），留空则按应用名+主机+端口自动生成稳定标识（重启不变）；与消费台账三元身份键、后台任务实例坐标共用。实际队列名 `{queueName}.{contextId}.{nodeId}`，绑定 routingKey 为 `contextId`；exchange 由投递端管理、类型保持 FANOUT（routingKey 不参与路由）。每实例队列为静态持久化队列（`durable=true`、`autoDelete=false`）。
 
 ## rabbitmq-logging - 日志采集通道
 
@@ -182,7 +182,7 @@ mqMessageProducer.send(envelope);
 1. **确认模式只能 MANUAL**：v2 的可靠性基石是"建档成功才 ack"；任何自动确认（容器 AUTO、`@RabbitListener` 默认工厂）都会架空该语义。
 2. **nak 不 requeue**：建档失败即拒收，依赖厂商背压重投队列恢复；持续建档失败表现为消费侧背压，而非消息丢失到死信。
 3. **上下文记录层不落库即无重试**：当前版本重试扫描/回灌组件尚未落地（mq-mod README 注意事项 3），`IMqRecorder` 内存实现重启即清空——生产部署必须配持久化记录实现。
-4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用 20000 段：日志链路 20002，CDC 链路 20003，广播链路按业务显式配置、基准 20010）。contextId 代表"消费哪些业务"，由投递端与消费端共同对齐，必填且缺失即启动失败（`MqContextIdentity.require`）。
+4. **`getContextId()` 全局唯一规划**：记录/台账按上下文作用域隔离，多条链路撞 id 会互相污染记录归属（现占用 20000 段：日志 20002，CDC 20003，广播 20010）。contextId 代表"消费哪些业务"，由投递端与消费端共同对齐，各链路在代码中硬编码常量、与代码同生命周期，不随配置漂移。
 5. **广播为 fan-out 模型**：广播链路使用 FanoutExchange，exchange 由投递端管理；每个实例以 `{queueName}.{contextId}.{nodeId}` 独立队列绑定，框架自动声明 queue 与 binding（binding routingKey = contextId，fanout 下不参与路由，仅对齐投递端语义）。`node-id` 由框架级顶层 `tbs.node-id` 配置（common `DistributedIdentityProperty`），显式配置每台唯一；留空时按应用名+主机+端口自动生成稳定标识（重启不变，同机多实例以进程号区分）。为避免与存量 direct exchange 类型冲突，默认交换机名已调整为 `tbs.broadcast.fanout.exchange`；若通过配置覆盖为旧名，RabbitMQ 会报 406 `PRECONDITION_FAILED`，需先确认旧 exchange 已清理。
 6. **批量建档仍逐条 ack**：`consumerBatchEnabled` 只合并建档写入，确认粒度不变。
 7. **发送记录需唯一记录器 Bean**：`RecordingMqMessageProducer` 注入容器内唯一 `IMqRecorder` Bean，缺失或多个候选时启动失败；广播能力不再额外声明记录器 Bean，统一复用宿主 `mq-db` 的 `DbMqRecorder`（或其他唯一记录器），发送记录当前仅留痕，无补发/扫描枚举接口。
