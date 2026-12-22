@@ -58,7 +58,7 @@ public class SystemTokenEntity implements IBaseEntity<Long>, ICreateTimeAuditabl
     /**
      * 标记
      *
-     * @see com.tbs.web.enums.TokenStatusEnum
+     * @see com.tbs.web.security.enums.TokenStatusEnum
      */
     @Column(name = "flag")
     private Integer flag;
@@ -86,7 +86,7 @@ public class SystemTokenEntity implements IBaseEntity<Long>, ICreateTimeAuditabl
     /**
      * 令牌类型
      *
-     * @see com.tbs.web.enums.TokenTypeEnum
+     * @see com.tbs.web.security.enums.TokenTypeEnum
      */
     @Column(name = "token_type", nullable = false)
     private Integer tokenType;

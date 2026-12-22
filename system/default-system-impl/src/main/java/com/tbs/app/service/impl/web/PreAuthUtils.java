@@ -7,14 +7,13 @@ import com.tbs.common.util.base.CollUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.shared.enums.SystemRoleTypeEnum;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
+import jakarta.annotation.Resource;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.Resource;
 import java.util.Objects;
 import java.util.Set;
-import com.tbs.app.constant.SystemI18nConstant;
 
 /**
  * 预授权工具类

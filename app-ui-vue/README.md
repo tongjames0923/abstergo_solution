@@ -177,7 +177,7 @@ state：`token`、`refreshToken`、`name`（昵称）、`userName`、`avatar`、
 | `app-version.js` | 应用版本管理（对接 `system` 模块版本服务） |
 | `cache.js` | 缓存管理（对接 `cache` 模块） |
 | `oss.js` | 对象存储（对接 `oss` 模块） |
-| `generic-api.js` | 泛化 API 调试（对接 `web` 模块 genric 调用入口） |
+| `generic-api.js` | 泛化 API 调试（对接 `web` 模块 `generic` 泛化调用入口，接口路径仍为 `/private/genric`、`/public/genric`） |
 | `trace.js` | 链路追踪查询 |
 | `table.js` | 表格演示数据 |
 | `eventSubscription.js` | 事件上报器/事件/触发器元数据、订阅 CRUD 与启停、`POST report` 模拟上报（对接 `private/event-subscription/*`） |

@@ -10,7 +10,7 @@ import com.tbs.shared.enums.SystemRoleFlagEnum;
 import com.tbs.shared.pojo.criteria.CommonSystemRoleQueryCriteria;
 import com.tbs.shared.pojo.entity.SystemRoleEntity;
 import com.tbs.web.result.AjaxResult;
-import com.tbs.web.uitl.AjaxUtil;
+import com.tbs.web.result.util.AjaxUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

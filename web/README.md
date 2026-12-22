@@ -2,9 +2,12 @@
 
 Web 层基础功能解决方案：基于 Spring Security 提供令牌认证、路径级网关、统一响应包装、请求上下文（含 Dubbo 跨服务传播）、国际化与泛化 API 调用能力。本模块**只定义契约与默认装配，不含具体业务实现**——令牌签发中心、用户信息服务等关键 SPI 需由宿主应用落地（`default-system-impl` 即为官方实现参考）。
 
+模块按功能域拆分为多组 `api`/`impl` 子模块，原 `com.tbs:web` 坐标改为聚合 POM；同时提供全量契约便捷模块 `web-api`，消费方默认只需依赖 `web-api`，按需再引入具体 `*-impl` 模块。
+
 ## 目录
 
 - [模块定位](#模块定位)
+- [子模块划分](#子模块划分)
 - [依赖说明](#依赖说明)
 - [快速开始](#快速开始)
 - [架构总览](#架构总览)
@@ -17,6 +20,7 @@ Web 层基础功能解决方案：基于 Spring Security 提供令牌认证、�
 - [泛化 API 调用](#泛化-api-调用)
 - [其他组件](#其他组件)
 - [配置参考](#配置参考)
+- [迁移说明（子模块拆分与包名整理）](#迁移说明子模块拆分与包名整理)
 - [扩展指南](#扩展指南)
 - [注意事项](#注意事项)
 - [包结构](#包结构)
@@ -27,20 +31,54 @@ Web 层基础功能解决方案：基于 Spring Security 提供令牌认证、�
 | --- | --- |
 | 角色层级 | 基础层（与 common 同级，被 system/dic/logging 等模块依赖） |
 | 核心能力 | 认证（token）、授权网关、统一响应、请求上下文、i18n、泛化 API |
-| 实现方式 | Spring Security（`WebSecurityConfigurerAdapter`）+ Spring AOP + Dubbo Filter |
-| Web 容器 | Undertow（已排除 Tomcat） |
+| 实现方式 | Spring Security（`SecurityFilterChain` Bean）+ Spring AOP + Dubbo Filter |
+| Web 容器 | Jetty（已排除 Tomcat） |
 | 启用方式 | `@EnableWebPack` 注解（无 `spring.factories`） |
+
+## 子模块划分
+
+| 子模块 | 类型 | 职责 |
+| --- | --- | --- |
+| `web-api` | 契约聚合 | 汇总五个域的 `*-api` 子模块，消费方默认依赖；无自身源码 |
+| `web-core-api` | 契约 | `@EnableWebPack` / `WebAutoRegister`、`WebI18nConstant` / `WebBeanNameConstant`、通用异常（`NoLoginException`/`ReLoginRequestException`/`SimpleAuthException` 继承 `spring-security-core` 的 `AuthenticationException`）、`NetUtil` / `DubboUtils`、`WebMessageSourceProvider` 与 i18n 资源 |
+| `web-core-impl` | 实现 | `DubboConfig`，承载 Jetty + Spring MVC 运行时依赖（排除 Tomcat），供其他 impl 模块继承 |
+| `web-result-api` | 契约 | `BaseController`、`AjaxResult` 体系、结果构建/包装 SPI、`@Wrapped`/`@NoWrapped`、`WebMessageTypeEnum`、`AjaxUtil`、`ResultProperty` 与内置默认实现 |
+| `web-result-impl` | 实现 | `ResponseAjaxAspect`、`ResultConfig`、`MethodArgumentNotValidExceptionTransformer` |
+| `web-context-api` | 契约 | `RequestDataContext`、`RequestContextHolder`、`IContextBuilder`/`IContextClean`、`IApiInvokeInterceptor` |
+| `web-context-impl` | 实现 | 上下文生命周期与 i18n 过滤器、上下文传播器、Dubbo 跨服务传播、`ApiInvokeAop` 与拦截器、日志上下文、`WebAsyncConfig`、`ContextPropagatorConfig` |
+| `web-security-api` | 契约 | 令牌/认证/用户/登录授权/网关契约与模型、令牌枚举、`AuthUtil`、`WebProperty`/`WebAuthProperty` 与内置默认实现 |
+| `web-security-impl` | 实现 | `WebConfig`/`AuthConfig`/`TokenSetConfig`/`LoginGrantConfig`、`TokenHandleFilter`、`LoginGateWayCenter`、登录授权注册表与门面、`SecurityContextPropagator` 及配置 |
+| `web-generic-api` | 契约 | 泛化实例抽象、预认证 SPI、表单/配置模型、结果 VO |
+| `web-generic-impl` | 实现 | 泛化控制器抽象与子类、Dubbo/Triple HTTP 实例、配置装配工厂与参数装配器 |
+
+模块依赖方向（无环、api 不依赖 impl）：
+
+```text
+web-api ──► web-core-api / web-result-api / web-context-api / web-security-api / web-generic-api
+web-result-api ──► web-core-api
+web-context-api ──► web-result-api
+web-security-api ──► web-core-api
+web-generic-api ──► web-core-api
+web-result-impl ──► web-result-api + web-core-impl
+web-context-impl ──► web-context-api + web-result-api + web-core-api + web-security-api + web-core-impl + logging-api
+web-security-impl ──► web-security-api + web-result-api + web-core-api + web-core-impl
+web-generic-impl ──► web-generic-api + web-result-api + web-security-api + web-core-api + web-core-impl
+```
 
 ## 依赖说明
 
 ```xml
 <dependency>
     <groupId>com.tbs</groupId>
-    <artifactId>web</artifactId>
+    <artifactId>web-api</artifactId>
 </dependency>
 ```
 
-直接依赖：`common`、`tree-api`、`spring-boot-starter-web`（排除 Tomcat，替换为 **Undertow**）、`spring-boot-starter-security`、`spring-boot-starter-aop`、`dubbo-spring-boot-starter`。
+- 仅需契约（接口/抽象类/模型/默认实现/工具）的模块依赖 `web-api` 即可（如 `system-api`、`push-mod/websocket-impl`、`push-mod/sse-impl`）。
+- 需要 Web 运行装配的应用（如 `app`）在 `web-api` 基础上按需引入 `web-core-impl`、`web-result-impl`、`web-context-impl`、`web-security-impl`、`web-generic-impl`。
+- `web-core-impl` 承载 `spring-boot-starter-web`（排除 Tomcat）+ `spring-boot-starter-jetty`，其他 impl 模块通过依赖它继承运行时依赖；请勿再引入未排除 Tomcat 的 `spring-boot-starter-web`。
+- 独立服务若拆分前通过 `system-api` 传递获得 Web 容器（如 `logging-impl`），已显式声明 `web-core-impl` 保持原有运行时（`server.port=8081`）。
+- 根 `pom.xml` 的 `dependencyManagement` 已统一登记全部 `web-*` 子模块坐标。
 
 ## 快速开始
 
@@ -224,7 +262,7 @@ public interface ITokenPicker {
 
 ### 安全配置（WebConfig）
 
-`WebConfig` 继承 `WebSecurityConfigurerAdapter`（Spring Security 5.7 起已废弃，2.7 下仍可用）并标注 `@EnableMethodSecurity(prePostEnabled = true)`（支持 `@PreAuthorize`）。行为由 `WebProperty` 驱动：
+`WebConfig` 采用 Spring Security 6 组件式配置，标注 `@EnableWebSecurity` 与 `@EnableMethodSecurity(prePostEnabled = true)`（支持 `@PreAuthorize`），通过 `SecurityFilterChain` Bean 暴露安全过滤链。行为由 `WebProperty` 驱动：
 
 - `TokenHandleFilter` 注册于 `UsernamePasswordAuthenticationFilter` 之前；
 - 会话策略固定 `STATELESS`；
@@ -245,7 +283,7 @@ public interface ITokenPicker {
 | `IRefreshTokenService` / `IRefreshTokenValidator` / `ITokenRemover` | 刷新令牌签发（`AbstractRefreshTokenService` 模板）/ 校验 / 移除 | 刷新令牌体系 |
 | `IUsernamePasswordAccessTokenProvider` / `IRefreshAccessTokenProvider`（继承 `IUserAccessTokenProvider`，推荐基于 `AbstractAccessTokenProvider`） | `IUsernameAndPasswordForm` / `IRefreshTokenForm` → 令牌 | 登录/刷新的入参编排与签发入口 |
 
-内置 `UserLoginCountValiadtor`（类名拼写如此）：登录次数校验器。
+内置 `UserLoginCountValidator`：登录次数校验器。
 
 `AuthUtil`（单例，`AuthUtil.getInstance()`）是业务代码获取登录态的统一入口：
 
@@ -280,7 +318,7 @@ AuthUtil.checkUserDetails(details);               // 静态校验：存在性/�
 
 ```java
 @GetMapping("/user")
-@Wrapped                                    // 默认 DefaultResultCreateor：{code:200, message:操作成功, data:返回值}
+@Wrapped                                    // 默认 DefaultResultCreator：{code:200, message:操作成功, data:返回值}
 public UserVO getUser() { ... }
 
 @GetMapping("/raw")
@@ -432,21 +470,22 @@ public interface IApiInvokeInterceptor {
 
 ## 泛化 API 调用
 
-包名 `com.tbs.web.genric`（拼写如此）。提供统一的"按 id/version 动态调用远程接口"能力：
+包名 `com.tbs.web.generic`（契约在 `web-generic-api`，实现与控制器抽象在 `web-generic-impl`）。提供统一的"按 id/version 动态调用远程接口"能力：
 
-- `AbstractGenricApiController`：暴露 `POST /invoke`，入参 `HttpInvokeForm`（`id`/`version`/`parameters`）。实例匹配优先级：**无版本实例 > 未指定版本的请求 > 版本精确一致**，命中即执行；无匹配返回 i18n 错误。
-- `AbstractAuthGenricApiController`：仅承接 `needAuth=true` 的实例，当前用户取自 `AuthUtil`（配套还有匿名版本控制器抽象）。
-- `AbstractGenricApiInstance<R extends Serializable>`：以 `apiId + apiVersion` 标识（equals/hashCode 亦基于此）的远程调用单元。`invokeApi` 统一编排：登录校验（needAuth 且无用户时抛 i18n 异常）→ 预认证链（`IApiInstancePreAuth` 列表）→ 参数按名索引并编号 → `invoke`（子类实现协议）→ **所有异常捕获后写入结果 VO，绝不向上抛**；同时记录起止时间与成功标志。
-- 协议实现：`DubboGenricApiInstance`（Dubbo 泛化调用）、`HttpTriGenricApiInstance`（Triple HTTP）。
+- `AbstractGenericApiController`：暴露 `POST /invoke`，入参 `HttpInvokeForm`（`id`/`version`/`parameters`）。实例匹配优先级：**无版本实例 > 未指定版本的请求 > 版本精确一致**，命中即执行；无匹配返回 i18n 错误。
+- `AbstractAuthGenericApiController`：仅承接 `needAuth=true` 的实例，当前用户取自 `AuthUtil`（配套还有匿名版本控制器抽象 `AbstractNoAuthGenericApiController`）。
+- `AbstractGenericApiInstance<R extends Serializable>`：以 `apiId + apiVersion` 标识（equals/hashCode 亦基于此）的远程调用单元。`invokeApi` 统一编排：登录校验（needAuth 且无用户时抛 i18n 异常）→ 预认证链（`IApiInstancePreAuth` 列表）→ 参数按名索引并编号 → `invoke`（子类实现协议）→ **所有异常捕获后写入结果 VO，绝不向上抛**；同时记录起止时间与成功标志。
+- 协议实现：`DubboGenericApiInstance`（Dubbo 泛化调用）、`HttpTriGenericApiInstance`（Triple HTTP）。
+- 配置驱动链路：`AbstractGenericInvokeController`、`ConfiguredGenericApiInstance`、`GenericApiTargetFactory`、`GenericArgumentAssembler`、`GenericReferenceHolder`。
 - 结果载体 `ApiInvokeResultVo`：`successFlag`/`exceptionClassName`/`exceptionMessage`/`exceptionObject`/`beginTime`/`endTime`。
 
 ```java
 // 子类化示例（认证版）
 @RestController
 @RequestMapping("/open-api")
-public class MyGenricController extends AbstractAuthGenricApiController {
+public class MyGenericController extends AbstractAuthGenericApiController {
     @Override
-    protected Collection<AbstractGenricApiInstance> getGenricApiInstance(String id) { ... }
+    protected Collection<AbstractGenericApiInstance> getGenericApiInstance(String id) { ... }
 }
 ```
 
@@ -492,9 +531,45 @@ public class MyGenricController extends AbstractAuthGenricApiController {
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `enable` | boolean | `true` | 是否装配统一响应组件 |
-| `result-creator` | Class | `DefaultResultCreateor` | 结果创建者实现类 |
+| `result-creator` | Class | `DefaultResultCreator` | 结果创建者实现类 |
 | `result-builder-provier` | Class | `SimpleBuilderProvider` | 构建器提供者实现类（属性拼写源码如此） |
 | `error-result-builder-provier` | Class | `DefaultErrorAjaxProvider` | 错误结果提供者实现类 |
+
+> 配置前缀与 YAML key（含 `token-filed-name`、`result-builder-provier`、`error-result-builder-provier` 原有拼写）保持不变，配置中心无需调整 key 名；仅显式写全限定类名的实现类配置需按下方迁移映射更新 FQCN。
+
+## 迁移说明（子模块拆分与包名整理）
+
+本次拆分保持 `@EnableWebPack` 启用方式、组件扫描根包 `com.tbs.web`、配置前缀/YAML key、i18n key 与资源 basename、运行时行为不变；仅调整模块归属、包名拼写与少量实现类名。存量代码/配置中旧 FQCN 的映射如下：
+
+| 旧位置/类名 | 新位置/类名 |
+| --- | --- |
+| `com.tbs.web.uitl.AjaxUtil` | `com.tbs.web.result.util.AjaxUtil`（`web-result-api`） |
+| `com.tbs.web.uitl.AuthUtil` | `com.tbs.web.security.util.AuthUtil`（`web-security-api`） |
+| `com.tbs.web.uitl.NetUtil` / `DubboUtils` | `com.tbs.web.util.NetUtil` / `DubboUtils`（`web-core-api`） |
+| `com.tbs.web.constant.WebI18nConstant` | `com.tbs.web.constants.WebI18nConstant`（与 `WebBeanNameConstant` 合并至 `constants` 包） |
+| `com.tbs.web.enums.TokenCreateTypeEnum` / `TokenSource` / `TokenStatusEnum` / `TokenTypeEnum` | `com.tbs.web.security.enums.*`（`web-security-api`） |
+| `com.tbs.web.enums.WebMessageTypeEnum` | `com.tbs.web.result.enums.WebMessageTypeEnum`（`web-result-api`） |
+| `com.tbs.web.genric.*` | `com.tbs.web.generic.*`（`web-generic-api` / `web-generic-impl`） |
+| `*Genric*` 类（如 `AbstractGenricApiInstance`、`DubboGenricApiInstance`、`AbstractGenricApiController`、`AbstractGenricInvokeController`、`ConfiguredGenricApiInstance`、`HttpTriGenricApiInstance`） | 对应 `*Generic*` 类 |
+| `GenricParameterForm` | `GenericParameterForm`（`web-generic-api`） |
+| `UserLoginCountValiadtor` | `UserLoginCountValidator`（`web-security-api`） |
+| `DefaultResultCreateor` | `DefaultResultCreator`（`web-result-api`） |
+| `com.tbs.web.security.impl.SimpleTokenPicker` / `DefaultLoginTokenPicker` | `com.tbs.web.gate.impl.SimpleTokenPicker` / `DefaultLoginTokenPicker`（`web-security-api`） |
+| `com.tbs.web.gate.TokenHandleFilter` | `com.tbs.web.security.filter.TokenHandleFilter`（`web-security-impl`） |
+| `com.tbs.web.gate.I18nFilter` / `RequestContextLifecycleFilter` | `com.tbs.web.context.filter.*`（`web-context-impl`） |
+| `com.tbs.web.gate.intercept.IApiInvokeInterceptor` | `com.tbs.web.context.intercept.IApiInvokeInterceptor`（`web-context-api`） |
+| `com.tbs.web.gate.intercept.RequestContextInterceptor` / `I18nInterceptor` | `com.tbs.web.context.intercept.impl.*`（`web-context-impl`） |
+| `com.tbs.web.context.RequestContextBuilder` / `RequestContextClean` / `I18nContextClean` / `RequestContextPropagator` | `com.tbs.web.context.impl.*`（`web-context-impl`） |
+| `com.tbs.web.context.propagator.DubboRequestContextFilter` | 包名不变（迁入 `web-context-impl`，Dubbo SPI 文件随迁） |
+| `com.tbs.web.config.property.WebProperty` / `WebAuthProperty` | `com.tbs.web.security.config.property.*`（`web-security-api`） |
+| `com.tbs.web.config.WebConfig` / `AuthConfig` / `TokenSetConfig` / `LoginGrantConfig` | `com.tbs.web.security.config.*`（`web-security-impl`） |
+| `com.tbs.web.config.ContextPropagatorConfig` / `WebAsyncConfig` | `com.tbs.web.context.config.*`（`web-context-impl`） |
+| `com.tbs.web.config.DubboConfig` / `WebAutoRegister` / `WebMessageSourceProvider` | 包名不变（`core-impl` / `core-api`） |
+| `com.tbs.web.result.MethodArgumentNotValidExceptionTransformer` | `com.tbs.web.result.impl.MethodArgumentNotValidExceptionTransformer`（`web-result-impl`） |
+| `com.tbs.web.security.authentication.SecurityContextPropagator` | `com.tbs.web.security.propagator.SecurityContextPropagator`（`web-security-impl`，装配类 `SecurityContextPropagatorConfig`） |
+| `com.tbs.web.security.user.access.grant.LoginGrantRegistry` / `LoginGrantService` | `com.tbs.web.security.user.access.grant.impl.*`（`web-security-impl`） |
+
+> 说明：默认实现（`NoEncryptPassword`、`SimplePasswordEncrypt`、`DefaultRefreshAccessTokenProvider`、`DefaultUserPasswordAccessTokenProvider`、`DefaultTokenRemover`、`SimpleAuthenticationCenter`、`NoImplTokenIssuanceCenter`、`SpringSecurityContextHolderAuthManager`、结果默认实现等）均位于对应域 `*-api` 模块，使 `system-api`、`default-system-impl` 仅依赖 `web-api` 即可编译。
 
 ## 扩展指南
 
@@ -554,72 +629,77 @@ public class PageResultCreator implements IResultCreator {
 ## 注意事项
 
 1. **必须实现令牌签发中心**：默认 `NoImplTokenIssuanceCenter` 调用即抛异常（"请实现一个Token签发中心"）。登录闭环需 `ITokenIssuanceCenter` + `IUserInfoService` + `IUserLoginInfoService` 全套落地（或直接引入 `default-system-impl`）。
-2. **`@EnableWebPack` 的 javadoc 与实际行为不符**：javadoc 称会开启 `@EnableWebSecurity` 与 `@EnableMethodSecurity`，但注解上并未标注（相关 import 未使用）。实际方法级安全由 `WebConfig` 上的 `@EnableMethodSecurity(prePostEnabled = true)` 开启；Web 安全配置在 Spring Boot 环境下由 Boot 自动配置兜底生效。
-3. **`WebSecurityConfigurerAdapter` 已废弃**（Spring Security 5.7+），升级 Spring Boot 3 时需重写为 `SecurityFilterChain` Bean 风格。
+2. **`@EnableWebPack` 只负责自动注册**：注解仅导入 `WebAutoRegister`（扫描 `com.tbs.web`）并组合 `@EnableCommonPack`；Spring Security 的 Web 安全与方法级安全由 `web-security-impl` 中 `WebConfig` 的 `@EnableWebSecurity` / `@EnableMethodSecurity(prePostEnabled = true)` 开启。
+3. **`WebConfig` 采用 Spring Security 6 组件式配置**：通过 `SecurityFilterChain` Bean 暴露安全过滤链（`@EnableWebSecurity` + `@EnableMethodSecurity`），不再使用已移除的 `WebSecurityConfigurerAdapter`。
 4. **CORS 默认全放行**（`allowedOrigin(" * ")` 等），生产环境务必收紧。
 5. **`tbs.web.enable-anonymous` 配置项无消费点**，配置后不产生任何效果。
 6. **BODY 令牌来源有冲突风险**：`SimpleTokenPicker` 的 BODY 分支会读取并消费请求体流，与 `@RequestBody` 参数解析冲突；推荐 HEADER。
 7. **响应包装缓存键不含参数签名**：`ResponseAjaxAspect` 以"类全名.方法名"缓存 `@Wrapped` 判定结果，同名重载方法共享缓存条目。
 8. **拦截器异常隔离**：`IApiInvokeInterceptor` 抛出的异常会被 `ApiInvokeAop` 捕获记日志，不会阻断业务调用；但 `onException` 回调中抛出的异常同样被吞。
-9. **泛化 API 实例异常不上抛**：`AbstractGenricApiInstance.invokeApi` 将全部异常写入 `ApiInvokeResultVo`（普通异常的 `exceptionObject` 为堆栈字符串），调用方需检查 `successFlag`。
+9. **泛化 API 实例异常不上抛**：`AbstractGenericApiInstance.invokeApi` 将全部异常写入 `ApiInvokeResultVo`（普通异常的 `exceptionObject` 为堆栈字符串），调用方需检查 `successFlag`。
 10. **`DubboConfig` 混用两代 Dubbo 包**：同时引用 `com.alibaba.dubbo.common.URL` 与 `org.apache.dubbo.*`，依赖严格版本对齐，升级 Dubbo 时需注意。
 11. **`TokenHandleFilter` 中各网关中心顺序**：多个中心按 `Ordered.getOrder()` 升序执行；`LoginGateWayCenter` 未覆写 getOrder（默认 `LOWEST_PRECEDENCE`），需要先行处理的中心应返回更小值。
-12. **工具包目录名为 `uitl`**（拼写如此）：`AuthUtil`/`AjaxUtil`/`NetUtil` 均位于 `com.tbs.web.uitl`；`constant`（`WebI18nConstant`）与 `constants`（`WebBeanNameConstant`）是两个不同目录。
+12. **包名拼写已规整**：原 `com.tbs.web.uitl` 解散为各域 `util` 包（`result.util` / `security.util` / `util`）；原 `genric` 统一为 `generic`；原 `constant` 与 `constants` 合并为 `constants`。旧包名不再保留，完整映射见「迁移说明」。
 13. **`AbstractAntPathSupportGateWayCenter` 未设置 matcher 时 NPE**：`support()` 直接调用 `matcher.matches(request)`，子类务必在 `startUp()` 中完成 `setMatcher`，且路径列表不能为空集合。
+14. **模块依赖方向**：`api` 模块不依赖 `impl`；实现模块之间禁止形成环。新增实现类请归入对应 `*-impl` 子模块并确认不会引入反向依赖。
 
 ## 包结构
 
 ```
 com.tbs.web
-├── annotation/            @EnableWebPack（启用入口）
-├── aop/                   ApiInvokeAop（API 调用拦截切面）
-├── config/                WebConfig（Security）、AuthConfig、TokenSetConfig、
-│                          DubboConfig、WebAutoRegister、
-│                          ContextPropagatorConfig（传播器装配，独立于 WebConfig 断开依赖环）、
-│                          WebAsyncConfig（MVC 异步执行器接入上下文传播链）
-│   └── property/          WebProperty / WebAuthProperty
-├── constant/              WebI18nConstant（i18n key 常量）
-├── constants/             WebBeanNameConstant（Bean 名常量）
-├── context/               RequestDataContext / RequestContextHolder、
-│                          IContextBuilder / IContextClean 及其实现：
-│                          RequestContextBuilder / RequestContextClean / I18nContextClean
-│   └── propagator/        DubboRequestContextFilter（跨服务传播）
-├── enums/                 TokenTypeEnum / TokenStatusEnum / TokenCreateTypeEnum /
-│                          TokenSource / WebMessageTypeEnum
-├── exception/             NoLogin / NotFoundToken / InvalidToken / ReLoginRequest / SimpleAuth
-├── gate/                  TokenHandleFilter、ITokenPicker、I18nFilter、
-│                          RequestContextLifecycleFilter（上下文生命周期管理）
-│   ├── center/            IGateWayCenter、AbstractAntPathSupportGateWayCenter
-│   │   └── impl/          LoginGateWayCenter
-│   └── intercept/         IApiInvokeInterceptor、RequestContextInterceptor、I18nInterceptor
-├── genric/                泛化 API：控制器/实例/预认证/表单/VO
-├── result/                AjaxResult、AjaxResultFluentBuilder、IAjaxResultBuilder、
-│                          IResultCreator、IOnErrorAjaxProvider、IAjaxBuilderProvider
-│   ├── annotation/        @Wrapped / @NoWrapped
-│   ├── aop/               ResponseAjaxAspect（异常处理 + 响应包装）
-│   ├── config/            ResultConfig（+ property/ResultProperty）
-│   └── impl/              DefaultResultCreateor、SimpleBuilderProvider、
-│                          DefaultErrorAjaxProvider、ReLoginErrorAjaxProvider
-├── security/
-│   ├── authentication/    IAuthManager、AbstractAuthManager、SecurityContextPropagator
-│   │   ├── center/        IAuthenticationCenter、AbstractAuthenticationCenter（impl/ 简单与占位实现）
-│   │   ├── impl/          SpringSecurityContextHolderAuthManager
-│   │   └── model/         ITokenAuthentication、DefaultTokenAuthentication
-│   ├── issuance/          ITokenIssuanceCenter、AbstractTokenIssuanceCenter（form/TokenRequestForm）
-│   │   └── impl/          NoImplTokenIssuanceCenter
-│   ├── impl/              TokenAuthenticationProvider、SimpleTokenPicker、DefaultLoginTokenPicker、
-│   │                      DefaultAuthEntryPoint、DefaultAuthAccessDeniedHandler
-│   ├── token/             ITokenModel、IRefreshTokenService、IRefreshTokenValidator、
-│   │                      ITokenRemover（AbstractRefreshTokenService、DefaultTokenRemover）
-│   └── user/              IUserInfoService、IUserLoginInfoService（AbstractUserLoginInfoService）、
-│                          IPasswordEncrypt、IUserValidator
-│       ├── access/        IUserAccessTokenProvider 体系（AbstractAccessTokenProvider + 两个默认实现）
-│       ├── form/          IUsernameAndPasswordForm、IRefreshTokenForm
-│       ├── impl/          NoEncryptPassword、SimplePasswordEncrypt、UserLoginCountValiadtor
-│       └── vo/            LoginSessionVO
-├── uitl/                   AuthUtil、AjaxUtil、NetUtil（目录名拼写如此）
-└── BaseController          控制器基类（getBusinessName / successResult / errorResult）
-
-resources/
-└── messages-web.properties / messages-web_en_US.properties   （中英文 i18n 资源）
+├── BaseController                         控制器基类（web-result-api）
+├── annotation/                            @EnableWebPack（web-core-api）
+├── aop/ApiInvokeAop                       API 调用拦截切面（web-context-impl）
+├── config/                                WebAutoRegister、WebMessageSourceProvider（web-core-api）；
+│                                          DubboConfig（web-core-impl）
+├── constants/                             WebI18nConstant、WebBeanNameConstant（web-core-api）
+├── exception/                             NoLogin / NotFoundToken / InvalidToken / ReLoginRequest / SimpleAuth（web-core-api）
+├── util/                                  NetUtil、DubboUtils（web-core-api）
+├── context/                               RequestDataContext、RequestContextHolder、IContextBuilder、IContextClean（web-context-api）
+│   ├── intercept/                         IApiInvokeInterceptor（web-context-api）
+│   │   └── impl/                          RequestContextInterceptor、I18nInterceptor（web-context-impl）
+│   ├── impl/                              RequestContextBuilder、RequestContextClean、I18nContextClean、RequestContextPropagator（web-context-impl）
+│   ├── filter/                            I18nFilter、RequestContextLifecycleFilter（web-context-impl）
+│   ├── propagator/                        DubboRequestContextFilter（web-context-impl，含 Dubbo SPI 资源）
+│   └── config/                            WebAsyncConfig、ContextPropagatorConfig（web-context-impl）
+├── logging/                               WebLoggingContextCreator、WebLoggingContextFactory（web-context-impl）
+├── result/                                AjaxResult、AjaxResultFluentBuilder、IAjaxResultBuilder、IResultCreator、
+│   │                                      IOnErrorAjaxProvider、IAjaxBuilderProvider（web-result-api）
+│   ├── annotation/                        @Wrapped / @NoWrapped（web-result-api）
+│   ├── enums/                             WebMessageTypeEnum（web-result-api）
+│   ├── util/                              AjaxUtil（web-result-api）
+│   ├── config/                            ResultConfig（web-result-impl）
+│   │   └── property/                      ResultProperty（web-result-api）
+│   ├── impl/                              DefaultResultCreator、SimpleBuilderProvider、DefaultErrorAjaxProvider、
+│   │                                      ReLoginErrorAjaxProvider、SimpleAjaxResultBuilder（web-result-api）；
+│   │                                      MethodArgumentNotValidExceptionTransformer（web-result-impl）
+│   └── aop/                               ResponseAjaxAspect（web-result-impl）
+├── gate/                                  ITokenPicker（web-security-api）
+│   ├── center/                            IGateWayCenter、AbstractAntPathSupportGateWayCenter（web-security-api）
+│   │   └── impl/                          LoginGateWayCenter（web-security-impl）
+│   └── impl/                              SimpleTokenPicker、DefaultLoginTokenPicker（web-security-api）
+├── generic/                               泛化 API 契约（web-generic-api）：AbstractGenericApiInstance、IApiInstancePreAuth、
+│   │                                      config/、form/、vo/；实现（web-generic-impl）：AbstractGenericApiController 及
+│   │                                      Auth/NoAuth 子类、AbstractGenericInvokeController、ConfiguredGenericApiInstance、
+│   │                                      DubboGenericApiInstance、HttpTriGenericApiInstance、GenericApiTargetFactory、
+│   │                                      GenericArgumentAssembler、GenericReferenceHolder
+├── security/                              令牌/认证/用户/授权契约与内置默认实现（web-security-api）
+│   ├── enums/                             TokenCreateTypeEnum / TokenStatusEnum / TokenTypeEnum / TokenSource
+│   ├── util/                              AuthUtil
+│   ├── config/                            WebProperty、WebAuthProperty（config/property，web-security-api）；
+│   │                                      WebConfig、AuthConfig、TokenSetConfig、LoginGrantConfig、
+│   │                                      SecurityContextPropagatorConfig（web-security-impl）
+│   ├── filter/                            TokenHandleFilter（web-security-impl）
+│   ├── propagator/                        SecurityContextPropagator（web-security-impl）
+│   ├── authentication/                    IAuthManager、AbstractAuthManager、ITokenCleanner、center/、model/、impl/
+│   ├── issuance/                          ITokenIssuanceCenter、AbstractTokenIssuanceCenter、form/、impl/
+│   ├── token/                             ITokenModel、IRefreshTokenService、IRefreshTokenValidator、ITokenRemover、
+│   │                                      AbstractRefreshTokenService、DefaultTokenRemover
+│   ├── impl/                              TokenAuthenticationProvider、DefaultAuthEntryPoint、DefaultAuthAccessDeniedHandler（web-security-impl）
+│   └── user/                              IUserInfoService、IUserLoginInfoService、AbstractUserLoginInfoService、
+│                                          IPasswordEncrypt、IUserValidator、access/、access/grant/、access/grant/impl/、
+│                                          access/impl/、form/、impl/、vo/
+├── web-core-api/src/main/resources/messages-web.properties / messages-web_en_US.properties   （中英文 i18n 资源）
+└── web-context-impl/src/main/resources/META-INF/dubbo/org.apache.dubbo.rpc.Filter            （Dubbo 上下文传播 SPI）
 ```
+

@@ -20,7 +20,7 @@ import com.tbs.shared.mapper.SystemGenericApiMapper;
 import com.tbs.shared.pojo.entity.SystemGenericApiEntity;
 import com.tbs.shared.pojo.entity.SystemGenericApiParamEntity;
 import com.tbs.sql.service.QueryEngine;
-import com.tbs.web.genric.IApiInstancePreAuth;
+import com.tbs.web.generic.IApiInstancePreAuth;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;

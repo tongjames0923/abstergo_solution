@@ -6,7 +6,7 @@ import com.tbs.script.api.expressible.vo.param.ParamUiMeta;
 import com.tbs.script.api.expressible.vo.param.ParamValue;
 import com.tbs.script.api.expressible.vo.result.ResultValue;
 import com.tbs.web.security.token.ITokenModel;
-import com.tbs.web.uitl.AuthUtil;
+import com.tbs.web.security.util.AuthUtil;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 

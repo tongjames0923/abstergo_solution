@@ -1,12 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.constant.SystemI18nConstant;
 import com.tbs.app.form.ExternalIdentityBindForm;
 import com.tbs.app.security.grant.AbstractExternalLoginGrantProvider;
@@ -23,8 +16,7 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.shared.pojo.entity.SystemUserExternalIdentityEntity;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-import com.tbs.web.uitl.AuthUtil;
-
+import com.tbs.web.security.util.AuthUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -33,6 +25,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 外部身份绑定控制器

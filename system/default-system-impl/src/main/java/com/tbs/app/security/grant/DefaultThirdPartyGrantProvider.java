@@ -12,17 +12,17 @@ import com.tbs.common.util.framework.UuidUtil;
 import com.tbs.shared.enums.CommonFlagEnum;
 import com.tbs.shared.enums.SystemUserStatusEnum;
 import com.tbs.shared.pojo.entity.ThirdPartyAppEntity;
-import com.tbs.web.enums.TokenCreateTypeEnum;
-import com.tbs.web.enums.TokenTypeEnum;
+import com.tbs.web.security.enums.TokenCreateTypeEnum;
+import com.tbs.web.security.enums.TokenTypeEnum;
 import com.tbs.web.security.issuance.center.ITokenIssuanceCenter;
 import com.tbs.web.security.issuance.form.TokenRequestForm;
 import com.tbs.web.security.user.IUserInfoService;
 import com.tbs.web.security.user.access.AbstractAccessTokenProvider;
 import com.tbs.web.security.user.access.grant.ILoginGrantProvider;
+import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import jakarta.annotation.Resource;
 import java.util.Date;
 import java.util.Objects;
 

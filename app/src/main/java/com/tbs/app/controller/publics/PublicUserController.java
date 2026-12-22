@@ -1,17 +1,14 @@
 package com.tbs.app.controller.publics;
 
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.LoginForm;
 import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
+import com.tbs.web.result.util.AjaxUtil;
 import com.tbs.web.security.token.IRefreshTokenService;
 import com.tbs.web.security.token.ITokenModel;
 import com.tbs.web.security.user.access.IUsernamePasswordAccessTokenProvider;
-import com.tbs.web.uitl.AjaxUtil;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -21,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 公开用户控制器

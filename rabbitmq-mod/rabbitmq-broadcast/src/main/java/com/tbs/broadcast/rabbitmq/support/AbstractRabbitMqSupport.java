@@ -10,6 +10,7 @@ import com.tbs.common.data.IDataBridge;
 import com.tbs.mq.constants.MqHeaderConstants;
 import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
+import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.mq.v2.vo.MqMessageOutcomeVO;
 import com.tbs.rabbitmq.support.MqConsumerProperties;
@@ -186,9 +187,14 @@ public abstract class AbstractRabbitMqSupport<T extends Serializable> extends Ra
             operatorContext.getCurrentOperatorId()
                 .ifPresent(operatorId -> headers.put(MqHeaderConstants.OPERATOR_ID, String.valueOf(operatorId)));
         }
+        /*
+         * 广播负载 SimpleDistributedAcceptedPublishResult 内含多态字段 IEvent（实际实现为 SimpleEvent，
+         * 带 byte[] 事件数据与原始类型类名），不携带类型信息的 JSON 无法还原抽象接口与运行时类型，
+         * 故显式指定 JDK 负载格式，与历史广播消息格式保持一致并保证收发两端对称。
+         */
         mqMessageProducer.send(
             MqMessageOutcomeVO.<T>builder().topic(property.getExchangeName()).routeKey(property.getRoutingKey())
-                .payload(result).headers(headers).build());
+                .payload(result).payloadFormat(MqPayloadConverterRegistry.JDK_PAYLOAD_FORMAT).headers(headers).build());
     }
 
     /**

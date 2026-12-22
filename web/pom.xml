@@ -10,6 +10,22 @@
     </parent>
 
     <artifactId>web</artifactId>
+    <packaging>pom</packaging>
+    <description>Web 框架聚合模块：公共基础（web-core）、统一响应（web-result）、请求上下文（web-context）、认证授权（web-security）、泛化调用（web-generic）各自 api/impl 子模块，另提供全量契约便捷模块 web-api</description>
+
+    <modules>
+        <module>web-api</module>
+        <module>web-core-api</module>
+        <module>web-core-impl</module>
+        <module>web-result-api</module>
+        <module>web-result-impl</module>
+        <module>web-context-api</module>
+        <module>web-context-impl</module>
+        <module>web-security-api</module>
+        <module>web-security-impl</module>
+        <module>web-generic-api</module>
+        <module>web-generic-impl</module>
+    </modules>
 
     <properties>
         <maven.compiler.parameters>true</maven.compiler.parameters>
@@ -19,45 +35,4 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
-
-    <dependencies>
-        <dependency>
-            <groupId>com.tbs</groupId>
-            <artifactId>common</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.tbs</groupId>
-            <artifactId>logging-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.tbs</groupId>
-            <artifactId>tree-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-tomcat</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-jetty</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.dubbo</groupId>
-            <artifactId>dubbo-spring-boot-starter</artifactId>
-        </dependency>
-    </dependencies>
 </project>

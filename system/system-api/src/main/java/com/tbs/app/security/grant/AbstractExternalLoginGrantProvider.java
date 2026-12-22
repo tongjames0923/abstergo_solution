@@ -7,13 +7,13 @@ import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.shared.pojo.entity.SystemUserEntity;
-import com.tbs.web.constant.WebI18nConstant;
+import com.tbs.web.constants.WebI18nConstant;
 import com.tbs.web.security.user.IUserInfoService;
 import com.tbs.web.security.user.access.AbstractAccessTokenProvider;
 import com.tbs.web.security.user.access.grant.ILoginGrantProvider;
+import jakarta.annotation.Resource;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import jakarta.annotation.Resource;
 import java.io.Serializable;
 
 /**

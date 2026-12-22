@@ -110,7 +110,7 @@ flowchart LR
 | [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵 | [README](common/README.md) |
 | [async](async/README.md) | 线程池管理、事件广播、任务调度（时间轮/延迟队列）、本地锁 | [README](async/README.md) |
 | [sql](sql/README.md) | QueryEngine SQL 构建引擎：注解驱动 QO → DSL → 多方言 SQL，自动填充、逻辑删除拦截 | [README](sql/README.md) |
-| [web](web/README.md) | 令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、泛化 API 调用 | [README](web/README.md) |
+| [web](web/README.md) | 聚合模块：`web-api` 汇总契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl——令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、泛化 API 调用 | [README](web/README.md) |
 
 ### 契约层（*-api，业务只依赖这些）
 
@@ -370,7 +370,7 @@ curl http://127.0.0.1:8080/public/gateway/version
 4. 所有用户可见文案走 i18n 资源 key（后端）/`$t()`（前端），禁止硬编码
 5. 配置统一 `@ConfigurationProperties` Property 类（提供 `tbs.{module}.enable` 总开关），禁止散落 `@Value`
 6. Controller 只做接入与参数组装，业务校验全部在 Service 层
-7. 技术型模块必须拆分 `api`/`impl` 子模块（存量 `web`/`async`/`sql`/`redis-mod` 等单模块按现状保留）
+7. 技术型模块必须拆分 `api`/`impl` 子模块（`web` 已按功能域拆分为多组 api/impl 并提供 `web-api` 汇总契约；存量 `async`/`redis-mod` 等单模块按现状保留）
 8. 接口统一返回 `AjaxResult`；`/public/**` 免认证、`/private/**` 必须认证
 9. 公共契约方法改造：新增方法 + 旧方法标 `@Deprecated`（渐进迁移），禁止直接改签名
 10. `@Cacheable` 等 cacheNames 必须引用模块 `CacheNamesConstants` 常量，禁止魔法值字符串

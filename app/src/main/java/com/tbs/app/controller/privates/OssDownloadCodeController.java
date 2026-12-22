@@ -1,8 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
 import com.tbs.app.form.OssDownloadCodeForm;
 import com.tbs.app.form.OssDownloadCodeReplaceForm;
 import com.tbs.app.form.OssDownloadCodeSearchForm;
@@ -14,7 +11,6 @@ import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.oss.downloadcode.OssDownloadCodeInfo;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -22,6 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * OSS公开下载码管理控制器

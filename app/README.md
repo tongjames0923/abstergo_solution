@@ -253,7 +253,7 @@ app:
 | `PublicLoginGrantController` | `/public/user` | 统一登录授权入口：`POST /login/{grantType}`（按授权类型分发到 `ILoginGrantProvider`）、`GET /login-grants`（支持的授权类型） |
 | `PublicGatewayVersionController` | `/public/gateway` | `GET /version`（版本探针，见[特殊机制](#特殊机制)） |
 | `PublicAppVersionUpdateController` | `/public/app-update` | `POST /check`（客户端更新检查） |
-| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenricApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
+| `PublicGenricController` | `/public/genric` | 已废弃：旧匿名信封入口 `POST /public/genric/invoke`；按数据库配置 `SystemGenericApiEntity` 动态生成 `DubboGenericApiInstance`，经 Dubbo 服务发现调用远端；替代见 `PublicGenricInvokeController` |
 | `PublicGenricInvokeController` | `/public/genric` | 配置驱动的匿名泛化调用新入口：`POST /call/{apiId}`（参数定义取自 `sys_generic_api_param`）；`need_auth=true` 的登记项禁止走本入口 |
 | `PublicOssDownloadCodeController` | `/public/oss/download-code` | `GET /download?code=` 免认证下载（与私有下载码管理配套） |
 | `PublicTestController` | `/public` | 测试接口（条件装配）：树结构 `getChildren`/`getParentNodes`/`deleteNode`、SpEL `scriptTest` |
@@ -312,7 +312,7 @@ app:
 
 ### DubboGenericCallConfig
 
-注册 Dubbo `ApplicationConfig`/`RegistryConfig` Bean，供 `PublicGenricController` 构造 `DubboGenricApiInstance` 泛化调用使用。
+注册 Dubbo `ApplicationConfig`/`RegistryConfig` Bean，供 `PublicGenricController` 构造 `DubboGenericApiInstance` 泛化调用使用。
 
 ### 条件装配（测试控制器开关）
 

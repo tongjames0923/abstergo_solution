@@ -5,9 +5,9 @@ import com.tbs.app.vo.RemoteUserAuthVO;
 import com.tbs.common.util.base.CollUtil;
 import com.tbs.web.security.issuance.center.ITokenIssuanceCenter;
 import com.tbs.web.security.user.IUserLoginInfoService;
+import jakarta.annotation.Resource;
 import org.springframework.security.core.GrantedAuthority;
 
-import jakarta.annotation.Resource;
 import java.util.stream.Collectors;
 
 /**

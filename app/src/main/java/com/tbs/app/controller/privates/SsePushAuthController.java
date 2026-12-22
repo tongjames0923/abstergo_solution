@@ -1,9 +1,5 @@
 package com.tbs.app.controller.privates;
 
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.push.constants.PushFrameConstants;
 import com.tbs.push.impl.auth.PushCredentialService;
@@ -11,10 +7,12 @@ import com.tbs.push.model.auth.PushAuthForm;
 import com.tbs.push.model.auth.PushCredential;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * SSE传输的连接认证薄壳控制器
