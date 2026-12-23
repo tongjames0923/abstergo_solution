@@ -53,7 +53,8 @@ import java.util.*;
  *     <li>异常统一转为字符串摘要（类名 + 消息 + 有限层 cause + 首帧栈），不序列化异常对象；</li>
  *     <li>不设唯一索引，主记录建档判存采用业务层判重（写入前查询 + 批量插入）；发送记录为追加式流水不做判重，
  *     同 messageId 可有多条结果记录，回查统一按主键/创建时间倒序取首行（遵循 03 分册 3.3.3 的已知代价约定）；</li>
- *     <li>记录不做归档与物理清理：主记录保留终态行，发送记录保留流水行，物理清理交由后续运维脚本/定时组件。</li>
+ *     <li>清理由 {@link #clean(Date)} 触发（外部定时调度）：主记录清终态过期行、台账清过期行、发送流水整表删除；
+ *     未终态主记录保留，避免丢消息。</li>
  * </ul>
  * </p>
  *
@@ -857,6 +858,49 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         private void assertOpen() {
             AssertUtil.isTrueSystemError(closed).i18n("mq.v2.record.session.closed").throwIt();
         }
+    }
+
+    /**
+     * 清理过期记录（三表原子清理）：
+     * <ul>
+     *     <li>主记录：仅删终态（PROCESSED/FAILED）且 update_time 早于 availableTime，RECEIVED 未终态保留；</li>
+     *     <li>消费台账：删 consume_end_time 早于 availableTime 的行；</li>
+     *     <li>发送流水：整表删除（该表只留 messageId + 状态、无时间列，仅作生产端留痕）。</li>
+     * </ul>
+     * 按条件查主键后经 {@code deleteByIdList} 分批删除（复用方言上限分批，避免手写范围删除 SQL）。
+     * <p>
+     * ponytail: 发送流水表无时间列，全量查主键再分批删；若该表数据量增长到影响内存，
+     * 升级路径为给表加 create_time 列改按时间清理，或由运维执行 TRUNCATE。
+     * </p>
+     *
+     * @param availableTime 过期分界时间，为空时跳过
+     */
+    @Override
+    public void clean(Date availableTime) {
+        if (availableTime == null) {
+            return;
+        }
+        transactionUtil.executeTransaction(() -> {
+            List<Long> messageIds = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query()
+                .where()
+                .in(MqMessageRecordEntity::getFlag,
+                    List.of(MqMessageStatusEnum.PROCESSED.getCode(), MqMessageStatusEnum.FAILED.getCode()))
+                .lessThan(MqMessageRecordEntity::getUpdateTime, availableTime)
+                .pour().fetch().stream().map(MqMessageRecordEntity::getId).toList();
+            int deletedMessage = messageRecordMapper.deleteByIdList(messageIds);
+
+            List<Long> consumeIds = QueryEngine.getEntityQueryWrapper(MqConsumeRecordEntity.class).query()
+                .where().lessThan(MqConsumeRecordEntity::getConsumeEndTime, availableTime)
+                .pour().fetch().stream().map(MqConsumeRecordEntity::getId).toList();
+            int deletedConsume = consumeRecordMapper.deleteByIdList(consumeIds);
+
+            List<Long> sendIds = QueryEngine.getEntityQueryWrapper(MqSendRecordEntity.class).query()
+                .pour().fetch().stream().map(MqSendRecordEntity::getId).toList();
+            int deletedSend = sendRecordMapper.deleteByIdList(sendIds);
+
+            log.info("[MQ-v2] db recorder.clean done, availableTime={}, deletedMessage={}, deletedConsume={}, deletedSend={}",
+                availableTime, deletedMessage, deletedConsume, deletedSend);
+        });
     }
 
 }

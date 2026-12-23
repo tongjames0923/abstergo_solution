@@ -492,6 +492,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
     /**
      * 清理早于 availableTime 的过期记录：主记录、失败留痕、消费台账、发送记录四类一并清理。
      * <p>
+     * 主记录仅清理终态（PROCESSED/FAILED），RECEIVED 未终态保留（与 Redis/DB 语义一致，避免丢消息）；
      * 主记录与 errorStore 内层键一致（nodeId#messageId），随主记录过期键同步删除失败留痕，避免孤儿；
      * 空子表/空列表同步移除，防止 contextId 维度持续膨胀。并发写入采用条件删除，避免误删新数据。
      * </p>
@@ -504,14 +505,19 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             return;
         }
         int cleaned = 0;
+        int processedCode = MqMessageStatusEnum.PROCESSED.getCode();
+        int failedCode = MqMessageStatusEnum.FAILED.getCode();
         for (Map.Entry<Long, Map<String, MqMessageIncomeVO<R, T>>> scope : mainRecords.entrySet()) {
             Map<String, MqMessageIncomeVO<R, T>> main = scope.getValue();
             Map<String, Exception> errors = errorStore.get(scope.getKey());
             Iterator<Map.Entry<String, MqMessageIncomeVO<R, T>>> it = main.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<String, MqMessageIncomeVO<R, T>> entry = it.next();
-                Date createTime = entry.getValue() == null ? null : entry.getValue().getCreateTime();
-                if (createTime != null && createTime.before(availableTime)) {
+                MqMessageIncomeVO<R, T> vo = entry.getValue();
+                Date createTime = vo == null ? null : vo.getCreateTime();
+                boolean terminal = vo != null && vo.getFlag() != null
+                    && (processedCode == vo.getFlag() || failedCode == vo.getFlag());
+                if (terminal && createTime != null && createTime.before(availableTime)) {
                     it.remove();
                     if (errors != null) {
                         errors.remove(entry.getKey());
