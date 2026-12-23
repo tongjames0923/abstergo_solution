@@ -273,6 +273,7 @@ public class GenericApiServiceImpl
     }
 
     @CacheEvict(cacheNames = GENERIC_API, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void enableApi(String apiId) {
         SystemGenericApiEntity entity = ((IGenericApiService)getInstance()).getByApiId(apiId);
@@ -280,9 +281,11 @@ public class GenericApiServiceImpl
             .params(apiId).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
     }
 
     @CacheEvict(cacheNames = GENERIC_API, allEntries = true)
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void disableApi(String apiId) {
         SystemGenericApiEntity entity = ((IGenericApiService)getInstance()).getByApiId(apiId);
@@ -290,6 +293,7 @@ public class GenericApiServiceImpl
             .params(apiId).errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(CommonFlagEnum.INACTIVE.getCode());
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
     }
 
     @Override

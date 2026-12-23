@@ -277,6 +277,7 @@ public class EventSubscriptionServiceImpl
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_SUBSCRIPTION, key = "#id"),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_EVENT, allEntries = true),
         @CacheEvict(cacheNames = EVENT_SUBSCRIPTION_TRIGGER, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void setEnabled(Long id, boolean enabled) {
         AssertUtil.isTrue(id == null).i18n("event.subscription.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -286,6 +287,7 @@ public class EventSubscriptionServiceImpl
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setEnabled(enabled ? ENABLED : DISABLED);
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
         log.info("事件订阅状态变更, id={}, triggerId={}, enabled={}", id, entity.getTriggerId(), enabled);
     }
 

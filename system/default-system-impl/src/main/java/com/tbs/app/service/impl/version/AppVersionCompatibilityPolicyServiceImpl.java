@@ -28,6 +28,7 @@ import com.tbs.shared.pojo.entity.version.AppVersionEntity;
 import com.tbs.sql.service.QueryEngine;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -129,6 +130,7 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
         return oldOne;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void enablePolicy(Long id) {
         AppVersionCompatibilityPolicyEntity entity = getInstance().queryById(id);
@@ -136,8 +138,10 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(CommonFlagEnum.ACTIVE.getCode());
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void disablePolicy(Long id) {
         AppVersionCompatibilityPolicyEntity entity = getInstance().queryById(id);
@@ -145,6 +149,7 @@ public class AppVersionCompatibilityPolicyServiceImpl extends
             .errorLevel(ErrorLevelEnum.USER_INPUT_ERROR).throwIt();
         entity.setFlag(CommonFlagEnum.INACTIVE.getCode());
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
     }
 
     @Override

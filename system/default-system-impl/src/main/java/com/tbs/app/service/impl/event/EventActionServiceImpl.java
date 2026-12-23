@@ -260,6 +260,7 @@ public class EventActionServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = EVENT_ACTION, key = "#id"),
         @CacheEvict(cacheNames = EVENT_ACTION_EVENT, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void setEnabled(Long id, boolean enabled) {
         AssertUtil.isTrue(id == null).i18n("event.action.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -269,6 +270,7 @@ public class EventActionServiceImpl
             .throwIt();
         entity.setEnabled(enabled ? ENABLED : DISABLED);
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
         log.info("事件动作绑定状态变更, id={}, actionId={}, enabled={}", id, entity.getActionId(), enabled);
     }
 
