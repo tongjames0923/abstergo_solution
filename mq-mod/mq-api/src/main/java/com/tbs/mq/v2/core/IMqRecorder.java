@@ -6,22 +6,20 @@ import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
 
 import java.io.Serializable;
+import java.util.Date;
 import java.util.List;
 
 /**
  * 消息记录器接口（v2 记录驱动模型 · 可靠性真源）
  * <p>
- * 统一承载三层记录：消息主记录（接收建档 {@link #record}、按ID回查 {@link #get}、处理段经
- * {@link #openSession} 打开的 {@link IMqRecordSession} 推进状态与失败留痕）、消费台账（会话内
- * {@link IMqRecordSession#recordConsume}）、发送记录（{@link #updateSend}/{@link #getSend}）；
+ * 统一承载三层记录：消息主记录（接收建档 {@link #record}、按ID回查 {@link #get}、处理段经 {@link #openSession} 打开的 {@link IMqRecordSession}
+ * 推进状态与失败留痕）、消费台账（会话内 {@link IMqRecordSession#recordConsume}）、发送记录（{@link #updateSend}/{@link #getSend}）；
  * 所有重试、恢复均以该接口的落库记录为准，不依赖厂商死信/重投能力。
  * </p>
  * <p>
- * 处理段写操作统一经记录会话进行：一条消息的处理尝试对应一个会话，状态推进、失败留痕与台账落库在
- * {@link IMqRecordSession#commit()} 内按实现方存储能力一次性提交（DB 实现可映射 Spring 事务，Redis/内存按各自
- * 一致性语义），契约层不暴露事务管理器与事务ID。
- * 消费侧方法以 {@link IMqContext} 为首参按上下文（队列/环境）隔离归属；发送记录按全局唯一 messageId 寻址，
- * 与消费侧主记录同 ID 关联，供对账“已发送未消费”；实现类仅保留存取能力，不得内嵌调度/重投逻辑。
+ * 处理段写操作统一经记录会话进行：一条消息的处理尝试对应一个会话，状态推进、失败留痕与台账落库在 {@link IMqRecordSession#commit()} 内按实现方存储能力一次性提交（DB 实现可映射 Spring
+ * 事务，Redis/内存按各自 一致性语义），契约层不暴露事务管理器与事务ID。 消费侧方法以 {@link IMqContext} 为首参按上下文（队列/环境）隔离归属；发送记录按全局唯一 messageId 寻址， 与消费侧主记录同
+ * ID 关联，供对账“已发送未消费”；实现类仅保留存取能力，不得内嵌调度/重投逻辑。
  * </p>
  *
  * @param <R> 厂商原始消息类型（传输层）
@@ -42,8 +40,7 @@ public interface IMqRecorder<R, T extends Serializable> {
     /**
      * 批量记录消息
      * <p>
-     * 返回逐条建档结果，结果项通过 messageId 与入参配对；实现方应为每条入参都返回对应结果项，
-     * 上下文侧对配对缺席的条目一律按建档失败处理（宁拒勿漏）。
+     * 返回逐条建档结果，结果项通过 messageId 与入参配对；实现方应为每条入参都返回对应结果项， 上下文侧对配对缺席的条目一律按建档失败处理（宁拒勿漏）。
      * </p>
      *
      * @param context  建档归属的消费上下文（队列级作用域）
@@ -55,9 +52,8 @@ public interface IMqRecorder<R, T extends Serializable> {
     /**
      * 打开记录会话
      * <p>
-     * 会话绑定当前上下文作用域，覆盖一条消息的完整处理尝试（业务分发 → 台账/终态或 FAILED 留痕；处理中语义由
-     * 单飞锁表达，主记录不落中间态）；写入方法只登记操作，commit 前实现方不得向存储发出写入或占用存储事务/连接，
-     * 提交由 {@link IMqRecordSession#commit()} 按实现方存储能力完成。
+     * 会话绑定当前上下文作用域，覆盖一条消息的完整处理尝试（业务分发 → 台账/终态或 FAILED 留痕；处理中语义由 单飞锁表达，主记录不落中间态）；写入方法只登记操作，commit
+     * 前实现方不得向存储发出写入或占用存储事务/连接， 提交由 {@link IMqRecordSession#commit()} 按实现方存储能力完成。
      * </p>
      *
      * @param context 会话归属的消费上下文（队列级作用域）
@@ -80,9 +76,8 @@ public interface IMqRecorder<R, T extends Serializable> {
     /**
      * 记录一次发送结果
      * <p>
-     * 投递完成后按结果记录：厂商客户端正常返回记 SENT，抛异常记 SEND_FAILED；投递前不再预建档，
-     * 记录不存在时实现方须直接记录本次结果（DB 版为 insert-only 追加发送结果流水，内存/Redis 版覆盖为最新结果）。
-     * 发送记录当前仅作生产端留痕：无补发、无扫描枚举能力，超期记录按实现方保留策略淘汰。
+     * 投递完成后按结果记录：厂商客户端正常返回记 SENT，抛异常记 SEND_FAILED；投递前不再预建档， 记录不存在时实现方须直接记录本次结果（DB 版为 insert-only 追加发送结果流水，内存/Redis
+     * 版覆盖为最新结果）。 发送记录当前仅作生产端留痕：无补发、无扫描枚举能力，超期记录按实现方保留策略淘汰。
      * </p>
      *
      * @param messageId 消息ID
@@ -98,5 +93,14 @@ public interface IMqRecorder<R, T extends Serializable> {
      * @return 发送记录VO，不存在时返回 null
      */
     MqSendRecordVO<T> getSend(String messageId);
+
+    /**
+     * 清理过期记录
+     *
+     * @param availableTime 过期时间
+     */
+    default void clean(Date availableTime) {
+        return;
+    }
 
 }

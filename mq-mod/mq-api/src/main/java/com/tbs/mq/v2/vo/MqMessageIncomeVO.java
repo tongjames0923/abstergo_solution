@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.Date;
 import java.util.Map;
 
 /**
@@ -64,5 +65,10 @@ public class MqMessageIncomeVO<R, T extends Serializable> implements Serializabl
      * @see com.tbs.mq.v2.enums.MqMessageStatusEnum
      */
     private Integer flag;
+
+    /**
+     * 建档时间，供内存记录器按时间过期清理
+     */
+    private Date createTime;
 
 }
