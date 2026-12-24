@@ -25,7 +25,7 @@
 | 维度 | 说明 |
 | --- | --- |
 | 角色层级 | 基础层（common 之上），聚合 API/impl 两子模块 |
-| 核心能力 | 对象上传/下载/删除/复制/移动/列表/预签名 URL/桶管理 的统一契约 |
+| 核心能力 | 对象上传/下载/删除/复制/移动/列表/预签名 URL/桶管理 的统一契约；上传大小与扩展名白名单治理、流式 MD5 与 `sys_file` 台账、孤儿对象查询、下载码存储 SPI（Redis/DB）与下载码文件置换 |
 | 依赖 | `oss` 聚合 POM 依赖 `common`；`oss-api` 自身零第三方依赖 |
 | 启用方式 | `@EnableTbsOss` 注解（无 `spring.factories`） |
 
@@ -262,13 +262,20 @@ public class MinioOssClientFactory implements OssClientFactory {
 
 包装上传流按**64KiB 步长**节流通知 `onProgress`（避免高频回调）；总字节已知且传输完成时也会触发一次。
 
+## 上传治理与下载码（v1.8）
+
+- **上传白名单**：`OssUploadPolicyProperty`（前缀 `tbs.oss.upload`）提供 `max-file-size`（默认 `1024MB`，≤0 不限）与 `allowed-extensions`（默认空=不限；app 默认配置白名单）。超限/不支持的类型由 `OssFileServiceImpl` 以 i18n 文案拒绝；上传时流式计算 MD5 并登记 `sys_file` 台账（登记失败只记日志，可事后用孤儿查询发现）。
+- **孤儿对象查询**：`IOssFileService.listOrphans(prefix, marker, bucket)` 单页列举对象与台账做差集，只返回未登记对象摘要（`OssOrphanListingVO`），不删除；存量对象无台账时会全部显示为未登记。
+- **下载码存储 SPI**：`com.tbs.oss.downloadcode` 提供 `IDownloadCodeStorage`、`OssDownloadCodeInfo`、`OssDownloadCodeConfigKeys`（前缀 `tbs.oss.download-code`，`storage` 支持 `redis`/`db`，默认 `redis`）；Redis 实现位于 `redis-mod`（`RedisDownloadCodeStorage`，`storage=redis` 缺省启用），DB 实现位于 `system`（`DbDownloadCodeStorage`，`storage=db` 启用）。旧 `@ConditionalOnDownloadCodeStorage`/`DownloadCodeStorageCondition` 已删除。
+- **下载码文件置换**：`IOssDownloadCodeService.replaceCodeFile(code, objectKey, bucket)` 保持 code/有效期/备注/创建时间不变，仅更新桶与对象键；按下载码加分布式锁，目标对象须存在，旧 OSS 对象保留不删除，同桶同键幂等成功，已过期需先续期。
+
 ## 配置参考
 
 ### `tbs.oss.*`（OssProperty）
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `enable` | boolean | `false` | 总开关；`true` 且容器无 `OssClient` 时才装配门面 Bean |
+| `enable` | boolean | `false` | 总开关；`true` 且容器无 `OssClient` 时才装配门面 Bean（app 的 `application-tbs.yml` 默认 `${OSS_ENABLE:true}`） |
 | `type` | String | - | 实现类型标识，缺失抛 "tbs.oss.type未配置"；不匹配抛 "未找到类型[...]对应的OssClientFactory实现" |
 | `endpoint` | String | - | 服务端点 |
 | `region` | String | - | 地域（可空） |
@@ -276,6 +283,8 @@ public class MinioOssClientFactory implements OssClientFactory {
 | `access-key-secret` | String | - | 访问密钥 Secret |
 | `default-bucket` | String | - | 默认桶名 |
 | `path-style-access` | boolean | `false` | 是否 path-style；MinIO 官方实现天然采用，此配置项当前不消费 |
+
+上传治理（`tbs.oss.upload`）：`max-file-size`（默认 `1024MB`）、`allowed-extensions`（默认空=不限）。下载码（`tbs.oss.download-code`）：`storage`（`redis`/`db`，默认 `redis`，app 配置为 `db`）。
 
 门面 Bean：`@ConditionalOnMissingBean(OssClient.class)`（业务可自定义覆盖）+ `@ConditionalOnProperty(enable=true)` + `@Bean(destroyMethod="close")`。
 

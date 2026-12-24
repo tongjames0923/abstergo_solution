@@ -519,7 +519,8 @@ public class MyGenericController extends AbstractAuthGenericApiController {
 | `token-filed-name` | String | `Authorization` | 令牌字段名（属性拼写源码如此） |
 | `token-expire-time` | int | `3600` | 访问令牌有效期（秒） |
 | `refresh-token-expire-time` | int | `168` | 刷新令牌有效期（小时，7 天） |
-| `application-token-expire-time` | int | `168` | 应用令牌有效期（小时） |
+| `application-token-expire-time` | int | `72` | 应用令牌有效期（小时，3 天） |
+| `third-party-token-expire-time` | int | `3` | 第三方令牌有效期（小时） |
 | `token-picker-impl` | Class | `DefaultLoginTokenPicker` | 令牌拾取器实现类 |
 | `authentication-center-impl` | Class | `SimpleAuthenticationCenter` | 认证中心实现类 |
 | `token-issuance-center-impl` | Class | `NoImplTokenIssuanceCenter` | 签发中心实现类（**必须替换**） |

@@ -35,10 +35,10 @@ import java.util.Objects;
  *
  * @author abstergo
  * @since 1.0.0
- * @deprecated 旧认证信封入口。替代：{@link GenricInvokeController}（参数定义取自
+ * @deprecated 自 1.8 起废弃，计划在下个大版本移除。旧认证信封入口。替代：{@link GenricInvokeController}（参数定义取自
  *             sys_generic_api_param， 响应单层，坐标按 business 约束）；旧入口无调用量后的首个发布版本移除。
  */
-@Deprecated
+@Deprecated(since = "1.8", forRemoval = true)
 @Slf4j
 @RestController
 @RequestMapping("/private/genric")

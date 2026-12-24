@@ -31,10 +31,10 @@ import java.util.stream.Collectors;
  * </p>
  *
  * @author abstergo
- * @deprecated 旧信封入口的调用实现。替代：{@link ConfiguredGenericApiInstance}（引用按坐标缓存复用、
+ * @deprecated 自 1.8 起废弃，计划在下个大版本移除。旧信封入口的调用实现。替代：{@link ConfiguredGenericApiInstance}（引用按坐标缓存复用、
  * 参数类型取登记定义、响应单层）；旧入口无调用量后的首个发布版本移除。
  */
-@Deprecated
+@Deprecated(since = "1.8", forRemoval = true)
 @Slf4j
 public class DubboGenericApiInstance extends AbstractGenericApiInstance<Serializable> {
 

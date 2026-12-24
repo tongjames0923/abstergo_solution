@@ -57,6 +57,7 @@ service-template/
 | `pageVoBuildType` | 分页构建 | 抽象方法，指定 `IDelegateInvoker` |
 | `inUseDataScope` | `queryAndPage` 且 `useDataScope()` 为 true 时 | 空实现，用于注入数据权限 |
 | `afterInsertCommitted` / `afterUpdateCommitted` / `afterDeleteCommitted` | 事务提交后 | 插入为空操作；更新、删除默认失效主键缓存 |
+| `evictIdCacheAfterCommit` | 事务提交后（供绕过 save 模板的状态流转使用） | 失效指定主键的模板主键缓存 |
 
 #### 事务边界
 

@@ -33,11 +33,12 @@ import org.springframework.web.bind.annotation.*;
  *
  * @author abstergo
  * @since 1.0.0
+ * @deprecated 自 1.8 起废弃，计划在下个大版本移除。未来登录相关的所有操作将统一迁移至「统一登录接口」{@link PublicLoginGrantController} 集中处理。
  * @see PublicLoginGrantController
  */
 @RestController
 @RequestMapping("/public/user")
-@Deprecated(forRemoval = true)
+@Deprecated(since = "1.8", forRemoval = true)
 @Tag(name = "公开用户控制器(弃用)", description = "公开用户控制器(已废弃)")
 @Slf4j
 public class PublicUserController extends BaseController {
@@ -61,10 +62,11 @@ public class PublicUserController extends BaseController {
 	 * @param loginForm
 	 *            登录表单，包含用户名和密码
 	 * @return 登录成功后的令牌信息
+	 * @deprecated 自 1.8 起废弃，计划在下个大版本移除。请使用「统一登录接口」{@link PublicLoginGrantController} 的 password 授权类型。
 	 * @see PublicLoginGrantController#login(String, java.util.Map)
 	 */
 
-	@Deprecated
+	@Deprecated(since = "1.8", forRemoval = true)
 	@PostMapping("/login")
 	@Operation(summary = "用户登录", description = "用户使用用户名和密码登录系统")
 	@ApiResponse(responseCode = "200", description = "成功登录", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ITokenModel.class)))
@@ -84,13 +86,14 @@ public class PublicUserController extends BaseController {
 	 * </p>
 	 *
 	 * @return 刷新成功后的令牌信息
+	 * @deprecated 自 1.8 起废弃，计划在下个大版本移除。请使用「统一登录接口」{@link PublicLoginGrantController} 的 refresh 授权类型。
 	 * @see PublicLoginGrantController
 	 */
 	@GetMapping("refresh")
 	@AjaxResponseType(ITokenModel.class)
 	@Operation(summary = "刷新令牌", description = "使用刷新令牌获取新的访问令牌")
 	@ApiResponse(responseCode = "200", description = "成功刷新令牌", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
-	@Deprecated
+	@Deprecated(since = "1.8", forRemoval = true)
 	public AjaxResult refresh() {
 		var refreshTokenService = SpringUtil.getBeanOptional(IRefreshTokenService.class);
 		if (refreshTokenService.isEmpty()) {

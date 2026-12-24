@@ -54,9 +54,9 @@ public interface IAppVersionService extends IServiceTemplate<AppVersionEntity, L
      *
      * @param id 版本ID
      * @return 流转后的版本实体
-     * @deprecated 使用 {@link #rollbackAndRestore(Long)}，新实现会将最近一个旧版本恢复为已发布
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。使用 {@link #rollbackAndRestore(Long)}，新实现会将最近一个旧版本恢复为已发布
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     AppVersionEntity rollback(Long id);
 
     /**

@@ -27,7 +27,7 @@ Abstergo Solution 的**主应用入口**（pom 描述：后端 web 运行包）�
 | Web 容器 | Jetty（由 `web-core-impl` 提供，已排除 Tomcat） |
 | 服务名 | `app-service`（Dubbo 应用名 `dubbo-app-system-service`） |
 | 注册/配置中心 | Nacos（`NACOS_ADDRESS` 环境变量，默认 `127.0.0.1:8848`） |
-| 前端配套 | `app-ui-vue`（开发代理默认指向本服务 8080 端口） |
+| 前端配套 | `app-ui-vue`（开发代理默认指向本服务 8083 端口） |
 
 ## 集成的能力模块
 
@@ -76,15 +76,15 @@ mvn clean package -pl app -am
 java -jar app/target/app-1.0-SNAPSHOT.jar
 ```
 
-默认端口 `server.port=8080`。启动后：
+默认端口 `server.port=8083`。启动后：
 
-- Swagger 文档：`http://127.0.0.1:8080/doc.html`（Knife4j，`tbs.knife4j.enable=true`）
-- 版本探针：`curl http://127.0.0.1:8080/public/gateway/version`
+- Swagger 文档：`http://127.0.0.1:8083/doc.html`（Knife4j，`tbs.knife4j.enable=true`）
+- 版本探针：`curl http://127.0.0.1:8083/public/gateway/version`
 - Nacos 不可用时应用仍可启动（配置导入带 `optional:` 前缀，回退本地 yml）
 
 ### 4. 前端联调
 
-`app-ui-vue` 开发服务器（9528）默认把 `/api` 代理到 `http://127.0.0.1:8080`，无需额外配置。
+`app-ui-vue` 开发服务器（9528）默认把 `/api` 代理到 `http://127.0.0.1:8083`，无需额外配置。
 
 ## 启动类与注解装配
 
@@ -213,21 +213,22 @@ tbs:
     retry:
       scheduler: job        # v1 遗留配置：MQ v2 重构后无代码消费此属性（失败恢复基于自建记录层），可随配置清理移除
   oss:
-    enable: ${OSS_ENABLE:false}
+    enable: ${OSS_ENABLE:true}
     type: ${OSS_TYPE:minio}
     # ... 连接项见环境变量表
 ```
 
-> MQ v2 默认 `payloadFormat` 已切换为 `json`，生产端继续写 `payloadType`/`payloadFormat`/`contentType`；JSON 转换器委托 common `jsonTransformer`（内部类型化载荷 profile，非 final/强制白名单对象套 `{type,payload}` 信封，String 等 raw 值保持普通 JSON，旧普通 JSON 兼容读取），存量 `jdk` 消息由消费端双读兼容。跨服务滚动升级期间保持新旧节点对 `payloadFormat` 头的识别即可；新旧信封 JSON 格式互认限制见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
+> MQ v2 默认 `payloadFormat` 为 `json`，生产端写入 `payloadType`/`payloadFormat`/`contentType` 与 `messageId`；JSON 转换器委托 common `jsonTransformer`（内部类型化载荷 profile，非 final/强制白名单对象套 `{type,payload}` 信封，String 等 raw 值保持普通 JSON）。v1.8 已删除 `JdkMqPayloadConverter`，消费端强制要求 `payloadType`/`payloadFormat` 头，缺失按系统错误拒绝，不再接受 JDK/厂商转换器格式；升级需先升级生产端再升级消费端或先排空队列。新旧信封 JSON 格式互认限制见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 ### 应用自有配置（app.*）
 
 ```yaml
 app:
   gateway:
-    version: ${APP_GATEWAY_VERSION:@project.version@}   # Maven 资源过滤注入
-    route-groups: [default]                               # 视图路由分组
-    enable-test-controller: pri                            # 测试控制器：none/pub/pri/all
+    version: ${APP_GATEWAY_VERSION:@project.app.version@}          # Maven 资源过滤注入（版本名）
+    version-code: ${APP_GATEWAY_VERSION_CODE:@project.app.version-code@}  # 版本码（整数，视图路由兼容判定）
+    route-groups: [default]                                         # 视图路由分组
+    enable-test-controller: pub                                     # 测试控制器：none/pub/pri/all
 ```
 
 ### 其他本地配置
@@ -272,12 +273,12 @@ app:
 | `AdminDepartmentController` | `/private/admin/department` | 部门 CRUD + 移动 + 子部门 |
 | `PrivateDepartmentController` | `/private/department` | 部门成员：`GET avaliable/{userId}`、`POST addEmp/{depId}/{userId}`、`POST delEmp/{depId}/{userId}`、`GET employee/{depId}` |
 | `SystemDataDicController` | `/private/admin/dic` | 数据字典管理：`POST query`、启停字典/字典项、删除、保存（`DicSaveForm`/`DicItemSaveForm`） |
-| `ViewController` | `/private/view` | **动态表单 + 动态路由管理**：表单 CRUD（`GET form/{id}`、`GET listForms`、`POST saveForm`、`DELETE/PUT form`）+ 路由管理（`GET /routes`、`POST /routes/{group}`、`DELETE /routes/{group}`、`GET route-groups`、`POST /routes/refresh`、`GET /routes/{group}/versions`、`POST /routes/{group}/rollback/{versionId}`） |
+| `ViewController` | `/private/view` | **动态表单 + 动态路由管理**：表单 CRUD（`GET form/{id}`、`GET listForms`、`POST saveForm`、`DELETE/PUT form`）+ 路由管理（`GET /routes`、`POST /routes/{group}`（支持 `minBackendVersion`）、`DELETE /routes/{group}`、`GET route-groups`、`POST /routes/refresh`、`GET /routes/{group}/versions`、`POST /routes/{group}/rollback/{versionId}`、`POST /routes/{group}/versions/{versionId}/min-backend-version`（就地修改最低兼容后端版本码）） |
 | `CacheController` | `/private/cache` | 缓存管理：`GET names`、`POST keys`、`POST get`、`POST evict`、`POST clear`（广播清空全部节点全部缓存） |
-| `OssController` | `/private/oss` | 对象存储：`POST upload`（multipart，最大 1024MB）、`GET upload/progress`（轮询进度）、`GET download`、`GET metadata`、`GET exist`、`GET list`、`GET presigned-url`、`DELETE batch` |
-| `OssDownloadCodeController` | `/private/oss/download-code` | 公开下载码管理（遵循接口设计规范）：`save`（POST，生成，可自定义4~64位Base64码）、`get/{code}`（GET）、`update`（POST，码由请求体承载）、`delete/{code}`（POST）、`query`（POST 分页，`pageNum`/`pageSize` 走 query）、`statistics`（GET）；`PublicOssDownloadCodeController` 提供 `/public/oss/download-code/download?code=` 免认证下载 |
+| `OssController` | `/private/oss` | 对象存储：`POST upload`（multipart，最大 1024MB，受 `tbs.oss.upload.allowed-extensions` 白名单约束并流式登记 MD5 台账）、`GET upload/progress`（轮询进度）、`GET download`、`GET metadata`、`GET exist`、`GET list`、`GET presigned-url`、`DELETE batch`、`GET orphan-objects`（孤儿对象只读查询） |
+| `OssDownloadCodeController` | `/private/oss/download-code` | 公开下载码管理（遵循接口设计规范）：`save`（POST，生成，可自定义4~64位Base64码）、`get/{code}`（GET）、`update`（POST，码由请求体承载）、`delete/{code}`（POST）、`query`（POST 分页，`pageNum`/`pageSize` 走 query）、`statistics`（GET）、`replaceFile`（POST 下载码文件置换）；`PublicOssDownloadCodeController` 提供 `/public/oss/download-code/download?code=` 免认证下载（配合 `/d/{code}` 短链） |
 | `PrivateDataHandleController` | `/private/data` | 数据处理：`GET handler/list`、`GET handler/validate/{handlerId}`、`POST handle/csv/{handlerId}`（CSV 解析→ITableDataHandler） |
-| `AppVersionController` | `/private/admin/app-version` | 应用版本状态机：CRUD + `POST submit/release/offline/rollback/archive/{id}` + `GET latest` + `GET appKeys` |
+| `AppVersionController` | `/private/admin/app-version` | 应用版本状态机：CRUD + `POST submit/release/offline/rollback/archive/{id}` + `POST clone/{sourceId}`（复制新建）+ `POST rollback-restore/{id}`（回滚并恢复旧版本）+ `GET detail/{id}` + `GET latest` + `GET appKeys` |
 | `AppVersionCompatibilityPolicyController` | `/private/admin/app-version-policy` | 版本兼容策略：CRUD + `POST enable/disable/{id}` + `POST check` |
 | `AppPackageController` | `/private/admin/app-package` | 安装包管理：CRUD + `GET listByVersion/{versionId}` |
 | `GenericApiController` | `/private/admin/generic-api` | 泛化 API 配置管理：CRUD + `POST enable/disable/{apiId}` + `GET allPreAuth` |
@@ -317,7 +318,7 @@ app:
 
 ### 条件装配（测试控制器开关）
 
-`@ConditionalOnTestControllerMode` + `TestControllerModeCondition`：按 `app.gateway.enable-test-controller` 的值（`none`/`pub`/`pri`/`all`，默认 `none`，本模块 yml 配置为 `pri`）决定 `PublicTestController`（匹配 `ALL`/`PUB`）与 `PrivateTestController`（匹配 `ALL`/`PRI`）是否注册为 Bean。支持注解多值"或"语义。
+`@ConditionalOnTestControllerMode` + `TestControllerModeCondition`：按 `app.gateway.enable-test-controller` 的值（`none`/`pub`/`pri`/`all`，默认 `none`，本模块 yml 配置为 `pub`）决定 `PublicTestController`（匹配 `ALL`/`PUB`）与 `PrivateTestController`（匹配 `ALL`/`PRI`）是否注册为 Bean。支持注解多值"或"语义。
 
 ### service 层
 
@@ -355,10 +356,12 @@ app:
 
 | 字段 | 说明 |
 | --- | --- |
-| `version` | 版本号，解析优先级：`APP_GATEWAY_VERSION` 启动参数 → `build-info.properties`（Maven 打包）→ `@project.version@` 资源过滤注入 → `unknown` |
+| `version` | 版本名，解析优先级：`APP_GATEWAY_VERSION` 启动参数 → `build-info.properties`（Maven 打包）→ `@project.app.version@` 资源过滤注入 → `unknown` |
+| `versionCode` | 后端版本码（整数，`project.app.version-code` 注入，1.8→`10800`），视图路由兼容性判定的权威值 |
 | `artifact` / `buildTime` | 构建信息（仅 Maven 打包后存在，IDE 运行为 unknown） |
 | `instancePort` | 当前实例端口（蓝绿切换时区分流量落点） |
-| `viewVersion` | 视图路由配置版本号（版本表 `MAX(id)`，YML 实现时为 0）——**前端菜单缓存比对依据**（app-ui-vue 拉取本地缓存的版本号与之比较，不一致则重新拉取动态路由） |
+| `viewVersion` | 视图路由兼容选中版本的最大 id（兼容 `min_backend_version <= 当前版本码` 或 NULL/0；YML 实现时为 0）——**前端菜单缓存比对依据** |
+| `viewVersionNo` / `viewVersionDowngraded` | 生效视图版本展示名（`vN`）与是否因兼容降级到历史版本；仅用于展示与提示 |
 
 ### 值获取器（动态事件条件来源）
 
@@ -465,15 +468,15 @@ DB_HOST=mysql.internal NACOS_ADDRESS=nacos.internal:8848 java -jar app-*.jar
 ## 注意事项
 
 1. **MyBatis 读写 + jkit 建表**：jkit-sql-auto 只负责启动期 DDL（`jkit.sql.auto.mode: update`），业务 CRUD 走自研 sql 框架/MyBatis 的 `GenericMapper`；生产环境建议把 `jkit.sql.auto.enabled` 置 `false`（或 `mode: none`），用迁移脚本管理表结构。
-2. **`enable-test-controller` 默认 none，本模块配置为 `pri`**：`PrivateTestController`（`/private/test`、`/private/testAuth`）默认注册；生产部署应改回 `none` 关闭全部测试控制器。
+2. **`enable-test-controller` 默认 none，本模块配置为 `pub`**：`PublicTestController`（`/public` 测试接口）默认注册；生产部署应改回 `none` 关闭全部测试控制器。
 3. **`dubbo.consumer.filter: -ContextHolderAuthenticationPrepareFilter`**：显式移除 web 框架的 Dubbo 消费端认证上下文过滤器，本应用作为消费端调用时不注入用户身份头。
-4. **上传大小限制 1024MB/2048MB**：远大于 Spring Boot 默认（1MB/10MB），网关/反向代理层需同步放开限制，且 Jetty 缓冲区会占用内存。
+4. **上传大小限制 1024MB/2048MB**：远大于 Spring Boot 默认（1MB/10MB），网关/反向代理层需同步放开限制，且 Jetty 缓冲区会占用内存；上传同时受 `tbs.oss.upload.max-file-size`（默认 1024MB）与 `tbs.oss.upload.allowed-extensions` 白名单约束。
 5. **`view-route.yml` 仅在 YML 路由实现下生效**：当前 `tbs.view.route.view-route-service-class` 默认数据库实现，菜单实际从 `view_route` 等表加载；该文件只是兜底参考。
 6. **Nacos optional 语义**：配置中心不可用不阻断启动，但 MQ/DB 等远程覆盖配置失效后回退本地默认值，多环境部署时注意本地默认值与远程配置的一致性。
-7. **`oss.enable` 默认 false**：未显式开启（`OSS_ENABLE=true` 或 tbs.oss.enable=true）时 `OssController` 的对象存储调用会因无 `OssClient` Bean 而失败。
+7. **`oss.enable` 在 `OssConfig` 中默认关闭（matchIfMissing=false），本模块 `application-tbs.yml` 配置 `${OSS_ENABLE:true}`（默认开启）**：关闭或未提供 `OssClient` Bean 时 `OssController` 的对象存储调用会失败。
 8. **登录依赖 system 模块实现**：`DefaultTokenSignCenter` 等来自 `default-system-impl`，直接移除该依赖会导致登录不可用（`web-security-api` 默认 `NoImplTokenIssuanceCenter` 调用即抛异常）。
 9. **上传进度仅内存态**：`UploadTaskProgressManager` 为单实例内存注册表，多实例负载均衡下进度查询可能落到其他实例而查不到（返回 null）；条目 10 分钟过期。
-10. **日志链路依赖 RabbitMQ 与 logging 服务**：操作日志经 `tbs.log.queue` 异步落库，logging-service 未启动时日志仅滞留 MQ；`flushLogData` 定时任务负责兜底刷盘。
+10. **日志链路依赖 RabbitMQ 与 logging 服务**：操作日志经 `tbs.log.queue` 异步落库，logging-service 未启动时日志仅滞留 MQ；v1.8 已移除内置定时刷库线程，刷库由 `LoggingServiceConfig#logFlushJob`（`@DubboService(group="logFlush")` 的 `IBackgroundJob`）经 xxl-job `runningBackGroundJobHandler` 外部调度触发，并在消费者销毁时兜底刷盘。
 
 ## 包结构
 

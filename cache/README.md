@@ -2,7 +2,7 @@
 
 ## 模块概述
 
-Cache 模块（`com.tbs:cache`）是基于 Spring Cache 的增强缓存框架，提供 **TTL 过期控制**、**多级缓存编排**、**`@ExpireOn` 主动过期**、**缓存监听**、**手动缓存与淘汰限流**、**值序列化转换** 等能力。
+Cache 模块（`com.tbs:cache`）是基于 Spring Cache 的增强缓存框架，提供 **TTL 过期控制**、**多级缓存编排**、**`@ExpireOn` 主动过期**、**缓存监听与跨节点失效广播**、**全局清空缓存（CLEAR_ALL）与手动清除**、**级联失效**、**手动缓存与淘汰限流**、**值序列化转换** 等能力。
 
 核心设计：
 
@@ -342,7 +342,7 @@ public class User { ... }
 
 ### 7. CacheUtils 手动缓存
 
-`@Component` + `IStartup`（启动时初始化静态单例），底层走 `IManualCacheHandler`（默认 `MapCacheHandler`，内存 HashMap），每次操作以 `LockUtil.lockThen(this)` 串行化，并联动操作记录器与淘汰限流器：
+`@Component` + `IStartup`（启动时初始化静态单例），底层走 `IManualCacheHandler`（默认 `MapCacheHandler`，内存 HashMap）；普通 `get/put/remove` 无锁，仅 `computeIfAbsent` 慢路径按 key 加锁（`LockUtil.lockThen(key, ...)`），并联动操作记录器与淘汰限流器：
 
 ```java
 // 注入或静态获取均可
@@ -368,6 +368,13 @@ cacheUtils.cacheableEvictAll();
 > **CACHE_UTILS_SET 类型保持**：该缓存存的是泛型擦除后的实体列表，`CacheUtils` 使用 common 类型化载荷信封协议（`TypedPayloadUtils`，线格式 `{type, payload}`，集合及非 final/强制白名单元素递归套信封，String 等 raw final 值保持原样）以 JSON 字符串形式存储与读取，不再使用受限 default typing；不进入全局 ObjectMapper，不影响 HTTP 契约。旧 `@class` 格式缓存数据读取失败按缓存未命中返回 `null`，由调用方回源重建；无法还原类型的元素按 Map 兜底保留。完整规则见 [类型化载荷序列化能力说明](../docs/typed-payload-serialization-guide.md)。
 
 **淘汰限流**（`SimpleCacheLimiter`）：每 128 次手动缓存操作检查一次，当条目数超过 2048 时，按 `lastGetTime` 越早越先淘汰（从未被 get 的条目最后淘汰，同序按 putCount 少者先），一次多淘汰 `maxSize/8`（256）个，防止手动缓存无限增长。
+
+### 7.1 缓存事件与跨节点失效
+
+- 事件模型：`CacheOperateType`（`EVICTED`/`CLEARED`/`EXPIRE`/`CLEAR_ALL` 等）与 `CacheOperateEvent`（含 `cacheNames`）；`CacheEventUtils` 提供广播发布入口（`publishClearAllEvent(cacheNames)` 等），`CacheEventListenner` 负责接收与本地监听器派发。
+- 派发约束：`onGet`/`onPut` **仅本地派发**（经 `CacheEventListenner.foreachListener`，禁止发布事件，避免审计主体读缓存形成递归）；`onEvicted`/`onCleared`/`onExpire` 发布广播事件；单监听器异常隔离。
+- 全局清空：`POST /private/cache/clear` → `CacheManageService.clearAll()` → 发布 `CLEAR_ALL`（事件携带 cacheNames）；接收端按「事件 cacheNames ∪ 本节点已知 cacheNames」逐个静默清空（`clearCacheLocally` → `onClear` → `clearSilently()` → `onCleared`），不再广播 `CLEARED`，避免清空风暴。
+- 级联失效：`ICacheEvictLink` 声明关联缓存，`CascadeEvictCacheListenner` 仅在 `onEvicted`/`onCleared` 触发，连带清除走 `evictSilently`/`clearSilently`，不传递、运行期不成环；开关 `tbs.cache.cascade-evict.enabled`（默认启用）。
 
 ## 配置参考
 
@@ -398,6 +405,7 @@ tbs:
 | `manual-cache-handler` | Class | `MapCacheHandler` | 手动缓存处理器 |
 | `cache-limiter` | Class | `SimpleCacheLimiter` | 手动缓存淘汰限流器 |
 | `ttl.overrides` | Map<String, Duration> | {} | 按**业务原始 cacheName**（不带 SYSTEM:CACHE: 前缀）覆盖 TTL |
+| `cascade-evict.enabled` | boolean | true（matchIfMissing） | 级联失效监听器开关（`CascadeEvictCacheListenner`） |
 
 ### 多级缓存（tbs.cache.multi-level，MultiLevelCacheProperty）
 

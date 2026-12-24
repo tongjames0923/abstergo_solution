@@ -79,7 +79,7 @@ com.tbs.mq.v2
 > 当前发送记录**仅留痕**：SENT 不代表 broker 确认（publisher confirm 未接入），无补发与扫描枚举接口
 > （契约只提供按 messageId 点查），超期按实现方保留策略淘汰（即内存、Redis 均为 SEND_FAILED 7 天、SENT 3 天）。
 > DB 版发送流水只保留 messageId + 结果状态，不保存发送内容/路由元信息/时间线/失败摘要；
-> 写路径走本地缓冲批量刷库（满批触发；未满批由 `IBackgroundJob` 实现 `MqSendFlushBackgroundJob` 桥接外部调度按周期触发，组件内不持有定时线程，批失败降级逐条，进程崩溃可能丢失未刷出记录），核心可靠性仍在消费侧；`mq-db` 自动装配该任务并以 `@DubboService(group="mqSendFlush")` 导出，实例在 `getMeta()` 中通过 `MqInstanceIdUtil` 自述 `business = mqSendFlush.<应用名>.<主机>.<端口>`，集中调度器 `RunningBackGroundExecutor` 按实例 RouteMeta 坐标逐个触发，横向扩容自动覆盖新实例；
+> 写路径走本地缓冲批量刷库（满批触发；未满批由 `IBackgroundJob` 实现 `MqSendFlushBackgroundJob` 桥接外部调度按周期触发，组件内不持有定时线程，批失败降级逐条，进程崩溃可能丢失未刷出记录），核心可靠性仍在消费侧；`mq-db` 自动装配该任务并以 `@DubboService(group="mqSendFlush")` 导出，实例在 `getMeta()` 中通过 `DistributedIdentityProperty`（`tbs.node-id`，默认按应用名+主机+端口生成）自述 `business = mqSendFlush.<nodeId>`，集中调度器 `RunningBackGroundExecutor` 按实例 RouteMeta 坐标逐个触发，横向扩容自动覆盖新实例；
 > “收到什么”以消费侧主记录的 payload/headers 为准。
 
 > 早期设计把台账拆为独立的 `IMqConsumeRecorder`；当前实现**合并进 `IMqRecorder`**，

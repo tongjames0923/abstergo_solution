@@ -116,7 +116,7 @@ AI 助手在本项目中工作时：
 | 1.15.3 | 2026-12 | 明确 `CACHE_UTILS_SET` 类型信息唯一例外：`CacheUtils` 类内使用独立受限 default typing mapper 序列化为 JSON 字符串存储、读取还原，不进入全局 mapper（配合 02 分册 1.5.3；**该例外已于 1.15.4 移除**） |
 | 1.15.2 | 2026-12 | 取消 default typing / `@class` 类型信息方案，停用 `tbs.json.*` 与专用序列化 mapper；Redis 普通值使用 Boot 统一 ObjectMapper，JSON 不携带类型信息（推翻 1.15.0 中受控 `@class` 的表述） |
 | 1.15.1 | 2026-12 | 修正铁律 18 的 ObjectMapper 口径：不额外注册 `tbsObjectMapper`，复用 Boot 唯一 `jacksonObjectMapper`，由 common customizer 统一配置，避免双 Primary 启动失败（推翻 1.14.0 中「common 提供唯一 @Primary Bean」的表述） |
-| 1.15.0 | 2026-12 | 铁律 18 补充统一序列化 SPI：MQ/cache/redis 以 `ITransformer` 为 bytes 序列化入口、默认 `JsonTransformer`/`JsonUtils`，统一 ObjectMapper 通过 `tbs.json.*` 全局启用受控 `@class` 类型信息；MQ 默认格式切 JSON 并保留 JDK 兼容读取 |
+| 1.15.0 | 2026-12 | 铁律 18 补充统一序列化 SPI：MQ/cache/redis 以 `ITransformer` 为 bytes 序列化入口、默认 `JsonTransformer`/`JsonUtils`，统一 ObjectMapper 通过 `tbs.json.*` 全局启用受控 `@class` 类型信息；MQ 默认格式切 JSON 并保留 JDK 兼容读取（**其中 `tbs.json.*`/`@class` 与 JDK 兼容读取已于 v1.8 分别被类型化载荷信封与删除 `JdkMqPayloadConverter` 取代，当前口径见 1.16.x 与 02 分册 2.8**） |
 | 1.14.0 | 2026-12 | 新增铁律 18「JSON 处理统一」：应用级 JSON 走 common `JsonUtils`，Spring Boot `ObjectMapper` 由 common 提供唯一 `@Primary` Bean；框架绑定、Dubbo RPC 与跨语言 SDK/前端列入例外清单（细则见 02 分册 2.8 / 07 清单） |
 | 1.13.0 | 2026-12 | AI 辅助开发说明新增第 7 条「方案收敛（ponytail）」：YAGNI / 复用 / 最少文件阶梯与根因修复要求；明确其「可运行自检」让位于第 6 条「不主动写测试」，原第 7 条顺延为第 8 条；07 清单 7.1 同步新增检查项 |
 | 1.12.0 | 2026-11 | 新增全局铁律 17「默认能力优先」：项目已提供的默认能力能使用就使用，禁止复制默认实现；后端 CRUD 走 `AbstractCrudController` + 服务模板，前端管理页走 `QuickUseManagementView` + `DynamicForm` + `DynamicTable`，扩展走配置/插槽/钩子/`super.*` 并在 MR 说明原因；细则见 [CRUD 控制器与前端默认能力开发指南](docs/crud-default-capabilities.md) |
