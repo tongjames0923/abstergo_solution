@@ -65,6 +65,9 @@ logs
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+# 文档发布说明目录（docs/release）保留入库，不受 .NET Release 忽略规则影响
+!docs/release/
+!docs/release/**
 x64/
 x86/
 [Ww][Ii][Nn]32/

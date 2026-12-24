@@ -87,11 +87,11 @@ public abstract class AbstractGenericApiInstance<R extends Serializable> {
      * @param parameterForms 调用参数列表，可以为空
      * @param u 当前用户详情，需要认证时由控制器传入
      * @return 调用结果视图
-     * @deprecated 旧编排入口：它把实参按 {@code parameterName} 折成 {@code Map}，重名或未命名参数会静默互盖导致丢参，
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。旧编排入口：它把实参按 {@code parameterName} 折成 {@code Map}，重名或未命名参数会静默互盖导致丢参，
      * 执行失败也不上抛而写进内层 {@code successFlag}。替代：{@link ConfiguredGenericApiInstance#invokeByConfig}；
      * 旧入口无调用量后的首个发布版本移除。
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     public ApiInvokeResultVo<R> invokeApi(List<GenericParameterForm> parameterForms, UserDetails u) {
         var paramMap = new java.util.HashMap<String, GenericParameterForm>();
         ApiInvokeResultVo<R> resultVo = new ApiInvokeResultVo<>();

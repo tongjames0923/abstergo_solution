@@ -41,7 +41,7 @@ location / {
 
 ```nginx
 location /api {
-    proxy_pass http://127.0.0.1:8082;  # 后端服务器地址
+    proxy_pass http://127.0.0.1:8083;  # 后端服务器地址
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -57,7 +57,7 @@ nginx 把短链映射到后端长链 `GET /public/oss/download-code/download?cod
 ```nginx
 location ^~ /d/ {
     rewrite ^/d/(.*)$ /public/oss/download-code/download?code=$1 break;
-    proxy_pass http://127.0.0.1:8082;  # 与 /api 反向代理同一后端地址
+    proxy_pass http://127.0.0.1:8083;  # 与 /api 反向代理同一后端地址
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

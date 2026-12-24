@@ -151,7 +151,7 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 | 缓存结构 | `volatile Map<String, Map<String, String>>`：`messageKey → (规范化 locale → 消息模式)`，整体替换、读取无锁 |
 | 预热 | `QueryEngine` 以 `HIGHEST_PRECEDENCE` 先初始化，`I18nServiceImpl.startUp()` 以 `HIGHEST_PRECEDENCE + 1` 紧随其后，全量查询 `flag=1` 记录构建快照；失败只告警，不阻断启动 |
 | 读路径 | `findMessage()` 只查内存快照，不访问数据库 |
-| 写路径 | 仅通过管理接口修改数据；`insertNew()` / `updateBy()` 在事务提交后调用 `refreshCache()` 全量重载 |
+| 写路径 | 仅通过管理接口修改数据；`handleInsertBeforeCommit()` / `handleUpdateBeforeCommit()` 在事务提交后调用 `refreshCache()` 全量重载（`refreshCacheAfterCommit`） |
 | 手动刷新 | `I18nService.refreshCache()` + `POST /private/admin/i18n/message/refresh`，全量重载快照 |
 | 多实例 | 快照是进程内缓存；多实例部署需逐实例调用刷新接口，或由调用方广播刷新 |
 
@@ -169,7 +169,7 @@ DB(key, 请求 locale) → properties(key, 请求 locale)
 | INFO | `I18nServiceImpl.startUp()` | 预热开始 / 自定义源注册 / 预热完成（消息键数、耗时）/ 失败告警 |
 | INFO | `I18nServiceImpl.refreshCache()` | 刷新开始 / 刷新完成（数据库记录、有效记录、跳过记录、消息键、Locale 条目、耗时）/ 失败异常栈 |
 | DEBUG | `I18nServiceImpl.refreshCache()` | 完整内存快照 |
-| INFO | `insertNew()` / `updateBy()` | 写入的 code、locale、value、flag |
+| INFO | `handleInsertBeforeCommit()` / `handleUpdateBeforeCommit()` | 写入的 code、locale、value、flag（接入审计支持） |
 | INFO | `refreshCacheAfterCommit()` | 事务提交后刷新注册 / 事务已提交开始刷新 / 无事务立即刷新 |
 | DEBUG | `I18nUtil.lookupCustom()` / `lookupSpring()` | 每个 key 在 DB / properties 源的命中或未命中，含 key、locale、value |
 | DEBUG | `I18nServiceImpl.findMessage()` | DB 源语言级回退命中，含 key、请求 locale、语言码 |

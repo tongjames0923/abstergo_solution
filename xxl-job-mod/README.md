@@ -197,7 +197,7 @@ public class PushDispatchBackgroundJob implements IBackgroundJob {
 ```
 
 - **坐标**：普通接口提供者用 `@DubboService(group/version)` 声明坐标；`IBackgroundJob` 最终坐标以 `getMeta()` 自述为准，`@DubboService(group = "任务类型")` 只承担服务分组（group 只允许字母/数字/`-`/`_`/`.`）。多实例场景无需把实例标识编进 group。
-- **逐实例批量任务**：本地缓冲刷库等每个实例都必须执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。横向扩容后新实例以新地址/端口自动生成新标识，下次发现即可被纳入批量触发，无需改任何配置。
+- **逐实例批量任务**：本地缓冲刷库等每个实例都必须执行的任务，在 `getMeta()` 中返回携带实例标识的 `business`（如 `任务名.<nodeId>`，nodeId 统一来自框架级 `DistributedIdentityProperty` / `tbs.node-id`，默认按 `应用名.主机.端口` 自动生成）；`name()` 保持任务类型即可，调度器按 `name()` + `business` 区分所有实例副本并分别调用。横向扩容后新实例以新地址/端口自动生成新标识，下次发现即可被纳入批量触发，无需改任何配置。
 - **单机单次任务**：希望一个坐标下只执行一台的普通周期任务，使用固定 `group/version` 且不覆盖 `getMeta()`（默认 business 为 `backgroundJob` + `name()`）；同坐标多实例由 Dubbo 负载均衡选一台。
 - **命名冲突**：同一服务多个任务需可区分的 `name()` 或 `business`；同 `name()` + 同坐标的重复项保留先命中（本地优先）项并告警。
 - **幂等与重试**：注册中心 Dubbo 引用设置 `retries=0`，失败不自动重试，避免周期任务重复执行；提供者需自行保证幂等。

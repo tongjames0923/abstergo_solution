@@ -204,9 +204,9 @@ public class AppVersionController extends AbstractCrudController<AppVersionEntit
      *
      * @param id 版本ID
      * @return 流转后的版本实体
-     * @deprecated 使用 {@code rollbackRestore/{id}}，新接口会恢复最近旧版本为已发布
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。使用 {@code rollbackRestore/{id}}，新接口会恢复最近旧版本为已发布
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     @PostMapping("rollback/{id}")
     @AjaxResponseType(AppVersionEntity.class)
     @Operation(summary = "回滚版本", description = "将已发布状态的版本回滚，仅标记不恢复旧版本")

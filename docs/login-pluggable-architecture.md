@@ -119,7 +119,7 @@ app-ui-vue/src/
 | 用户信息 | `user/getInfo` | 登录成功后必须触发，刷新角色/部门/路由 |
 | 路由刷新 | `updateRouter()` + `permission.js` 守卫 | 由宿主后置链路统一触发 |
 | 跳转目标 | `router.push('/Welcome')` | Provider 不自行决定首页路由 |
-| HTTP 出口 | `@/utils/request` | SSO 换票等请求必须走 request.js，继承 token 刷新/405 逻辑 |
+| HTTP 出口 | `@/utils/request` | SSO 换票等请求必须走 request.js，继承 token 刷新/401/405 会话失效与单次重登逻辑（`session-state.js` 标记失效并关闭推送连接，`store-accessor.js` 延迟取 store 避免循环依赖） |
 | UI 框架 | Element UI | 禁止引入第二套 UI 框架 |
 
 ## 6. 交互模式抽象

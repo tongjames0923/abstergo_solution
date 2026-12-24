@@ -117,6 +117,7 @@ public class RouteFacadeService {
 | `id` | Long | 版本 ID（全局唯一、单调递增，兼作全局视图版本号） |
 | `routeGroup` | String | 路由分组 |
 | `versionNo` | Integer | 组内版本序号（v1、v2…，按组内计数递增） |
+| `minBackendVersion` | Long | 最低兼容后端版本码（null/0 表示不限制；与 `app.gateway.version-code` 比较） |
 | `description` | String | 版本说明 |
 | `createBy` | Long | 创建人 ID（取不到时为 null） |
 | `createTime` | Date | 创建时间 |
@@ -126,12 +127,13 @@ public class RouteFacadeService {
 | 方法 | 说明 |
 |------|------|
 | `List<String> getAllViewRouteGroups()` | 所有可见路由分组（读内存缓存） |
-| `List<ViewRouteModel> getViewRoutesByGroup(String group)` | 指定分组当前版本的路由树（读内存缓存） |
-| `ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel>, String description)` | 保存路由：产生新版本并挂靠全部路由行（事务性） |
-| `void deleteViewRoute(String group)` | 清空分组：插入一条不含路由行的空版本记录，历史保留 |
+| `List<ViewRouteModel> getViewRoutesByGroup(String group)` | 指定分组当前生效版本的路由树（按兼容性选择，读内存缓存） |
+| `ViewRouteVersionModel saveViewRoute(String group, List<ViewRouteModel>, String description, Long minBackendVersion)` | 保存路由：产生新版本并挂靠全部路由行（事务性）；`minBackendVersion` 为最低兼容后端版本码，null/0 表示不限制 |
+| `void deleteViewRoute(String group)` | 清空分组：插入一条不含路由行的空版本记录（最低兼容版本写 NULL），历史保留 |
 | `List<ViewRouteVersionModel> getVersionHistory(String group)` | 分组版本历史（最新在前） |
-| `ViewRouteVersionModel rollbackToVersion(String group, Long versionId)` | 回滚：复制目标版本路由树（含元数据与角色）生成新版本 |
-| `long getViewVersion()` | 全局视图版本号（版本表 `MAX(id)`，无记录返回 0） |
+| `ViewRouteVersionModel rollbackToVersion(String group, Long versionId)` | 回滚：复制目标版本路由树（含元数据与角色）生成新版本，继承目标版本的最低兼容版本码 |
+| `ViewRouteVersionModel updateMinBackendVersion(String group, Long versionId, Long minBackendVersion)` | 就地修改历史版本的最低兼容后端版本码并重建分组缓存（YAML 实现不支持） |
+| `long getViewVersion()` | 所有分组中**兼容当前后端版本码的选中版本最大 id**（无记录返回 0） |
 
 ## 默认实现
 
@@ -144,14 +146,17 @@ public class RouteFacadeService {
 - `ViewRouteConfigrationMapper` / `ViewRouteConfigrationEntity`：路由行（分组、路径、组件、名称、重定向、hidden/alwaysShow（1/0）、parentId、sortOrder、version、flag、审计字段）
 - `ViewRouteMetaMapper` / `ViewRouteMetaEntity`：路由元数据（按 routeId 关联）
 - `ViewRouteRoleMapper` / `ViewRouteRoleEntity`：路由-角色关联（按 routeId 关联）
-- `ViewRouteVersionMapper` / `ViewRouteVersionEntity`：版本记录（提供 `findByGroupOrderByVersionNoDesc`、`countByGroup`、`findMaxId`、`findAllOrderByIdDesc` 等查询）
+- `ViewRouteVersionMapper` / `ViewRouteVersionEntity`：版本记录（提供 `findByGroupOrderByVersionNoDesc`、`countByGroup`、`findMaxId`、`findAllOrderByIdDesc` 等查询；含 `min_backend_version` 列）
 
 **版本控制语义**：
 
-- `saveViewRoute`：校验路由列表非空（`USER_INPUT_ERROR`）→ 产生新版本（versionNo = 组内计数 + 1）→ 递归落库路由树（路由行 + 元数据 + 角色）→ 重建分组缓存（事务回滚覆盖全部写入）；
-- `deleteViewRoute`：仅当分组存在且当前版本非空时，插入空版本记录（说明为"清空分组"），历史数据原样保留，分组从缓存/列表中消失；
+- 后端版本码统一读取 `app.gateway.version-code`（缺失/未过滤/非数字按 `0` 处理）；兼容判定 `min_backend_version == null || min_backend_version <= 0 || min_backend_version <= 当前版本码`。
+- `saveViewRoute`：校验路由列表非空（`USER_INPUT_ERROR`）→ 产生新版本（versionNo = 组内计数 + 1，写入 `minBackendVersion`）→ 递归落库路由树（路由行 + 元数据 + 角色）→ 重建分组缓存（事务回滚覆盖全部写入）；
+- `deleteViewRoute`：仅当分组存在且当前版本非空时，插入空版本记录（说明为"清空分组"，最低兼容版本 NULL），历史数据原样保留，分组从缓存/列表中消失；
 - `rollbackToVersion`：校验目标版本存在且属于该分组（否则 `USER_INPUT_ERROR`）→ 产生新版本（说明自动填"回滚自 vN"）→ 递归复制目标版本的路由树（含元数据与角色）→ 重建分组缓存；
-- `getViewVersion`：版本表 `findMaxId()`，供前端做增量比对。
+- `updateMinBackendVersion`：仅更新指定历史版本的 `min_backend_version`（不产生新版本）→ 立即重建分组缓存使兼容判定生效；
+- 加载与保存后均按分组倒序遍历版本，取第一条兼容当前后端版本码的版本；最新版本不兼容时透明降级到最近兼容历史版本，整组无兼容版本时返回空视图并记录 `view.route.no.compatible.version` 告警；
+- `getViewVersion`：返回所有分组中兼容选中版本的最大 id，供前端做增量比对；后端升级解锁新视图时该值变化。
 
 **缓存与热更新**：
 
@@ -250,7 +255,7 @@ tbs:
 
 ## 使用注意事项
 
-1. **读接口不查库**：数据库实现的读接口走内存缓存，多实例部署时各实例独立缓存，跨实例变更需自行触发 `refreshCache()`（或依赖前端以 `getViewVersion()` 比对后重新拉取）
+1. **读接口不查库**：数据库实现的读接口走内存缓存，多实例部署时各实例独立缓存，跨实例变更需自行触发 `refreshCache()`（或依赖前端以 `getViewVersion()` 比对后重新拉取）；加载/保存/就地改码后均按 `min_backend_version <= app.gateway.version-code`（或 NULL/0）透明降级，整组无兼容版本返回空视图并告警
 2. **版本不可变**：任何变更都产生新版本记录，数据量随变更次数线性增长，请合理规划版本清理策略
 3. **YAML 实现只读**：需要管理端动态编辑路由时必须使用默认的数据库实现
 4. **权限角色仅为数据**：`meta.roles` 只负责随路由下发，鉴权由前端路由守卫/后端接口各自实现

@@ -468,6 +468,7 @@ List<Object> decoded = TypedPayloadUtils.parseListOrMap(json, fallback);
 - 读取侧同时接受信封与旧无信封 JSON：字段自动反序列化器/`parsePlain` 按声明类型绑定；
 - 旧普通 JSON 无法绑定抽象/接口类型时，期望类型可承载 Map 则回退 Map，否则返回 `null` 并 warn；
 - 旧 `@class` default typing 格式（原 `CACHE_UTILS_SET`）不再还原类：`CacheUtils` 按未命中处理；`parseObjectOrMap` 可将其作为普通 Map 读取。
+- 旧版本写入的集合/Map 缓存（缺少元素级 `type` 信封）读取时元素会回落为 `Map`/`LinkedHashMap`，升级到 v1.8 后需清理对应 Redis 缓存（或等待 TTL 过期）再依赖类型化读取；旧格式 MQ/广播消息同理不互认。
 
 ### 11.2 新旧格式不互认
 
@@ -492,7 +493,7 @@ List<Object> decoded = TypedPayloadUtils.parseListOrMap(json, fallback);
 - 旧无信封抽象类型字段无法自动实例化，只能降级 Map（字段声明类型无法承载 Map 时返回 `null`）；
 - 默认 `IPayloadTypeResolver` 无类白名单，会按 FQCN 加载任意可解析类，不可信输入场景需替换为白名单/注册表实现；
 - Map 的 key 始终按 JSON 键字符串处理，不做信封包装；非 String key 的强类型还原依赖 Jackson 键反序列化或目标类型声明；
-- 当前代码未包含自动化测试，修改协议规则后建议至少手工验证：根 POJO、接口字段、`List<Long>`、`List<Entity>`、旧普通 JSON 读取、类型缺失/非法时的 Map 兜底、Redis key 命中与 `CacheUtils` 回源。
+- 类型化载荷模块当前未包含专门的自动化测试，修改协议规则后建议至少手工验证：根 POJO、接口字段、`List<Long>`、`List<Entity>`、旧普通 JSON 读取、类型缺失/非法时的 Map 兜底、Redis key 命中与 `CacheUtils` 回源。
 
 ## 13. 相关文件
 

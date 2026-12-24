@@ -250,7 +250,7 @@ return result;
 | 未声明时 | `null` | 空串（`getMeta()` 返回空则保留 URL 坐标） |
 | 谁负责对齐 | 实现方 | 提供方（`@DubboService(group=..., version=...)` 或 `getMeta()`） |
 
-同一个接口的本地实现与远端实现，如果想在同一个坐标上互相顶替，**两边的 business/version 必须写成同一个值**；否则它们只是两个不同坐标下的实例，互相兜不了底。`IBackgroundJob` 这类要求逐实例区分的任务，则由各实例在 `getMeta()` 中自述带实例标识的坐标（如 `MqInstanceIdUtil` 生成的 `任务名.应用名.主机.端口`）。
+同一个接口的本地实现与远端实现，如果想在同一个坐标上互相顶替，**两边的 business/version 必须写成同一个值**；否则它们只是两个不同坐标下的实例，互相兜不了底。`IBackgroundJob` 这类要求逐实例区分的任务，则由各实例在 `getMeta()` 中自述带实例标识的坐标（如 `DistributedIdentityProperty` / `tbs.node-id` 生成的 `任务名.<nodeId>`）；`IBackgroundJob` 在注册中心发现时按实例逐个直连引用，发现刷新对消失引用延迟 30s 回收，发现失败跳过回收。
 
 ---
 

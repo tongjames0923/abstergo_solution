@@ -14,10 +14,10 @@ import org.springframework.security.core.userdetails.UserDetails;
  *
  * @author abstergo
  * @since 1.0.0
- * @deprecated 旧认证维度的信封式入口基类。替代：{@link AbstractGenericInvokeController} 及其具体子类；
+ * @deprecated 自 1.8 起废弃，计划在下个大版本移除。旧认证维度的信封式入口基类。替代：{@link AbstractGenericInvokeController} 及其具体子类；
  * 旧入口无调用量后的首个发布版本移除。
  */
-@Deprecated
+@Deprecated(since = "1.8", forRemoval = true)
 public abstract class AbstractAuthGenericApiController extends AbstractGenericApiController {
     /**
      * 判断实例是否要求认证

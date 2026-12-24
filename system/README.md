@@ -13,10 +13,10 @@ System 模块（`com.tbs:system`）是平台的系统管理组件，提供用户
 
 ### 文件处理能力（自 app 模块迁入）
 
-- **服务实现**：`service/impl/oss/downloadcode/OssDownloadCodeServiceImpl`（公开下载码生成/CRUD/下载解析，自定义码须为 4~64 位 Base64 字符且唯一）、`service/impl/oss/downloadcode/DbDownloadCodeStorage`（数据库存储，`tbs.oss.download-code.storage=db` 启用）、`service/oss/UploadTaskProgressManager`（上传进度内存注册表）
-- **数据处理**：`data/TableDataHandlerRegistry`（本地 Spring + Dubbo 远程双模式处理器查找），HTTP 出参 VO 在 `system-api` 的 `com.tbs.app.vo`（`HandlerOptionVO`/`HandlerValidateVO`/`UploadTaskProgressVO`）
-- **存储抽象与条件装配**（oss-api `com.tbs.oss.downloadcode`）：`IDownloadCodeStorage`/`OssDownloadCodeInfo`/配置键常量 `OssDownloadCodeConfigKeys`；Redis 实现位于 `redis-mod` 的 `com.tbs.redis.oss.RedisDownloadCodeStorage`（`RedisDownloadCodeStorageConfig` 装配，缺省 `storage=redis`），DB 实现位于本模块（`OssDownloadCodeStorageConfig` 装配，`storage=db`）
-- **实体与 Mapper**：`shared-pojo` 的 `com.tbs.shared.pojo.entity.oss.OssDownloadCodeEntity`（flag 逻辑删除）与 `shared-api` 的 `com.tbs.shared.mapper.oss.OssDownloadCodeMapper`
+- **服务实现**：`service/impl/oss/downloadcode/OssDownloadCodeServiceImpl`（公开下载码生成/CRUD/下载解析/文件置换 `replaceCodeFile`/统计与分页，自定义码须为 4~64 位 Base64 字符且唯一）、`service/impl/oss/downloadcode/DbDownloadCodeStorage`（数据库存储，`tbs.oss.download-code.storage=db` 启用）、`service/oss/UploadTaskProgressManager`（上传进度内存注册表）；上传治理（`tbs.oss.upload.max-file-size`/`allowed-extensions`）、流式 MD5 与 `sys_file` 台账登记、孤儿对象查询 `listOrphans` 由 `OssFileServiceImpl` 实现
+- **数据处理**：`data/TableDataHandlerRegistry`（本地 Spring + Dubbo 远程双模式处理器查找），HTTP 出参 VO 在 `system-api` 的 `com.tbs.app.vo`（`HandlerOptionVO`/`HandlerValidateVO`/`UploadTaskProgressVO`、`OssDownloadCodeReplaceVO`、`OssOrphanListingVO`）
+- **存储抽象与条件装配**（oss-api `com.tbs.oss.downloadcode`）：`IDownloadCodeStorage`/`OssDownloadCodeInfo`/配置键常量 `OssDownloadCodeConfigKeys`；Redis 实现位于 `redis-mod` 的 `com.tbs.redis.oss.RedisDownloadCodeStorage`（`RedisDownloadCodeStorageConfig` 装配，缺省 `storage=redis`），DB 实现位于本模块（`OssDownloadCodeStorageConfig` 装配，`storage=db`）；已删除 `@ConditionalOnDownloadCodeStorage`/`DownloadCodeStorageCondition`，改为 `@ConditionalOnProperty` 条件装配
+- **实体与 Mapper**：`shared-pojo` 的 `com.tbs.shared.pojo.entity.oss.OssDownloadCodeEntity`（flag 逻辑删除，`code` 为普通索引 `idx_code`）与 `shared-api` 的 `com.tbs.shared.mapper.oss.OssDownloadCodeMapper`
 - **i18n**：`oss.*`（含 `oss.download.code.*`）与 `data.handle.*` 文案迁入 `messages-system(.properties/_en_US.properties)`，常量见 `com.tbs.app.constant.FileProcessI18nConstant`；对应 HTTP 接入层（Controller）保留在 app 模块
 
 父 POM `com.tbs:system`（`packaging=pom`）统一引入 `shared-api`、`shared-pojo`、`cache-api`。
@@ -91,6 +91,7 @@ tbs:
 - 用户名/密码格式校验受**功能开关**控制（见下），校验失败抛 `USER_INPUT_ERROR` 级 i18n 异常；
 - 用户名重复校验、状态合法性校验（`EnumUtil.isValidCode`）；
 - 密码或状态变更时调用 `AuthUtil.notifyUserAuthStatusChanged` 通知认证态刷新；
+- 用户状态操作按当前状态解析：锁定态（`LOCKED`）执行解锁、禁用态（`DISABLED`）执行启用，均调用激活逻辑；状态变更写入数据库后统一在事务提交后失效主键缓存；
 - **内置数据权限**：`useDataScope()=true`，`inUseDataScope` 置 `DataPermissionIntercepter` 开关；
 - 三级缓存（`@Cacheable` + `@ExpireOn`）：`SYSTEM_USER`（5 分钟）、`USER_NAME_TO_ID` / `USER_NAME_ID_MAP`（15 分钟），写/删路径主动 evict。
 
@@ -158,9 +159,9 @@ tbs:
 
 | 服务 | 能力 |
 |------|------|
-| `IAppVersionService` | 版本 CRUD + 状态流转：`DRAFT(0) → PENDING(2) → RELEASE(1) → OFFLINE(-1) → ARCHIVED(-3)`，`RELEASE` 可 `rollback` 至 `ROLLED_BACK(-2)`；`queryLatestReleased(appKey, platform)`（仅已发布正式版，历史 NULL 视为正式版）、`listAppKeys()` |
+| `IAppVersionService` | 版本 CRUD + 状态流转：`DRAFT(0) → PENDING(2) → RELEASE(1) → OFFLINE(-1) → ARCHIVED(-3)`，`RELEASE` 可 `rollback`（已废弃）/`rollbackAndRestore`（回滚并恢复最近旧版本）至 `ROLLED_BACK(-2)`；`cloneVersion(sourceId, override, copyPackages)` 复制新建（OSS 安装包复制到独立 key，失败补偿清理）；版本号写入加分布式锁并校验重复；状态流转提交后失效主键缓存；`queryLatestReleased(appKey, platform)`（仅已发布正式版，历史 NULL 视为正式版）、`listAppKeys()` |
 | `IAppPackageService` | 安装包登记（`listByVersionId`），文件实体由 OSS 承担，本服务仅持存储坐标/下载地址 |
-| `IAppVersionCompatibilityPolicyService` | 跨应用版本兼容策略：`enablePolicy` / `disablePolicy` / `evaluateCompatibility(appKey, platform, currentVersionCode)`（先比对最新已发布版本，再匹配以该应用为目标的启用策略，取最高强制程度作为动作：强制更新/推荐更新/仅提示） |
+| `IAppVersionCompatibilityPolicyService` | 跨应用版本兼容策略：`enablePolicy` / `disablePolicy` / `evaluateCompatibility(appKey, platform, currentVersionCode)`（先比对最新已发布版本，再匹配以该应用为目标的启用策略，取最高强制程度作为动作：强制更新/推荐更新/仅提示；同时返回当前版本废弃状态与预发布版本提示 `prereleaseUpdate`） |
 
 ### 7. 泛化 API（IGenericApiService）
 
@@ -222,7 +223,7 @@ List<SystemFeatureFlagVO> all = featureFlagService.listAllSystemFeatureFlags();
 
 实现继承 `AbstractLogicDeleteFullFeatureServiceTemplate`（逻辑删除 `flag` + 业务状态 `enabled` 双字段），审计复用 `DefaultAuditService`。`replaceByEvent` 按触发器ID或动作ID做增量合并：已存在的更新条件规则、参数、顺序与启停，新增的插入，未出现在入参中的逻辑删除；空集合即清空该事件的全部配置。运行期查询 `listEnabled` 只返回 `enabled=1` 且未删除并按 `sortOrder` 升序的绑定。
 
-保存校验分别在 `insertNew`（全量）与 `compareAndUpdateValue`（增量）执行：必填字段、编码长度、同事件下触发器/动作重复、顺序与启停取值范围；动作绑定的 `paramJson` 必须是 `List<ParamValue>` 的合法 JSON 数组。对应实体、Criteria 与 Mapper 位于 `shared-pojo`/`shared-api` 的 `event` 子包，表结构见 `etc/sql_file/sys_event_subscription.sql` 与 `sys_event_action.sql`。
+保存校验分别在 `handleInsertBeforeCommit`（全量）与 `compareAndUpdateValue`（增量）执行：必填字段、编码长度、同事件下触发器/动作重复、顺序与启停取值范围；动作绑定的 `paramJson` 必须是 `List<ParamValue>` 的合法 JSON 数组。对应实体、Criteria 与 Mapper 位于 `shared-pojo`/`shared-api` 的 `event` 子包，表结构见 `etc/sql_file/sys_event_subscription.sql` 与 `sys_event_action.sql`。
 
 ## 配置说明
 
@@ -300,9 +301,9 @@ tbs:
 @Service
 public class CustomUserService extends SimpleSystemUserServiceImpl {
     @Override
-    protected SystemUserEntity insertNew(SystemUserEntity entity) {
+    protected SystemUserEntity handleInsertBeforeCommit(SystemUserEntity entity) {
         // 复用父类校验与加密，追加自定义逻辑
-        return super.insertNew(entity);
+        return super.handleInsertBeforeCommit(entity);
     }
 }
 ```

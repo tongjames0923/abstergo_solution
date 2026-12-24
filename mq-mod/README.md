@@ -160,7 +160,9 @@ v2 摆脱厂商消息转换器（如 Spring AMQP `SerializerMessageConverter`）
 
 DB 版记录器已由 `mq-mod/mq-db` 提供：`com.tbs.mq.db.DbMqRecorder`（记录器ID 10003），主记录表 `mq_message_record`、消费台账表 `mq_consume_record`、发送记录流水表 `mq_send_record`（insert-only，仅 messageId + 状态）；记录会话 `commit` 通过 `TransactionUtil` 开启 Spring 本地事务一次性提交登记操作，`rollback` 丢弃未提交操作；payload/headers 采用 JDK 序列化 + Base64 文本落库，异常转字符串摘要。发送记录走本地缓冲批量刷库（满 500 条由记录器触发，未满批由 `IBackgroundJob` 实现 `MqSendFlushBackgroundJob` 外部调度触发批量插入，批失败降级逐条；进程崩溃可能丢失未刷出记录，发送记录仅作留痕、核心可靠性在消费侧），`getSend` 先倒序查缓冲再按主键倒序回查最新流水。使用方式：宿主引入 `mq-db` 依赖即自动装配（无需开关配置），把 `com.tbs.mq.db.entity` 加入 `jkit.sql.auto.packages`（或执行 `etc/sql_file/mq_record.sql` 建表），上下文 `getRecorderId()` 声明 10003 即可；按约定不提供管理/列表/扫描查询接口。
 
-`mq-db` 同时自动装配 `MqSendFlushBackgroundJob`：以 `@DubboService(group = "mqSendFlush")` 导出为 `IBackgroundJob`（实现类 `com.tbs.mq.db.config.MqSendFlushBackgroundJob`，`name()="mqSendFlush"`），其 `getMeta()` 返回实例级 `business = mqSendFlush.<实例标识>`，实例标识由 `MqInstanceIdUtil.resolve(env)` 按「应用名 + 主机标识 + 端口」自动生成（主机依次取 `HOSTNAME` / `COMPUTERNAME` / `spring.cloud.client.ip-address` / 本机主机名；端口依次取 `server.port` / `dubbo.protocol.port` / 进程号；非法字符替换为 `_`），`@PreDestroy` 时兜底刷尽缓冲。集中调度器（`RunningBackGroundExecutor`）经注册中心按实例发现后逐台调用，横向扩容新实例自动获得新实例标识并被纳入批量触发，无需修改任何 Dubbo group 或任务名配置；该任务与业务服务的日志刷库任务（`LoggingServiceConfig#logFlushJob`，group=`logFlush`）互不冲突。
+`mq-db` 同时自动装配 `MqSendFlushBackgroundJob`：以 `@DubboService(group = "mqSendFlush")` 导出为 `IBackgroundJob`（实现类 `com.tbs.mq.db.config.MqSendFlushBackgroundJob`，`name()="mqSendFlush"`），其 `getMeta()` 返回实例级 `business = mqSendFlush.<nodeId>`，`nodeId` 统一来自框架级 `DistributedIdentityProperty`（`tbs.node-id`，默认按「应用名 + 主机标识 + 端口」自动生成；主机依次取 `HOSTNAME` / `COMPUTERNAME` / `spring.cloud.client.ip-address` / 本机主机名，端口依次取 `server.port` / `dubbo.protocol.port` / 进程号，非法字符替换为 `_`），`@PreDestroy` 时兜底刷尽缓冲。集中调度器（`RunningBackGroundExecutor`）经注册中心按实例发现后逐台调用，横向扩容新实例自动获得新实例标识并被纳入批量触发，无需修改任何 Dubbo group 或任务名配置；该任务与业务服务的日志刷库任务（`LoggingServiceConfig#logFlushJob`，group=`logFlush`）互不冲突。
+
+`mq-db` 还自动装配 `MqRecordCleanBackgroundJob`（`@DubboService(group = "mqRecordClean")`，`name()="mqRecordClean"`，`business = mqRecordClean.<nodeId>`），在 `execute()` 内按 `tbs.mq.clean.clean-interval-millis`（默认 1 天，非正数按 1 天）自行节流并驱动容器内全部 `IMqRecorder.clean(availableTime)`；`availableTime` 优先取 `tbs.mq.clean.available-time`，否则按 `tbs.mq.clean.retention-days`（默认 7 天）计算。内存/DB 已实现清理（DB 发送流水整表删除），`RedisMqRecorder` 当前未覆写 `clean()`（走空实现，依赖 TTL/归档键过期）。
 
 ## 快速开始
 
@@ -288,7 +290,7 @@ mq-mod/
 └── mq-api/                                    # v2 契约层（com.tbs.mq，零厂商依赖）
     └── src/main/java/com/tbs/mq/
         ├── constants/                 MqHeaderConstants（消息头约定）
-        ├── util/                      MqInstanceIdUtil（后台任务实例标识：应用名.主机.端口）
+        ├── util/                      MqInstanceIdUtil（已 @Deprecated，委托 DistributedIdentityUtil；实例标识统一取 tbs.node-id）
         └── v2/
             ├── core/                  IMqContext / AbstractMqContext（门面 + 处理线程）
             │                          IMqMessageReceiver / AbstractMqMessageReceiver（接收段）

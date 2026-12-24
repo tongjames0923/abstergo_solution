@@ -153,6 +153,8 @@ public IUserNamePasswordValidator userValidator() {
 
 ### 基于模板构建业务服务（以逻辑删除为例）
 
+> 模板类位于 `com.tbs:service-template` 模块，业务模块需依赖 `service-template`（`shared` 自身仅保留实体/Mapper/校验/常量）。
+
 ```java
 @Service
 public class DemoService
@@ -176,15 +178,15 @@ public class DemoService
     }
 
     @Override
-    protected DemoEntity insertNew(DemoEntity entity) {
-        getMapper().insertSelective(entity);
-        return entity;
+    protected DemoEntity handleInsertBeforeCommit(DemoEntity entity) {
+        // 入库前校验/默认值处理；模板在事务内完成审计、插入与提交后缓存处理
+        return super.handleInsertBeforeCommit(entity);
     }
 
     @Override
-    protected List<DemoEntity> updateBy(DemoEntity entity) {
-        getMapper().updateByPrimaryKeySelective(entity);
-        return List.of(entity);
+    protected DemoEntity handleUpdateBeforeCommit(DemoEntity entity) {
+        // 合并旧值之后、提交更新之前的校验/默认值处理
+        return super.handleUpdateBeforeCommit(entity);
     }
 
     @Override

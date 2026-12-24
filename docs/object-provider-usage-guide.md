@@ -131,7 +131,7 @@ public class RegionalPriceServiceImpl implements IPriceService {
 1. **两边的值要完全一致**，否则它们只是两个不同坐标的实例，互相兜不了底；
 2. 本地不实现 `IRouteMeta` → 坐标为 `null`，只要 `@RoutingRef` 里写了 `business` 就永远不命中；
 3. 远端实例实现 `IRouteMeta` 时，每次枚举会对该实例调用一次 `getMeta()` RPC，返回的非空 `business/version/classFullName` 会覆盖 URL 坐标；普通接口通常依赖 URL 的 `group/version` 即可（`getMeta()` 保持默认空坐标也不影响），不会丧失按坐标路由能力；
-4. 需要**逐实例区分/批量触发**的任务（如 `IBackgroundJob` 的本地缓冲刷库），应在远端 `getMeta()` 返回实例级唯一 `business`（如 `任务名.应用名.主机.端口`，可复用 `MqInstanceIdUtil`），这样注册中心枚举每个提供者并读取自述坐标后，集中调度器才能按 `name()` + `business` 区分各实例副本。
+4. 需要**逐实例区分/批量触发**的任务（如 `IBackgroundJob` 的本地缓冲刷库），应在远端 `getMeta()` 返回实例级唯一 `business`（如 `任务名.<nodeId>`，nodeId 统一来自框架级 `tbs.node-id` / `DistributedIdentityProperty`，默认按应用名+主机+端口生成），这样注册中心枚举每个提供者并读取自述坐标后，集中调度器才能按 `name()` + `business` 区分各实例副本。
 
 ---
 

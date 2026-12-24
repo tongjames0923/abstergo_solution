@@ -51,9 +51,9 @@ public interface IPublishResult {
 	 * 因为此时本节点并不存在对应的发布者 Bean
 	 *
 	 * @return 本地发布者实例，跨节点事件或身份非发布者时返回null
-	 * @deprecated 身份字段已可纯数据获取，请改用 {@link #getPublisherIdentity()} 或 {@link #getPublisherId()}
+	 * @deprecated 自 1.8 起废弃，计划在下个大版本移除。身份字段已可纯数据获取，请改用 {@link #getPublisherIdentity()} 或 {@link #getPublisherId()}
 	 */
-	@Deprecated
+	@Deprecated(since = "1.8", forRemoval = true)
 	default IPublisher getPublisher() {
 		IPublisherIdentity identity = getPublisherIdentity();
 		return identity instanceof IPublisher publisher ? publisher : null;
