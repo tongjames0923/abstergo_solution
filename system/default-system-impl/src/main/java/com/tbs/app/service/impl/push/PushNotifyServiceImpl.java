@@ -4,16 +4,15 @@ import com.tbs.app.constant.SystemI18nConstant;
 import com.tbs.app.enums.PushMessageOperationTypeEnum;
 import com.tbs.app.form.PushMessageOperateForm;
 import com.tbs.app.form.PushMessageQueryForm;
+import com.tbs.app.form.PushMessageSentQueryForm;
 import com.tbs.app.form.PushNotifySendForm;
 import com.tbs.app.service.push.INotifyReceiverResolver;
 import com.tbs.app.service.push.IPushMessageInterceptor;
 import com.tbs.app.service.push.IPushNotifyService;
 import com.tbs.app.service.user.ISystemUserService;
-import com.tbs.app.vo.PushMessageChainVO;
-import com.tbs.app.vo.PushMessagePageVO;
-import com.tbs.app.vo.PushNotifyMessageVO;
-import com.tbs.app.vo.PushSendResultVO;
+import com.tbs.app.vo.*;
 import com.tbs.broadcast.publisher.IPublisher;
+import com.tbs.common.data.PageVO;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.error.ErrorLevelEnum;
 import com.tbs.common.util.base.CollUtil;
@@ -23,9 +22,11 @@ import com.tbs.push.api.transport.IPushEndpoint;
 import com.tbs.shared.mapper.push.PushMessageMapper;
 import com.tbs.shared.mapper.push.PushMessageOperationLogMapper;
 import com.tbs.shared.mapper.push.PushMessageReceiverMapper;
+import com.tbs.shared.pojo.entity.SystemUserEntity;
 import com.tbs.shared.pojo.entity.push.PushMessageEntity;
 import com.tbs.shared.pojo.entity.push.PushMessageOperationLogEntity;
 import com.tbs.shared.pojo.entity.push.PushMessageReceiverEntity;
+import com.tbs.sql.dsl.IWhereClause;
 import com.tbs.sql.service.QueryEngine;
 import com.tbs.sql.util.TransactionUtil;
 import com.tbs.web.security.util.AuthUtil;
@@ -315,6 +316,37 @@ public class PushNotifyServiceImpl implements IPushNotifyService {
     }
 
     /**
+     * 分页查询已发送消息列表
+     * <p>
+     * 面向管理端发送记录：按消息创建时间倒序分页返回全部持久化消息，含投递接收人数；
+     * 可按消息类型精确筛选、按标题关键字模糊筛选。
+     * </p>
+     *
+     * @param form 查询表单（pageNum/pageSize/msgType/keyword）
+     * @return 已发送消息分页结果
+     */
+    @Override
+    public PageVO<PushSentMessageVO> querySentMessages(PushMessageSentQueryForm form) {
+        PushMessageSentQueryForm query = form == null ? new PushMessageSentQueryForm() : form;
+        int pageNum = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int pageSize = resolvePageLimit(query.getPageSize());
+        String msgType = trimToNull(query.getMsgType());
+        String keyword = trimToNull(query.getKeyword());
+
+        long total = buildSentQueryWhere(msgType, keyword).pour().count();
+        var builder = QueryEngine.getEntityQueryWrapper(PushMessageEntity.class).query();
+        applySentQueryFilters(builder.where(), msgType, keyword).pour();
+        builder.getOrderSupport()
+            .ifPresent(order -> order.orderByDesc(PushMessageEntity::getCreateTime)
+                .orderByDesc(PushMessageEntity::getId));
+        builder.getPageLimitSupport().ifPresentOrElse(pageLimit -> pageLimit.pageOf((long)pageNum, (long)pageSize),
+            () -> log.warn("数据库未支持分页，将全局查询已发送消息列表"));
+        List<PushSentMessageVO> rows = builder.fetch().stream().map(this::toSentMessageVO)
+            .collect(Collectors.toList());
+        return new PageVO<PushSentMessageVO>().setTotal((int)total).setData(rows);
+    }
+
+    /**
      * 查询单消息全链路（SEND 事件 + 投递关系 + 处理事件拼图）
      *
      * @param messageId 消息ID
@@ -330,19 +362,140 @@ public class PushNotifyServiceImpl implements IPushNotifyService {
         List<PushMessageOperationLogEntity> logs =
             QueryEngine.getEntityQueryWrapper(PushMessageOperationLogEntity.class).query().where()
                 .equal(PushMessageOperationLogEntity::getMessageId, messageId).pour().fetch();
-        List<PushMessageReceiverEntity> relations =
-            QueryEngine.getEntityQueryWrapper(PushMessageReceiverEntity.class).query().where()
-                .equal(PushMessageReceiverEntity::getMessageId, messageId).pour().fetch();
+        var relationBuilder = QueryEngine.getEntityQueryWrapper(PushMessageReceiverEntity.class).query();
+        relationBuilder.where().equal(PushMessageReceiverEntity::getMessageId, messageId).pour();
+        relationBuilder.getOrderSupport()
+            .ifPresent(order -> order.orderByAsc(PushMessageReceiverEntity::getId));
+        List<PushMessageReceiverEntity> relations = relationBuilder.fetch();
         PushMessageChainVO chain = new PushMessageChainVO();
         chain.setMessage(toMessageVO(message, null, null));
         chain.setSendEvent(
             logs.stream().filter(l -> PushMessageOperationTypeEnum.SEND.getValue().equals(l.getOpType())).findFirst()
                 .map(this::toOperationVO).orElse(null));
         chain.setReceivers(relations.stream().map(PushMessageReceiverEntity::getReceiver).collect(Collectors.toList()));
+        chain.setReceiverDetails(buildReceiverDetails(relations, logs));
         chain.setOperations(
             logs.stream().filter(l -> !PushMessageOperationTypeEnum.SEND.getValue().equals(l.getOpType()))
                 .map(this::toOperationVO).collect(Collectors.toList()));
         return chain;
+    }
+
+    /**
+     * 构造已发送消息列表行视图（含投递接收人数）
+     *
+     * @param entity 消息实体
+     * @return 列表行视图
+     */
+    private PushSentMessageVO toSentMessageVO(PushMessageEntity entity) {
+        Integer receiverCount = QueryEngine.getEntityQueryWrapper(PushMessageReceiverEntity.class).query().where()
+            .equal(PushMessageReceiverEntity::getMessageId, entity.getId()).pour().count();
+        PushSentMessageVO vo = new PushSentMessageVO();
+        vo.setMessageId(entity.getId());
+        vo.setTopic(entity.getTopic());
+        vo.setMsgType(entity.getMsgType());
+        vo.setTitle(entity.getTitle());
+        vo.setContent(entity.getContent());
+        vo.setPriority(entity.getPriority());
+        vo.setSender(entity.getSender());
+        vo.setUrl(entity.getUrl());
+        vo.setCreateTime(entity.getCreateTime());
+        vo.setReceiverCount(receiverCount == null ? 0 : receiverCount);
+        return vo;
+    }
+
+    /**
+     * 构造已发送消息筛选条件
+     *
+     * @param msgType 消息类型（可选）
+     * @param keyword 标题关键字（可选）
+     * @return 已附加筛选条件的 where 构建器
+     */
+    private IWhereClause<PushMessageEntity> buildSentQueryWhere(String msgType, String keyword) {
+        var builder = QueryEngine.getEntityQueryWrapper(PushMessageEntity.class).query();
+        return applySentQueryFilters(builder.where(), msgType, keyword);
+    }
+
+    /**
+     * 向 where 构建器追加已发送消息筛选条件
+     *
+     * @param where   where 构建器
+     * @param msgType 消息类型（可选）
+     * @param keyword 标题关键字（可选）
+     * @return 当前 where 构建器
+     */
+    private IWhereClause<PushMessageEntity> applySentQueryFilters(IWhereClause<PushMessageEntity> where,
+        String msgType, String keyword) {
+        if (msgType != null) {
+            where.equal(PushMessageEntity::getMsgType, msgType);
+        }
+        if (keyword != null) {
+            where.like(PushMessageEntity::getTitle, keyword);
+        }
+        return where;
+    }
+
+    /**
+     * 构造接收人明细列表（用户展示信息 + 逐人已读状态）
+     *
+     * @param relations 投递关系行
+     * @param logs      操作日志
+     * @return 接收人明细列表
+     */
+    private List<PushMessageChainVO.ReceiverVO> buildReceiverDetails(List<PushMessageReceiverEntity> relations,
+        List<PushMessageOperationLogEntity> logs) {
+        List<PushMessageChainVO.ReceiverVO> details = new ArrayList<>();
+        if (CollUtil.isEmpty(relations)) {
+            return details;
+        }
+        List<Long> receiverIds =
+            relations.stream().map(PushMessageReceiverEntity::getReceiver).filter(Objects::nonNull).distinct()
+                .collect(Collectors.toList());
+        Map<Long, SystemUserEntity> userMap = new HashMap<>();
+        try {
+            List<SystemUserEntity> users = systemUserService.queryByIds(receiverIds);
+            if (CollUtil.isNotEmpty(users)) {
+                for (SystemUserEntity user : users) {
+                    if (user != null && user.getId() != null) {
+                        userMap.put(user.getId(), user);
+                    }
+                }
+            }
+        } catch (Exception error) {
+            log.warn("全链路接收人用户信息解析失败, receiverCount={}", receiverIds.size(), error);
+        }
+        Map<Long, Date> readTimes = new HashMap<>();
+        for (PushMessageOperationLogEntity logEntity : logs) {
+            if (!PushMessageOperationTypeEnum.READ.getValue().equals(logEntity.getOpType()) ||
+                logEntity.getOperator() == null || logEntity.getOpTime() == null) {
+                continue;
+            }
+            Date current = readTimes.get(logEntity.getOperator());
+            if (current == null || logEntity.getOpTime().before(current)) {
+                readTimes.put(logEntity.getOperator(), logEntity.getOpTime());
+            }
+        }
+        for (PushMessageReceiverEntity relation : relations) {
+            Long receiverId = relation.getReceiver();
+            SystemUserEntity user = receiverId == null ? null : userMap.get(receiverId);
+            Date readTime = receiverId == null ? null : readTimes.get(receiverId);
+            details.add(new PushMessageChainVO.ReceiverVO(receiverId, user == null ? null : user.getUserName(),
+                user == null ? null : user.getNickName(), readTime != null, readTime));
+        }
+        return details;
+    }
+
+    /**
+     * 去除空白后为空则返回 null
+     *
+     * @param value 原始字符串
+     * @return 去空白后的字符串或 null
+     */
+    private String trimToNull(String value) {
+        if (StrUtil.isEmpty(value)) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**

@@ -6,7 +6,6 @@ import com.tbs.mq.v2.core.AbstractMqContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -29,7 +28,7 @@ import java.util.List;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class AbstractRabbitMqContext<T extends Serializable> extends AbstractMqContext<Message, T> {
+public abstract class AbstractRabbitMqContext<T> extends AbstractMqContext<Message, T> {
 
     /**
      * 当前投递线程绑定的通道，供同线程内的 ack/nak 取用

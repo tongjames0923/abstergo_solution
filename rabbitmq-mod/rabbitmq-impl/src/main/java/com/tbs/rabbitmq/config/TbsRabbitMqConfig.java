@@ -1,21 +1,16 @@
 package com.tbs.rabbitmq.config;
 
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.amqp.support.converter.MessageConverter;
-import org.springframework.amqp.support.converter.SerializerMessageConverter;
 import org.springframework.boot.autoconfigure.amqp.RabbitProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import jakarta.annotation.Resource;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * TBS RabbitMQ配置类
@@ -32,11 +27,6 @@ public class TbsRabbitMqConfig {
 
     @Resource
     private RabbitProperties rabbitProperties;
-
-    /**
-     * 允许反序列化的类名前缀列表
-     */
-    private static final List<String> TRUSTED_PACKAGES = Arrays.asList("*");
 
     /**
      * 创建RabbitMQ连接工厂
@@ -83,14 +73,12 @@ public class TbsRabbitMqConfig {
      * 创建RabbitTemplate用于发送消息
      *
      * @param connectionFactory 连接工厂
-     * @param messageConverter  消息转换器
      * @return RabbitTemplate实例
      */
     @Bean
     @ConditionalOnMissingBean(RabbitTemplate.class)
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter messageConverter) {
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
-        template.setMessageConverter(messageConverter);
         template.setConfirmCallback((correlationData, ack, cause) -> {
             if (!ack) {
                 log.error("RabbitMQ消息发送失败: {}", cause);
@@ -109,24 +97,6 @@ public class TbsRabbitMqConfig {
     @ConditionalOnMissingBean(AmqpAdmin.class)
     public AmqpAdmin amqpAdmin(ConnectionFactory connectionFactory) {
         return new RabbitAdmin(connectionFactory);
-    }
-
-    /**
-     * 创建序列化消息转换器
-     * <p>
-     * 配置允许反序列化的类名模式，解决Spring AMQP 2.4+的反序列化安全限制。
-     * 容器中已存在MessageConverter时不重复注册。
-     * </p>
-     *
-     * @return SerializerMessageConverter实例
-     */
-    @Bean
-    @ConditionalOnMissingBean(MessageConverter.class)
-    public MessageConverter jsonMessageConverter() {
-        SerializerMessageConverter converter = new SerializerMessageConverter();
-        converter.setAllowedListPatterns(TRUSTED_PACKAGES);
-        log.info("RabbitMQ消息转换器已配置，允许反序列化的包: {}", TRUSTED_PACKAGES);
-        return converter;
     }
 
 }

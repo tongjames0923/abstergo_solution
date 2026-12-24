@@ -13,7 +13,6 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.rabbit.listener.api.ChannelAwareBatchMessageListener;
 
-import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
 
@@ -44,7 +43,7 @@ import java.util.List;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class RabbitMqContext<T extends Serializable> extends AbstractRabbitMqContext<T>
+public abstract class RabbitMqContext<T> extends AbstractRabbitMqContext<T>
     implements ChannelAwareBatchMessageListener {
 
     @Resource

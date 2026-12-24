@@ -1,11 +1,11 @@
-import { sendNotify } from '@/api/push-message'
-import { MESSAGE_TYPES, PRIORITIES, TOPIC_BROADCAST, TOPIC_USER_NAME_PREFIX } from '@/push/push-message'
+import {sendNotify} from '@/api/push-message'
+import {MESSAGE_TYPES, PRIORITIES, TOPIC_BROADCAST, TOPIC_USER_NAME_PREFIX} from '@/push/push-message'
 
 /**
  * 系统通知发布封装层（可复用基础工具）
  * <p>
  * 面向管理侧的通知发布能力收敛：表单结构化校验、新链路 notify 接口（/private/push/message/notify）
- * 提交、按发布范围（全体广播 topic / 逐用户精确 topic）投递与结果汇总、本地发布历史存取。
+ * 提交、按发布范围（全体广播 topic / 逐用户精确 topic）投递与结果汇总、已发送记录行规范化。
  * 接收人不随表单传递，由后端 TopicPrefixNotifyReceiverResolver 按 topic 前缀查询用户表解析：
  * global.broadcast → 全体激活用户；user.name.{userName} → 按用户名精确匹配。
  * 本模块不依赖任何 Vue 组件与 UI 库，可被任意模块直接调用；
@@ -26,12 +26,6 @@ export const NOTIFY_FORM_LIMITS = {
    */
   content: 500
 }
-
-/**
- * 发布历史 localStorage 键与容量上限
- */
-const HISTORY_KEY = 'PUSH_NOTIFY_HISTORY'
-const HISTORY_LIMIT = 50
 
 /**
  * 表单结构化校验（不抛异常，返回结构化结果，文案由调用方映射 i18n）
@@ -82,19 +76,66 @@ export function validateNotifyForm(form) {
 }
 
 /**
+ * 解析后端消息时间为毫秒时间戳
+ *
+ * @param {*} value 后端返回的时间值（数字时间戳或日期字符串）
+ * @returns {number} 毫秒时间戳，解析失败回退当前时间
+ */
+function parseMessageTime(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value
+  }
+  if (typeof value === 'string' && value) {
+    let parsed = new Date(value).getTime()
+    if (Number.isNaN(parsed)) {
+      parsed = new Date(value.replace(/-/g, '/')).getTime()
+    }
+    if (!Number.isNaN(parsed)) {
+      return parsed
+    }
+  }
+  return Date.now()
+}
+
+/**
+ * 将后端已发送消息行规范化为页面视图对象
+ *
+ * @param {Object} row 后端 PushSentMessageVO
+ * @returns {Object|null} 规范化后的消息行，非法行返回 null
+ */
+export function normalizeSentMessage(row) {
+  if (!row || row.messageId == null) {
+    return null
+  }
+  const receiverCount = Number(row.receiverCount)
+  return {
+    id: String(row.messageId),
+    messageId: String(row.messageId),
+    topic: row.topic || '',
+    type: row.msgType || '',
+    title: row.title || '',
+    content: row.content || '',
+    priority: Object.values(PRIORITIES).includes(row.priority) ? row.priority : PRIORITIES.NORMAL,
+    sender: row.sender || '',
+    url: row.url || '',
+    timestamp: parseMessageTime(row.createTime),
+    receiverCount: Number.isFinite(receiverCount) && receiverCount > 0 ? Math.floor(receiverCount) : 0
+  }
+}
+
+/**
  * 发布系统通知（新链路 notify 接口）
  * <p>
  * 全体范围走 global.broadcast topic 单次提交；指定用户逐人 user.name.{userName} topic 提交
  * （任一条失败不中断其余投递）。接收人由后端按 topic 前缀查询用户表解析并 fan-out + 发信令，
  * HTTP 请求成功不等于送达——每个目标的真实送达规模以后端返回的 receiverCount 为准：
  * receiverCount=0 表示该目标未解析到任何接收人（如用户名不存在），计入失败目标。
- * 发布完成后写入本地发布历史（delivered=解析到的接收人总数，failed=未解析到接收人的目标数）。
  * 网络异常被捕获并归入该条投递的失败结果，不向上抛出。
  * </p>
  *
  * @param {Object} form 通知表单 { title, content, type, priority, url?, scope, users? }
  * @returns {Promise<Object>} { ok, summary: {total, delivered, failed, receivers},
- *          results: Array<{target, topic, ok, receiverCount, messageId?, error?}>, record, validation? }
+ *          results: Array<{target, topic, ok, receiverCount, messageId?, error?}>, validation? }
  */
 export async function publishNotify(form) {
   const check = validateNotifyForm(form)
@@ -103,7 +144,6 @@ export async function publishNotify(form) {
       ok: false,
       summary: { total: 0, delivered: 0, failed: 0, receivers: 0 },
       results: [],
-      record: null,
       validation: check
     }
   }
@@ -123,7 +163,6 @@ export async function publishNotify(form) {
       .filter(item => typeof item === 'string' && item.trim())
       .map(username => ({ target: username.trim(), topic: TOPIC_USER_NAME_PREFIX + username.trim() }))
 
-  const publishedAt = Date.now()
   const settled = await Promise.all(plan.map(async item => {
     try {
       const result = await sendNotify(Object.assign({}, baseForm, { topic: item.topic }))
@@ -145,79 +184,6 @@ export async function publishNotify(form) {
   const failed = settled.length - delivered
   const receivers = settled.reduce((sum, item) => sum + item.receiverCount, 0)
   const summary = { total: settled.length, delivered, failed, receivers }
-  const okResult = settled.find(item => item.ok && item.messageId != null)
 
-  const record = {
-    id: okResult ? String(okResult.messageId) : null,
-    title: form.title,
-    type: form.type,
-    priority: form.priority,
-    scope: form.scope,
-    targets: settled.map(item => item.target),
-    publishedAt,
-    delivered: receivers,
-    failed
-  }
-  addHistoryRecord(record)
-
-  return { ok: failed === 0, summary, results: settled, record }
-}
-
-/**
- * 读取本地发布历史（新记录在前）
- *
- * @returns {Array<Object>} 历史记录数组，读写异常时返回空数组
- */
-export function getPublishHistory() {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY)
-    const list = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list : []
-  } catch (e) {
-    console.warn('[push-admin] 发布历史读取失败', e)
-    return []
-  }
-}
-
-/**
- * 追加一条发布历史（新记录置顶，超上限滚动淘汰最旧记录）
- *
- * @param {Object} record 发布记录（由 publishNotify 组装）
- */
-export function addHistoryRecord(record) {
-  try {
-    const list = getPublishHistory()
-    list.unshift(record)
-    if (list.length > HISTORY_LIMIT) {
-      list.length = HISTORY_LIMIT
-    }
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list))
-  } catch (e) {
-    console.warn('[push-admin] 发布历史写入失败', e)
-  }
-}
-
-/**
- * 删除单条发布历史
- *
- * @param {string} id 记录标识（消息 id）
- */
-export function removeHistoryRecord(id) {
-  try {
-    const list = getPublishHistory().filter(item => item.id !== id)
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list))
-  } catch (e) {
-    console.warn('[push-admin] 发布历史删除失败', e)
-  }
-}
-
-/**
- * 清空全部发布历史
- */
-export function clearHistory() {
-  try {
-    localStorage.removeItem(HISTORY_KEY)
-  } catch (e) {
-    console.warn('[push-admin] 发布历史清空失败', e)
-  }
+  return { ok: failed === 0, summary, results: settled }
 }

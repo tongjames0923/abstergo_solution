@@ -202,6 +202,7 @@ public class ConditionRuleServiceImpl
 
     @Caching(evict = {@CacheEvict(cacheNames = CONDITION_RULE, key = "#id"),
         @CacheEvict(cacheNames = CONDITION_RULE_CODE, allEntries = true)})
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void setEnabled(Long id, boolean enabled) {
         AssertUtil.isTrue(id == null).i18n("condition.rule.id.required").errorLevel(ErrorLevelEnum.USER_INPUT_ERROR)
@@ -211,6 +212,7 @@ public class ConditionRuleServiceImpl
             .throwIt();
         entity.setEnabled(enabled ? ENABLED : DISABLED);
         getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
         log.info("条件规则状态变更, ruleCode={}, enabled={}", entity.getRuleCode(), enabled);
     }
 

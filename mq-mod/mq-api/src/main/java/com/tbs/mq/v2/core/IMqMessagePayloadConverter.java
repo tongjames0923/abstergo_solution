@@ -18,7 +18,7 @@ public interface IMqMessagePayloadConverter {
     /**
      * 消息体格式标识
      * <p>
-     * 与消息头 {@code payloadFormat} 取值一致，作为注册表按格式选择转换器的路由键（如 {@code jdk}）。
+     * 与消息头 {@code payloadFormat} 取值一致，作为注册表按格式选择转换器的路由键（如 {@code json}）。
      * </p>
      *
      * @return 格式标识，不为空
@@ -28,8 +28,8 @@ public interface IMqMessagePayloadConverter {
     /**
      * 序列化产物的 MIME 内容类型（可选声明）
      * <p>
-     * 生产端组装厂商消息时写入 {@code contentType} 属性，供不感知 payloadType 头的旧链路（如厂商转换器兼容分支）
-     * 判定能否反序列化；返回 {@code null} 表示不写入。如 JDK 序列化对应 {@code application/x-java-serialized-object}。
+     * 生产端组装厂商消息时写入 {@code contentType} 属性作为 v2 消息元数据，例如 JSON 对应 {@code application/json}；
+     * 返回 {@code null} 表示不写入。接收端按 {@code payloadFormat} 选择转换器，不再据此做厂商兼容回落。
      * </p>
      *
      * @return 内容类型，默认不声明

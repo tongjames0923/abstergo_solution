@@ -33,7 +33,7 @@ public final class MqHeaderConstants {
     public static final String BUSINESS_ID = "businessId";
 
     /**
-     * 负载格式头：标识消息体 bytes 的序列化格式（如 jdk），消费端据此选择对应的负载转换器；缺失时回落默认格式
+     * 负载格式头：标识消息体 bytes 的序列化格式（如 json），消费端据此选择对应的负载转换器；缺失按系统错误拒绝
      */
     public static final String PAYLOAD_FORMAT = "payloadFormat";
 

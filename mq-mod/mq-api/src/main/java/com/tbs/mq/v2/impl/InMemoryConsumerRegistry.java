@@ -4,7 +4,6 @@ import com.tbs.mq.v2.consume.IConsumerRegistry;
 import com.tbs.mq.v2.consume.IMqConsumer;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +41,7 @@ public class InMemoryConsumerRegistry implements IConsumerRegistry {
      * @param <T>         业务负载类型
      */
     @Override
-    public <T extends Serializable> void register(IMqConsumer<T> consumer, Class<T> messageType) {
+    public <T> void register(IMqConsumer<T> consumer, Class<T> messageType) {
         if (consumer == null || messageType == null) {
             log.debug("[MQ-v2] registry.register skip, null consumer/messageType");
             return;
@@ -60,7 +59,7 @@ public class InMemoryConsumerRegistry implements IConsumerRegistry {
      * @param <T>         业务负载类型
      */
     @Override
-    public <T extends Serializable> void unregister(Class<T> messageType, IMqConsumer<T> consumer) {
+    public <T> void unregister(Class<T> messageType, IMqConsumer<T> consumer) {
         if (messageType == null || consumer == null) {
             log.debug("[MQ-v2] registry.unregister skip, null messageType/consumer");
             return;
@@ -87,7 +86,7 @@ public class InMemoryConsumerRegistry implements IConsumerRegistry {
      */
     @Override
     @SuppressWarnings("unchecked")
-    public <T extends Serializable> List<IMqConsumer<T>> getConsumers(Class<T> payloadType) {
+    public <T> List<IMqConsumer<T>> getConsumers(Class<T> payloadType) {
         List<IMqConsumer<?>> consumers = registry.get(payloadType);
         if (consumers == null) {
             log.debug("[MQ-v2] registry.getConsumers empty, payloadType={}",

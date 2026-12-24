@@ -273,7 +273,7 @@ app:
 | `PrivateDepartmentController` | `/private/department` | 部门成员：`GET avaliable/{userId}`、`POST addEmp/{depId}/{userId}`、`POST delEmp/{depId}/{userId}`、`GET employee/{depId}` |
 | `SystemDataDicController` | `/private/admin/dic` | 数据字典管理：`POST query`、启停字典/字典项、删除、保存（`DicSaveForm`/`DicItemSaveForm`） |
 | `ViewController` | `/private/view` | **动态表单 + 动态路由管理**：表单 CRUD（`GET form/{id}`、`GET listForms`、`POST saveForm`、`DELETE/PUT form`）+ 路由管理（`GET /routes`、`POST /routes/{group}`、`DELETE /routes/{group}`、`GET route-groups`、`POST /routes/refresh`、`GET /routes/{group}/versions`、`POST /routes/{group}/rollback/{versionId}`） |
-| `CacheController` | `/private/cache` | 缓存管理：`GET names`、`POST keys`、`POST get`、`POST evict` |
+| `CacheController` | `/private/cache` | 缓存管理：`GET names`、`POST keys`、`POST get`、`POST evict`、`POST clear`（广播清空全部节点全部缓存） |
 | `OssController` | `/private/oss` | 对象存储：`POST upload`（multipart，最大 1024MB）、`GET upload/progress`（轮询进度）、`GET download`、`GET metadata`、`GET exist`、`GET list`、`GET presigned-url`、`DELETE batch` |
 | `OssDownloadCodeController` | `/private/oss/download-code` | 公开下载码管理（遵循接口设计规范）：`save`（POST，生成，可自定义4~64位Base64码）、`get/{code}`（GET）、`update`（POST，码由请求体承载）、`delete/{code}`（POST）、`query`（POST 分页，`pageNum`/`pageSize` 走 query）、`statistics`（GET）；`PublicOssDownloadCodeController` 提供 `/public/oss/download-code/download?code=` 免认证下载 |
 | `PrivateDataHandleController` | `/private/data` | 数据处理：`GET handler/list`、`GET handler/validate/{handlerId}`、`POST handle/csv/{handlerId}`（CSV 解析→ITableDataHandler） |
@@ -290,7 +290,7 @@ app:
 | `ThirdPartyController` | `/private/admin/third-party` | 第三方应用接出登记 CRUD（继承 `AbstractCrudController`，业务校验下沉服务层） |
 | `GenricInvokeController` | `/private/genric` | 配置驱动的认证泛化调用新入口：`POST /call/{apiId}`、`GET /meta/{apiId}`（参数定义取自 `sys_generic_api_param`） |
 | `PrivateExternalIdentityController` | `/private/external-identity` | 外部身份绑定：`GET /my`、`GET /types`、`POST /self-bind/{identityType}`、`GET /page`、`POST /bind`、解绑 |
-| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
+| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /sent`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
 | `SsePushController` | `/private/push/sse` | SSE 推送通道 HTTP 接入（薄壳，逻辑委托协议层） |
 | `SsePushAuthController` | SSE 连接认证 | 连接建立第一步的认证入口（薄壳，逻辑委托 `PushCredentialService`） |
 
@@ -325,6 +325,7 @@ app:
 | --- | --- |
 | `AppExecutor` | XXL-Job 任务执行器（见[定时任务](#定时任务)） |
 | `CacheListenner` | 缓存键收集器：`onPut`/`onEvict` 等事件把缓存键登记进 `CACHE_INFO_HOLDER` DataHolder（供 `CacheController` 的 keys 查询；经 Redis 持有，多实例共享） |
+| `CacheManageService` | 缓存全局管理：`clearAll` 收集登记名称与本节点已知缓存名称后发布 `CLEAR_ALL` 广播事件，清空全部节点缓存与管理端键登记 |
 | `getter/` | 值获取器集合（见[值获取器](#值获取器动态事件条件来源)）：系统信息/当前用户/日期时间/配置属性/数据持有者变量/请求上下文，供脚本与未来动态事件触发系统作为条件来源 |
 | `event/` | 事件上报与动作执行链路（见[事件订阅与动作编排链路](#事件订阅与动作编排链路)）：`EventReportSupport`、`DbEventSubscriptionRegistry`、`ActionParamInterpolator`、`ActionConfigValidator`，以及 `reporter/` / `action/` / `condition/` 子包实现 |
 | `oss/UploadTaskProgressManager` | 内存上传进度注册表：`register/updateTransferred/markSuccess/markFailed/get`，条目 10 分钟过期自动清理，供前端轮询 `GET /private/oss/upload/progress` |

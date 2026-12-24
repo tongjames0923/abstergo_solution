@@ -103,6 +103,19 @@ public class CacheListenner implements ICacheListenner {
         });
     }
 
+    /**
+     * 清空缓存键登记
+     * <p>
+     * 全局清空缓存时直接清空登记表，避免历史上登记的缓存名称与键残留；
+     * 各节点后续逐缓存派发的 {@code onClear} 会再次移除已不存在的名称，幂等无副作用。
+     * </p>
+     */
+    public void clearAll() {
+        LockUtil.getInstance().lockThen(this, () -> {
+            holder.set(HOLDER_NAME, new HashMap<>(), true);
+        });
+    }
+
     public List<Object> getKeys(String cacheName) {
         ValueWrapper<List<Object>> valueWrapper = ValueWrapper.empty();
         LockUtil.getInstance().lockThen(this, () -> {

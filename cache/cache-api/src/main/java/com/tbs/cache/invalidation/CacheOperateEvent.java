@@ -3,6 +3,7 @@ package com.tbs.cache.invalidation;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.List;
 
 /**
  * 操作缓存事件
@@ -28,6 +29,11 @@ public class CacheOperateEvent implements Serializable {
      * 缓存名称
      */
     private String cacheName;
+
+    /**
+     * 缓存名称集合，CLEAR_ALL 请求携带需要清空的缓存名称
+     */
+    private List<String> cacheNames;
 
     /**
      * 缓存键

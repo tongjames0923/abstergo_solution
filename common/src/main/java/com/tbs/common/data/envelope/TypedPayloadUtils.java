@@ -107,10 +107,68 @@ public final class TypedPayloadUtils {
         ITypedPayloadFormat format = requireFormat();
         Class<?> valueClass = value.getClass();
         ITypedPayloadPolicy policy = getPolicy();
+        if (policy.isExcludedType(valueClass)) {
+            return format.serializePlain(value);
+        }
+        if (value instanceof Collection<?> || value instanceof Map<?, ?>) {
+            String containerType =
+                value instanceof Map<?, ?> ? LinkedHashMap.class.getName() : ArrayList.class.getName();
+            return format.serializeEnvelope(new TypedPayloadEnvelope(containerType, normalizePayload(value)));
+        }
         if (policy.shouldEnvelope(valueClass) || policy.isForcedType(valueClass)) {
             return format.serializeEnvelope(encode(value));
         }
         return format.serializePlain(value);
+    }
+
+    /**
+     * 规范化信封载荷内容：对集合/Map 中的非 final 元素递归包装为类型化信封
+     * <p>
+     * 顶层集合/Map 自身使用稳定容器类型声明信封，元素按策略递归套信封，
+     * 避免无目标类型读取（如 Redis 缓存反序列化）时集合元素退化为 {@link LinkedHashMap}。
+     * </p>
+     *
+     * @param value 载荷内容，可为空
+     * @return 规范化后的载荷内容
+     */
+    public static Object normalizePayload(Object value) {
+        if (value == null || value instanceof TypedPayloadEnvelope) {
+            return value;
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> result = new ArrayList<>(collection.size());
+            for (Object item : collection) {
+                result.add(wrapIfNeeded(item));
+            }
+            return result;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> result = new LinkedHashMap<>();
+            map.forEach((key, item) -> result.put(key, wrapIfNeeded(item)));
+            return result;
+        }
+        return value;
+    }
+
+    /**
+     * 按策略包装单个集合/Map 元素
+     *
+     * @param value 元素内容，可为空
+     * @return 需要类型信息时返回类型化信封，否则返回原值
+     */
+    private static Object wrapIfNeeded(Object value) {
+        if (value == null || value instanceof TypedPayloadEnvelope) {
+            return value;
+        }
+        Class<?> valueClass = value.getClass();
+        if (valueClass.isArray()) {
+            return value;
+        }
+        ITypedPayloadPolicy policy = getPolicy();
+        if (!policy.shouldEnvelope(valueClass) && !policy.isForcedType(valueClass)) {
+            return value;
+        }
+        return new TypedPayloadEnvelope(valueClass.getName(), normalizePayload(value));
     }
 
     /**

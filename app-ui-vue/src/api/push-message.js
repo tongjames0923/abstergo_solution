@@ -118,3 +118,46 @@ export function sendNotify(form) {
     data: form
   }).then(res => res.data || null)
 }
+
+/**
+ * 分页查询已发送消息（管理端发送记录）
+ * <p>
+ * GET /private/push/message/sent，入参为 PushMessageSentQueryForm（pageNum/pageSize/msgType/keyword）；
+ * 按消息创建时间倒序，返回 PageVO { total, data: [PushSentMessageVO] }。
+ * data 行字段：messageId/topic/msgType/title/content/priority/sender/url/createTime/receiverCount。
+ * </p>
+ *
+ * @param {Object} params 查询参数
+ * @param {number} [params.pageNum] 页码（缺省1）
+ * @param {number} [params.pageSize] 每页条数（缺省20，上限100）
+ * @param {string} [params.msgType] 消息类型精确筛选
+ * @param {string} [params.keyword] 标题关键字模糊筛选
+ * @returns {Promise<{total: number, data: Array}>} 分页结果
+ */
+export function querySentMessages(params) {
+  return request({
+    url: '/private/push/message/sent',
+    method: 'get',
+    params
+  }).then(res => res.data || { total: 0, data: [] })
+}
+
+/**
+ * 查询单消息全链路（发送事件 + 投递关系 + 逐人已读明细 + 处理事件）
+ * <p>
+ * GET /private/push/message/chain?messageId=...，业务体为 PushMessageChainVO：
+ * { message, sendEvent, receivers, receiverDetails, operations }。
+ * receiverDetails 每项含 userId/userName/nickName/readFlag/readTime；
+ * messageId 须传字符串形式避免大整数精度丢失。
+ * </p>
+ *
+ * @param {string} messageId 消息ID（字符串）
+ * @returns {Promise<Object|null>} 全链路视图，或请求失败时 null
+ */
+export function fetchMessageChain(messageId) {
+  return request({
+    url: '/private/push/message/chain',
+    method: 'get',
+    params: { messageId }
+  }).then(res => res.data || null)
+}

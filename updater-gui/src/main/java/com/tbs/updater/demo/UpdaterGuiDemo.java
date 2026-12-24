@@ -510,7 +510,7 @@ public class UpdaterGuiDemo extends JFrame {
     private File createNewAppConfig() {
         appendLog("[初始化] 新建应用配置");
 
-        JTextField hostField = new JTextField("192.168.80.32", 20);
+        JTextField hostField = new JTextField("127.0.0.1", 20);
         JTextField portField = new JTextField("8082", 6);
         JTextField appKeyField = new JTextField("", 20);
         JTextField platformField = new JTextField("android", 8);

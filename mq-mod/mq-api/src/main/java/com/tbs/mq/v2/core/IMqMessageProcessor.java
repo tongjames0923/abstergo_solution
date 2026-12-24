@@ -3,7 +3,6 @@ package com.tbs.mq.v2.core;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -16,7 +15,7 @@ import java.util.List;
  * @param <R> 厂商原始消息类型（传输层）
  * @param <T> 业务负载类型
  */
-public interface IMqMessageProcessor<R, T extends Serializable> {
+public interface IMqMessageProcessor<R, T> {
 
     /**
      * 分发并消费消息

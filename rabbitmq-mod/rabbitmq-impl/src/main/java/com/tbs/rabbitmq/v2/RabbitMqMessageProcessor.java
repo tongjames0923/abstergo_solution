@@ -6,7 +6,6 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 
-import java.io.Serializable;
 
 /**
  * RabbitMQ 消息分发器（v2 记录驱动模型 · 分发段的 RabbitMQ 落地）
@@ -24,7 +23,7 @@ import java.io.Serializable;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class RabbitMqMessageProcessor<T extends Serializable> extends AbstractMqMessageProcessor<Message, T> {
+public abstract class RabbitMqMessageProcessor<T> extends AbstractMqMessageProcessor<Message, T> {
 
     /**
      * 消费者注册器，按负载类型路由到对应的 {@code IMqConsumer} 集合

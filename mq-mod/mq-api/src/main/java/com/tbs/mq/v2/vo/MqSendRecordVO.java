@@ -25,7 +25,7 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class MqSendRecordVO<T extends Serializable> implements Serializable {
+public class MqSendRecordVO<T> implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**

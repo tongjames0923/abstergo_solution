@@ -1,8 +1,8 @@
 package com.tbs.redis.config.property;
 
 import lombok.Data;
+import org.redisson.client.codec.Codec;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
  * Redis配置属性类
@@ -28,12 +28,12 @@ public class RedisProperty {
     private boolean enable = false;
 
     /**
-     * Redis值的序列化器类
+     * Redis值的编解码器类
      * <p>
-     * 指定用于Redis值序列化的实现类
+     * 指定用于Redis值编解码的Redisson Codec实现类
      * 默认使用内部类型化序列化 profile 的 TypedPayloadRedisSerializer（非 final 对象自动套类型化信封）
      * </p>
      */
-    private Class<? extends RedisSerializer> valueSerializer = null;
+    private Class<? extends Codec> valueSerializer = null;
 
 }

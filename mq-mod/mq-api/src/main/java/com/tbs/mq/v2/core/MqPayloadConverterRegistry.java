@@ -26,11 +26,6 @@ public class MqPayloadConverterRegistry {
     public static final String JSON_PAYLOAD_FORMAT = "json";
 
     /**
-     * JDK 序列化负载格式：存量消息兼容读取使用
-     */
-    public static final String JDK_PAYLOAD_FORMAT = "jdk";
-
-    /**
      * 默认负载格式：入参未显式声明 payloadFormat 时采用 JSON
      */
     public static final String DEFAULT_PAYLOAD_FORMAT = JSON_PAYLOAD_FORMAT;

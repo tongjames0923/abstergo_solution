@@ -14,9 +14,9 @@ import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -46,7 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * @since 2.0.0
  */
 @Slf4j
-public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T> {
+public class InMemoryMqRecorder<R, T> implements IMqRecorder<R, T> {
 
     /**
      * 缺省作用域桶：当上下文未提供上下文ID时归入此桶，避免以 null 作并发Map键
@@ -115,6 +115,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
             return results;
         }
         Map<String, MqMessageIncomeVO<R, T>> store = mainStoreOf(context);
+        Date now = new Date();
         int created = 0;
         int duplicated = 0;
         for (MqMessageIncomeVO<R, T> vo : messages) {
@@ -133,6 +134,7 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
                 continue;
             }
             String recordKey = messageKey(context, vo.getMessageId());
+            vo.setCreateTime(now);
             boolean isNew = store.putIfAbsent(recordKey, vo) == null;
             if (isNew) {
                 created++;
@@ -484,5 +486,69 @@ public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorde
      */
     private Map<String, Exception> errorStoreOf(IMqContext<R, T> context) {
         return errorStore.computeIfAbsent(scopeKey(context), k -> new ConcurrentHashMap<>());
+    }
+
+    /**
+     * 清理早于 availableTime 的过期记录：主记录、失败留痕、消费台账、发送记录四类一并清理。
+     * <p>
+     * 主记录仅清理终态（PROCESSED/FAILED），RECEIVED 未终态保留（与 Redis/DB 语义一致，避免丢消息）；
+     * 主记录与 errorStore 内层键一致（nodeId#messageId），随主记录过期键同步删除失败留痕，避免孤儿；
+     * 空子表/空列表同步移除，防止 contextId 维度持续膨胀。并发写入采用条件删除，避免误删新数据。
+     * </p>
+     *
+     * @param availableTime 过期分界时间，为空时跳过
+     */
+    @Override
+    public void clean(Date availableTime) {
+        if (availableTime == null) {
+            return;
+        }
+        int cleaned = 0;
+        int processedCode = MqMessageStatusEnum.PROCESSED.getCode();
+        int failedCode = MqMessageStatusEnum.FAILED.getCode();
+        for (Map.Entry<Long, Map<String, MqMessageIncomeVO<R, T>>> scope : mainRecords.entrySet()) {
+            Map<String, MqMessageIncomeVO<R, T>> main = scope.getValue();
+            Map<String, Exception> errors = errorStore.get(scope.getKey());
+            Iterator<Map.Entry<String, MqMessageIncomeVO<R, T>>> it = main.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, MqMessageIncomeVO<R, T>> entry = it.next();
+                MqMessageIncomeVO<R, T> vo = entry.getValue();
+                Date createTime = vo == null ? null : vo.getCreateTime();
+                boolean terminal = vo != null && vo.getFlag() != null
+                    && (processedCode == vo.getFlag() || failedCode == vo.getFlag());
+                if (terminal && createTime != null && createTime.before(availableTime)) {
+                    it.remove();
+                    if (errors != null) {
+                        errors.remove(entry.getKey());
+                    }
+                    cleaned++;
+                }
+            }
+            if (main.isEmpty()) {
+                mainRecords.remove(scope.getKey(), main);
+            }
+            if (errors != null && errors.isEmpty()) {
+                errorStore.remove(scope.getKey(), errors);
+            }
+        }
+        for (Map.Entry<Long, List<MqConsumeVO<T>>> scope : consumeLedgers.entrySet()) {
+            List<MqConsumeVO<T>> ledger = scope.getValue();
+            ledger.removeIf(row -> {
+                Date time = row == null ? null
+                    : (row.getConsumeEndTime() == null ? row.getConsumeStartTime() : row.getConsumeEndTime());
+                return time != null && time.before(availableTime);
+            });
+            if (ledger.isEmpty()) {
+                consumeLedgers.remove(scope.getKey(), ledger);
+            }
+        }
+        LocalDateTime threshold = availableTime.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
+        sendRecords.entrySet().removeIf(entry -> {
+            MqSendRecordVO<T> vo = entry.getValue();
+            LocalDateTime time = vo == null ? null
+                : (vo.getStatusTime() == null ? vo.getCreateTime() : vo.getStatusTime());
+            return time != null && time.isBefore(threshold);
+        });
+        log.info("[MQ-v2] recorder.clean done, availableTime={}, cleanedMain={}", availableTime, cleaned);
     }
 }

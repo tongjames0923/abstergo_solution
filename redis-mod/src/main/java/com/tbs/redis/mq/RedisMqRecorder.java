@@ -20,7 +20,6 @@ import org.redisson.client.codec.StringCodec;
 import org.redisson.codec.CompositeCodec;
 import org.redisson.codec.SerializationCodec;
 
-import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -71,7 +70,7 @@ import java.util.*;
  * @since 2.0.0
  */
 @Slf4j
-public class RedisMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T> {
+public class RedisMqRecorder<R, T> implements IMqRecorder<R, T> {
 
     /**
      * 键前缀，冒号分层：mq:recorder:{recorderId}:{contextId}:{层}

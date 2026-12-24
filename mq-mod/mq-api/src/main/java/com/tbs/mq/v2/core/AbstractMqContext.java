@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.io.Serializable;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -51,7 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class AbstractMqContext<R, T extends Serializable> implements IMqContext<R, T> {
+public abstract class AbstractMqContext<R, T> implements IMqContext<R, T> {
 
     /**
      * 单次 poll 的超时秒数，无消息时周期性回查运行守卫

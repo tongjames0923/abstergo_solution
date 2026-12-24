@@ -18,7 +18,7 @@ void Log(string msg)
 
 using var client = new TbsSdkClient(new TbsSdkOptions
 {
-    BaseUrl = "http://192.168.80.32:8082",
+    BaseUrl = "http://127.0.0.1:8082",
     // 打开 SDK 内部诊断日志，便于观察建连/换票/上行失败等流程
     OnLog = (level, message) => Log($"[log:{level}] {message}")
 });

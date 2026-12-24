@@ -4,7 +4,6 @@ import com.tbs.common.identity.IDistributedIdentity;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -18,7 +17,7 @@ import java.util.List;
  * @param <R> 厂商原始消息类型（传输层）
  * @param <T> 业务负载类型（消费者面对的类型）
  */
-public interface IMqContext<R, T extends Serializable> extends IDistributedIdentity, InitializingBean, DisposableBean {
+public interface IMqContext<R, T> extends IDistributedIdentity, InitializingBean, DisposableBean {
 
     /**
      * 获取上下文ID

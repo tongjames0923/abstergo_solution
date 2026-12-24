@@ -1,6 +1,5 @@
 package com.tbs.mq.v2.consume;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -18,7 +17,7 @@ public interface IConsumerRegistry {
      * @param messageType 业务负载类型，路由键
      * @param <T>         业务负载类型
      */
-    <T extends Serializable> void register(IMqConsumer<T> consumer, Class<T> messageType);
+    <T> void register(IMqConsumer<T> consumer, Class<T> messageType);
 
     /**
      * 注销消费者
@@ -27,7 +26,7 @@ public interface IConsumerRegistry {
      * @param consumer    待注销的消费者
      * @param <T>         业务负载类型
      */
-    <T extends Serializable> void unregister(Class<T> messageType, IMqConsumer<T> consumer);
+    <T> void unregister(Class<T> messageType, IMqConsumer<T> consumer);
 
     /**
      * 获取消费者
@@ -36,5 +35,5 @@ public interface IConsumerRegistry {
      * @param <T>         业务负载类型
      * @return 该负载类型注册的全部消费者，未注册时返回空集合或 null（上下文按无消费者处理）
      */
-    <T extends Serializable> List<IMqConsumer<T>> getConsumers(Class<T> payloadType);
+    <T> List<IMqConsumer<T>> getConsumers(Class<T> payloadType);
 }
