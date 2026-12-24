@@ -37,8 +37,8 @@ public class Application {
 
 | 装配类 | 提供内容 |
 |--------|----------|
-| `TbsRabbitMqConfig` | 基础设施四件套：`ConnectionFactory` / `RabbitTemplate` / `AmqpAdmin` / `MessageConverter`（厂商原生 `SerializerMessageConverter`，仅作 v1 旧链路兜底，v2 负载序列化不经过它） |
-| `RabbitMqV2SupportConfig` | v2 生产段：`JsonMqPayloadConverter`（默认格式 `json`，委托公共 `ITransformer`）、`JdkMqPayloadConverter`（旧消息兼容）、`MqPayloadConverterRegistry`、`RecordingMqMessageProducer`、`SimpleMqRecorderRegistry` |
+| `TbsRabbitMqConfig` | 基础设施三件套：`ConnectionFactory` / `RabbitTemplate` / `AmqpAdmin`（不再注册 v1 `SerializerMessageConverter`） |
+| `RabbitMqV2SupportConfig` | v2 生产段：`JsonMqPayloadConverter`（默认格式 `json`，委托公共 `ITransformer`）、`MqPayloadConverterRegistry`、`RecordingMqMessageProducer`、`SimpleMqRecorderRegistry` |
 | `RabbitMqMessageSourceProvider` | 模块 i18n 资源（`mq` 相关文案 key）注册 |
 
 > 消费段协作者（`IMqRecorder` / `IMqMessageMonopolizer` / `IConsumerRegistry`）与上下文 Bean **不在本模块自动装配**：存储选择（内存 / DB / Redis）是使用方决策，按 mq-mod README 快速开始的形式以 `@Bean` 集中装配（现成参照：`app` 模块 `CdcV2ConsumerConfig`、logging-impl `LoggingServiceConfig`）。
@@ -81,7 +81,7 @@ public void listenBatch(List<Message> messages, Channel channel) {
 
 ### 4. RabbitMqMessageReceiver&lt;T&gt; / RabbitMqMessageProcessor&lt;T&gt; - 接收/分发段薄壳
 
-- 接收器：`getPayload` 按 `payloadType` 走 v2 转换器（无 `payloadFormat` 头时先 JSON 后 JDK 双读），无 `payloadType` 头时经容器 `MessageConverter` 兜底；`genMessageId` 优先复用厂商 messageId（缺失回落 deliveryTag）、`resolveBusinessId` 读消息头 `businessId` 回落消费者队列名；记录器在接收段经 `context.getRecorder()` 按上下文声明的记录器ID从注册表解析；
+- 接收器：`getPayload` 强制要求 `payloadType`/`payloadFormat` 头并按 `payloadFormat` 走 v2 转换器，缺失任一消息头按系统错误拒绝（不回落厂商转换器或 JDK 格式）；`genMessageId` 强制复用厂商 messageId（缺失按系统错误拒绝，不回落 deliveryTag）、`resolveBusinessId` 读消息头 `businessId` 回落消费者队列名；记录器在接收段经 `context.getRecorder()` 按上下文声明的记录器ID从注册表解析；
 - 分发器：仅绑定 `<Message,T>` 使泛型可注入，广播逻辑厂商无关（父类 `AbstractMqMessageProcessor` 承担）；
 - 业务侧通常无需覆写，各建一个泛型固定子类（或匿名内部类）即可（见上文装配示例）。
 
@@ -108,7 +108,7 @@ public void listenBatch(List<Message> messages, Channel channel) {
 | `deadLetterEnabled` / `deadLetterExchange` / `deadLetterQueue` / `deadLetterRoutingKey` | `false` / null | 队列声明参数（`x-dead-letter-*`，仅厂商侧兜底声明，v2 恢复不依赖之） |
 | `messageTtl` / `maxLength` | `0` | 队列声明参数（`x-message-ttl` / `x-max-length`，0 不设置） |
 
-> `retryEnabled` / `maxRetryCount` / `idempotentEnabled` / `idempotentTtl` 为 v1 遗留字段，v2 链路不消费（重试与幂等语义已上移至记录层与消费者契约）。
+> v1 遗留的 `retryEnabled` / `maxRetryCount` / `idempotentEnabled` / `idempotentTtl` 配置项已全部移除；重试与幂等语义由记录层与消费者契约承担。
 
 ## 快速开始（完整消费链路示例）
 
@@ -168,13 +168,13 @@ mqMessageProducer.send(envelope);
 
 ## rabbitmq-logging - 日志采集通道
 
-- `RabbitMqLoggingRecorder`（`ILogRecorder` 实现）：**投递走 v2 统一发送契约 `IMqMessageProducer`**，信封以 `topic`=交换机、`routeKey`=路由键描述目标，负载 `LoggingRecordForm` 由 v2 负载转换器序列化并携带 payloadType/payloadFormat/contentType 头；v2 链路按 payloadType/payloadFormat 精确反序列化。默认格式为 JSON（contentType `application/json`），仍在运行的 v1 旧消费者（`SerializerMessageConverter`）无法直接读取；如需兼容 v1，需在信封显式指定 `payloadFormat=jdk`。
+- `RabbitMqLoggingRecorder`（`ILogRecorder` 实现）：**投递走 v2 统一发送契约 `IMqMessageProducer`**，信封以 `topic`=交换机、`routeKey`=路由键描述目标，负载 `LoggingRecordForm` 由 v2 负载转换器序列化并携带 payloadType/payloadFormat/contentType 头；消费端按 payloadType/payloadFormat 精确反序列化，缺失头按系统错误拒绝，不保留 v1 厂商转换器或 JDK 回落链路。默认格式为 JSON（contentType `application/json`）。
 - 消费端不在本子模块：logging-impl 的 `com.tbs.logging.v2`（`LoggingRecordRabbitMqContext` 等）以 v2 记录驱动模型消费日志队列，装配见其 `LoggingServiceConfig`。
 
 ## 扩展指南
 
 1. **新增一条 v2 消费链路**：记录器/抢占器/消费者注册表（或复用既有，记录器 Bean 须与上下文 `getRecorderId()` 匹配，缺失即启动失败）、接收/分发薄壳各一、`RabbitMqContext<T>` 子类（或 `@RabbitListener` 接入）、`IMqConsumer<T>` 注册进注册表；`@DependsOn` 保证消费者注册先于上下文启动。
-2. **换负载序列化格式**：注册自定义 `IMqMessagePayloadConverter` Bean（新 `payloadFormat()` 标识），收发两端自动接管；默认 JSON 不被 v1 厂商转换器读取，需兼容 v1 时显式指定 `payloadFormat=jdk`。
+2. **换负载序列化格式**：注册自定义 `IMqMessagePayloadConverter` Bean（新 `payloadFormat()` 标识），收发两端按消息头自动路由；已移除 v1 厂商转换器兼容链路。
 3. **生产级记录存储**：以 DB/Redis 实现的 `IMqRecorder`/`IMqMessageMonopolizer` Bean 覆盖内存实现即可（本模块无内置存储实现）。
 
 ## 注意事项

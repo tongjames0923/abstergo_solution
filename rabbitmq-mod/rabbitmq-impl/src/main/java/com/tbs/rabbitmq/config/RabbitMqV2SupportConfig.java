@@ -7,7 +7,6 @@ import com.tbs.mq.v2.core.IMqRecorder;
 import com.tbs.mq.v2.core.IMqRecorderRegistry;
 import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import com.tbs.mq.v2.core.impl.SimpleMqRecorderRegistry;
-import com.tbs.mq.v2.impl.JdkMqPayloadConverter;
 import com.tbs.mq.v2.impl.JsonMqPayloadConverter;
 import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.rabbitmq.v2.RabbitMqMessageProducer;
@@ -27,13 +26,12 @@ import java.util.List;
  * 为 v2 记录驱动模型的生产/序列化链路提供厂商侧默认实现，全部允许被使用方覆盖：
  * <ul>
  *     <li>{@link JsonMqPayloadConverter} — 默认负载转换器（格式 json，委托公共 ITransformer）；</li>
- *     <li>{@link JdkMqPayloadConverter} — 存量消息兼容转换器（格式 jdk）；</li>
  *     <li>{@link MqPayloadConverterRegistry} — 按 payloadFormat 路由收发两端共用；</li>
  *     <li>{@link RabbitMqMessageProducer} — 信封到厂商消息的 v2 发送实现；</li>
  *     <li>{@link RecordingMqMessageProducer} — 发送记录装饰器，建档后投递并按结果推进发送状态；</li>
  *     <li>{@link SimpleMqRecorderRegistry} — 记录器注册中心，供消费上下文按上下文ID解析记录器。</li>
  * </ul>
- * 与 v1 的 {@code RabbitMqSupportConfig}（统一 IMqProducer / 重投递）分置，互不影响。
+ * 当前仅支持纯 v2 契约，不保留 v1 厂商序列化或旧格式兼容链路。
  * </p>
  *
  * @author tongj
@@ -53,17 +51,6 @@ public class RabbitMqV2SupportConfig {
     public IMqMessagePayloadConverter jsonMqPayloadConverter(
         @Qualifier("jsonTransformer") ITransformer<Object> transformer) {
         return new JsonMqPayloadConverter(transformer);
-    }
-
-    /**
-     * 存量 JDK 序列化负载转换器，用于兼容旧消息
-     *
-     * @return 格式为 jdk 的负载转换器
-     */
-    @Bean
-    @ConditionalOnMissingBean(name = "jdkMqPayloadConverter")
-    public IMqMessagePayloadConverter jdkMqPayloadConverter() {
-        return new JdkMqPayloadConverter();
     }
 
     /**

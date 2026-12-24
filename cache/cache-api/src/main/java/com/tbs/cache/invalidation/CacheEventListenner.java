@@ -5,16 +5,17 @@ import com.tbs.broadcast.publisher.IPublisherIdentity;
 import com.tbs.broadcast.subscriber.AbstractSubscriber;
 import com.tbs.cache.ICacheListenner;
 import com.tbs.cache.integration.AbstractTtlAdaptCacheMananger;
+import com.tbs.cache.integration.AbstractTtlCache;
 import com.tbs.common.data.ITransformer;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.common.util.framework.SpringUtil;
+import com.tbs.common.util.helper.FeatureWrapperHelper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
@@ -127,12 +128,18 @@ public class CacheEventListenner extends AbstractSubscriber {
             log.error("cacheOperateEvent operateType is null, event:{}", event);
             return RECEIVE_FAILED;
         }
-        if (StrUtil.isEmpty(cacheOperateEvent.getCacheName())) {
+        if (operateType != CacheOperateType.CLEAR_ALL && StrUtil.isEmpty(cacheOperateEvent.getCacheName())) {
             log.error("cacheOperateEvent cacheName is empty, event:{}", event);
             return RECEIVE_FAILED;
         }
-        var cache = cacheManager.getCache(cacheOperateEvent.getCacheName());
+        var cache = operateType == CacheOperateType.CLEAR_ALL ? null
+            : cacheManager.getCache(cacheOperateEvent.getCacheName());
         switch (operateType) {
+            case CLEAR_ALL -> {
+                clearAllCaches(cacheOperateEvent.getCacheNames());
+                log.warn("clear all cache success, event:{}", event);
+                return RECEIVE_SUCCESS;
+            }
             case CLEAR -> {
                 if (cache != null) {
                     cache.clear();
@@ -179,5 +186,55 @@ public class CacheEventListenner extends AbstractSubscriber {
             }
         }
         return RECEIVE_FAILED;
+    }
+
+    /**
+     * 清空本节点全部缓存并本地派发监听回调
+     * <p>
+     * 待清空缓存取事件携带名称与本节点已知缓存名称的并集。逐个缓存的清空走静默路径并本地派发
+     * {@code onClear}/{@code onCleared}，不再发布 {@code CLEARED} 事件，避免各节点同时收到全局清空请求后
+     * 重复广播形成事件风暴。单个缓存处理失败只记录日志，不影响其余缓存。
+     * </p>
+     *
+     * @param eventCacheNames 事件携带的缓存名称集合，可为 null
+     */
+    private void clearAllCaches(Collection<String> eventCacheNames) {
+        Set<String> cacheNames = new LinkedHashSet<>();
+        if (eventCacheNames != null) {
+            cacheNames.addAll(eventCacheNames);
+        }
+        cacheNames.addAll(cacheManager.getCacheNames());
+        for (String cacheName : cacheNames) {
+            if (StrUtil.isBlank(cacheName)) {
+                continue;
+            }
+            clearCacheLocally(cacheName);
+        }
+    }
+
+    /**
+     * 静默清空单个缓存并本地派发清空监听回调
+     *
+     * @param cacheName 缓存名称
+     */
+    private void clearCacheLocally(String cacheName) {
+        try {
+            Cache cache = cacheManager.getCache(cacheName);
+            if (cache == null) {
+                log.warn("cache is null can not clear all, cacheName:{}", cacheName);
+                return;
+            }
+            String actualName = cache.getName();
+            foreachListener(cache, listener -> listener.onClear(actualName));
+            Optional<AbstractTtlCache> ttlCache = FeatureWrapperHelper.unwrap(cache, AbstractTtlCache.class);
+            if (ttlCache.isPresent()) {
+                ttlCache.get().clearSilently();
+            } else {
+                cache.clear();
+            }
+            foreachListener(cache, listener -> listener.onCleared(actualName));
+        } catch (Exception e) {
+            log.error("clear cache failed during clear all, cacheName:{}", cacheName, e);
+        }
     }
 }

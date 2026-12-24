@@ -6,12 +6,21 @@
         <el-card class="cache-names-card" shadow="hover">
           <div slot="header" class="card-header">
             <span class="card-title">缓存名称</span>
-            <el-button
-              icon="el-icon-refresh"
-              size="mini"
-              type="text"
-              @click="refreshCacheNames"
-            >刷新</el-button>
+            <div class="header-actions">
+              <el-button
+                icon="el-icon-refresh"
+                size="mini"
+                type="text"
+                @click="refreshCacheNames"
+              >刷新</el-button>
+              <el-button
+                class="clear-all-btn"
+                icon="el-icon-delete"
+                size="mini"
+                type="text"
+                @click="handleClearAllCache"
+              >{{ $t('cache.clearAll') }}</el-button>
+            </div>
           </div>
           <div v-loading="namesLoading" class="cache-names-list">
             <div
@@ -211,7 +220,7 @@
 </template>
 
 <script>
-import {evictCache, getCache, getCacheKeys, listCacheNames} from '@/api/cache'
+import {clearAllCache, evictCache, getCache, getCacheKeys, listCacheNames} from '@/api/cache'
 import ResponsiveMixin from '@/mixins/responsive'
 
 export default {
@@ -309,6 +318,26 @@ export default {
               this.cacheKeys = []
               this.selectedCacheName = ''
             }
+          })
+          .catch(() => {})
+      }).catch(() => {})
+    },
+
+    handleClearAllCache() {
+      this.$confirm(
+        this.$t('cache.confirmClear'),
+        this.$t('cache.clearAll'),
+        {
+          confirmButtonText: this.$t('common.confirm'),
+          cancelButtonText: this.$t('common.cancel'),
+          type: 'warning'
+        }
+      ).then(() => {
+        clearAllCache()
+          .then(() => {
+            this.selectedCacheName = ''
+            this.cacheKeys = []
+            this.refreshCacheNames()
           })
           .catch(() => {})
       }).catch(() => {})
@@ -496,6 +525,16 @@ export default {
   // 左侧缓存名称卡片
   .cache-names-card {
     height: 100%;
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .clear-all-btn {
+      color: #f56c6c;
+    }
 
     ::v-deep .el-card__body {
       padding: 0;

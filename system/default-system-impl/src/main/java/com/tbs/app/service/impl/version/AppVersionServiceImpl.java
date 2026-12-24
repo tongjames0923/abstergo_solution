@@ -172,7 +172,7 @@ public class AppVersionServiceImpl
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_STATUS_NOT_DRAFT)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
         entity.setFlag(AppVersionFlagEnum.PENDING.getCode());
-        getMapper().updateByPrimaryKey(entity);
+        updateStatusAndEvictCache(entity);
         return entity;
     }
 
@@ -190,7 +190,7 @@ public class AppVersionServiceImpl
         offlineOtherReleasedVersions(entity.getAppKey(), entity.getPlatform(), entity.getId(), now);
         entity.setFlag(AppVersionFlagEnum.RELEASE.getCode());
         entity.setReleaseTime(now);
-        getMapper().updateByPrimaryKey(entity);
+        updateStatusAndEvictCache(entity);
         return entity;
     }
 
@@ -205,7 +205,7 @@ public class AppVersionServiceImpl
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
         entity.setFlag(AppVersionFlagEnum.OFFLINE.getCode());
         entity.setOfflineTime(new Date());
-        getMapper().updateByPrimaryKey(entity);
+        updateStatusAndEvictCache(entity);
         return entity;
     }
 
@@ -220,7 +220,7 @@ public class AppVersionServiceImpl
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_STATUS_NOT_RELEASE)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
         entity.setFlag(AppVersionFlagEnum.ROLLED_BACK.getCode());
-        getMapper().updateByPrimaryKey(entity);
+        updateStatusAndEvictCache(entity);
         return entity;
     }
 
@@ -250,11 +250,11 @@ public class AppVersionServiceImpl
         AssertUtil.isTrue(previous == null).i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_ROLLBACK_NO_PREVIOUS)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
         current.setFlag(AppVersionFlagEnum.ROLLED_BACK.getCode());
-        getMapper().updateByPrimaryKey(current);
+        updateStatusAndEvictCache(current);
         previous.setFlag(AppVersionFlagEnum.RELEASE.getCode());
         previous.setReleaseTime(new Date());
         previous.setOfflineTime(null);
-        getMapper().updateByPrimaryKey(previous);
+        updateStatusAndEvictCache(previous);
         return current;
     }
 
@@ -268,7 +268,7 @@ public class AppVersionServiceImpl
             .i18n(com.tbs.app.constant.SystemI18nConstant.VERSION_STATUS_NOT_OFFLINE)
             .errorLevel(ErrorLevelEnum.BUSINESS_LOGIC_ERROR).throwIt();
         entity.setFlag(AppVersionFlagEnum.ARCHIVED.getCode());
-        getMapper().updateByPrimaryKey(entity);
+        updateStatusAndEvictCache(entity);
         return entity;
     }
 
@@ -377,6 +377,7 @@ public class AppVersionServiceImpl
         });
         try {
             getMapper().deleteByPrimaryKey(targetId);
+            evictIdCacheAfterCommit(targetId);
         } catch (RuntimeException cleanupError) {
             log.warn("清理复制失败的版本记录失败，versionId={}", targetId, cleanupError);
         }
@@ -412,6 +413,21 @@ public class AppVersionServiceImpl
     }
 
     /**
+     * 状态流转落库并失效主键缓存
+     * <p>
+     * 状态流转不能走 save 模板：compareAndUpdateValue 仅允许 DRAFT 编辑且不合并状态与时间字段。
+     * 因此直写 Mapper 并补审计字段，在事务提交后失效该主键缓存，保证后续 queryById 读到最新状态。
+     * </p>
+     *
+     * @param entity 已设置新状态的实体
+     */
+    private void updateStatusAndEvictCache(AppVersionEntity entity) {
+        auditService.onUpdate(entity);
+        getMapper().updateByPrimaryKey(entity);
+        evictIdCacheAfterCommit(entity.getId());
+    }
+
+    /**
      * 发布新版本时，将同应用同平台下其他已发布版本置为下线
      *
      * @param appKey      应用标识
@@ -427,7 +443,7 @@ public class AppVersionServiceImpl
         for (AppVersionEntity released : qb.fetch()) {
             released.setFlag(AppVersionFlagEnum.OFFLINE.getCode());
             released.setOfflineTime(offlineTime);
-            getMapper().updateByPrimaryKey(released);
+            updateStatusAndEvictCache(released);
         }
     }
 

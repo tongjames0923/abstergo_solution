@@ -55,7 +55,7 @@ common
 | 入口 | 实现 | 说明 |
 | --- | --- | --- |
 | `jsonTransformer` Bean | `CommonTransformerConfig` 注册 `TypedPayloadTransformer` | `JsonTransformer` 保留纯 JSON 转换；业务可提供同名 Bean 覆盖 |
-| Redis 值序列化器 `REDIS_VALUE_SERIALIZER` | `BasicRedisConfig` 默认 `TypedPayloadRedisSerializer` | 可通过 `tbs.redis.value-serializer` 指定实现类覆盖 |
+| Redis 值编解码器 `REDIS_VALUE_SERIALIZER` | `BasicRedisConfig` 默认 `TypedPayloadRedisSerializer`（Redisson `Codec`） | 可通过 `tbs.redis.value-serializer` 指定 Redisson `Codec` 实现类覆盖 |
 | `CacheUtils` | `cacheableSet` 用 `TypedPayloadUtils.toJSONString`；`cacheableGet` 用 `parseListOrMap` | 取代原 `CACHE_UTILS_SET` 受限 default typing |
 | MQ 默认 JSON 转换器 | `JsonMqPayloadConverter` 委托 `ITransformer` | 广播负载等非 final 对象走信封 |
 | 事件数据 | `SimpleEvent` 经 `jsonTransformer` | 事件根/多态字段走信封 |
@@ -367,7 +367,7 @@ tbs:
 
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
-| `tbs.redis.value-serializer` | `TypedPayloadRedisSerializer`（未配置时使用） | Redis 值序列化器实现类，配置后反射实例化覆盖默认 Bean |
+| `tbs.redis.value-serializer` | `TypedPayloadRedisSerializer`（未配置时使用） | Redisson `Codec` 实现类，配置后反射实例化覆盖默认 Bean |
 | `jsonTransformer` Bean | `TypedPayloadTransformer` | 可通过同名 Bean 覆盖 `ITransformer<Object>` |
 | `ITypedPayloadFormat` Bean | 无（ServiceLoader 默认 Jackson 实现） | 可注册自定义 Bean 优先替换 |
 | `IPayloadTypeResolver` Bean | 无（默认 FQCN 解析） | 可注册白名单/注册表实现 |
@@ -450,13 +450,13 @@ List<Object> decoded = TypedPayloadUtils.parseListOrMap(json, fallback);
 - `cacheableGet(key)`：读取字符串后 `parseListOrMap` 还原 `List<T>`；非字符串旧数据、旧 `@class` 格式、无法解析内容返回 `null`；
 - 普通 `put/get/computeIfAbsent` 仍为内存 `MapCacheHandler`，不走序列化信封。
 
-### 10.5 Redis 值序列化
+### 10.5 Redis 值编解码
 
-`TypedPayloadRedisSerializer`：
+`TypedPayloadRedisSerializer`（Redisson `BaseCodec` 实现）：
 
-- `serialize(null)` → 空字节数组；其余委托 `TypedPayloadTransformer.transform`；
-- `deserialize(empty)` → `null`；其余委托 `reverseTransform(bytes, Object.class)`；
-- `DefaultSystemCodec` 将同一 serializer 同时用于 key 与 value：
+- 值编码：`null` → 空字节数组；其余委托 `TypedPayloadUtils.serialize`，失败抛 `IOException`；
+- 值解码：空字节 → `null`；其余委托 `TypedPayloadUtils.deserialize(bytes, Object.class)`，失败抛 `IOException`；
+- 继承 `BaseCodec` 默认映射，key 与 value 使用同一编解码器：
   - String key 写成普通 JSON 字符串（带双引号），不套信封；与历史 `GenericJackson2JsonRedisSerializer` key 编码一致；
   - 非 String key 按根对象规则（Long 强制信封、非 final 信封）处理；
   - 使用 `StringCodec`/`CompositeCodec` 的组件（如 `RedisTaskStore`、`RedisMqRecorder`）键空间与默认 codec 隔离。
@@ -511,8 +511,8 @@ List<Object> decoded = TypedPayloadUtils.parseListOrMap(json, fallback);
 | `common/src/main/java/com/tbs/common/config/property/TypedPayloadProperty.java` | 配置属性 |
 | `common/src/main/resources/META-INF/services/com.tbs.common.data.envelope.ITypedPayloadFormat` | SPI 默认实现注册 |
 | `cache/cache-api/src/main/java/com/tbs/cache/CacheUtils.java` | `CACHE_UTILS_SET` 接入 |
-| `redis-mod/src/main/java/com/tbs/redis/codec/TypedPayloadRedisSerializer.java` | Redis 值序列化器 |
-| `redis-mod/src/main/java/com/tbs/redis/config/BasicRedisConfig.java` | Redis 序列化器默认装配 |
+| `redis-mod/src/main/java/com/tbs/redis/codec/TypedPayloadRedisSerializer.java` | Redis 值编解码器（Redisson `BaseCodec`） |
+| `redis-mod/src/main/java/com/tbs/redis/config/BasicRedisConfig.java` | Redis 编解码器默认装配 |
 | `async/src/main/java/com/tbs/broadcast/event/impl/SimpleEvent.java` | 事件 JSON 契约 |
 | `async/src/main/java/com/tbs/broadcast/publisher/impl/SimpleDistributedAcceptedPublishResult.java` | 广播多态字段接入 |
 | `docs/guideline/02-中间件模块开发规范.md` | 强制规范 2.8.4 |

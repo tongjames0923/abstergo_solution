@@ -2,18 +2,23 @@ package com.tbs.app.controller.privates;
 
 import com.tbs.app.form.PushMessageOperateForm;
 import com.tbs.app.form.PushMessageQueryForm;
+import com.tbs.app.form.PushMessageSentQueryForm;
 import com.tbs.app.form.PushNotifySendForm;
 import com.tbs.app.service.push.IPushNotifyService;
 import com.tbs.app.vo.PushMessageChainVO;
 import com.tbs.app.vo.PushMessagePageVO;
 import com.tbs.app.vo.PushSendResultVO;
+import com.tbs.app.vo.PushSentMessageVO;
+import com.tbs.common.data.PageVO;
 import com.tbs.knife4j.annotation.AjaxResponseType;
 import com.tbs.web.BaseController;
 import com.tbs.web.result.AjaxResult;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -119,6 +124,27 @@ public class PrivatePushMessageController extends BaseController {
 	@AjaxResponseType(Integer.class)
 	public AjaxResult operate(@RequestBody PushMessageOperateForm form) {
 		return successResult(pushNotifyService.recordOperation(form));
+	}
+
+	/**
+	 * 分页查询已发送消息
+	 * <p>
+	 * 面向管理端发送记录：按创建时间倒序分页返回全部持久化消息，含投递接收人数；
+	 * 支持按消息类型精确筛选、按标题关键字模糊筛选。
+	 * </p>
+	 *
+	 * @param query
+	 *            查询条件（pageNum/pageSize/msgType/keyword）
+	 * @return 统一响应（data：已发送消息分页结果）
+	 */
+	@GetMapping("/sent")
+	@Operation(summary = "分页查询已发送消息", description = "管理端发送记录分页列表：按创建时间倒序，含投递接收人数；支持msgType精确筛选与keyword标题模糊筛选")
+	@ApiResponse(responseCode = "200", description = "查询成功，data为已发送消息分页结果")
+	@AjaxResponseType(value = PageVO.class, genericArgs = {PushSentMessageVO.class})
+	@PreAuthorize("@preAuthUtils.accountActived")
+	public AjaxResult sent(
+		@Parameter(name = "query", description = "查询条件（pageNum页码/pageSize每页条数/msgType消息类型/keyword标题关键字）") PushMessageSentQueryForm query) {
+		return successResult(pushNotifyService.querySentMessages(query));
 	}
 
 	/**

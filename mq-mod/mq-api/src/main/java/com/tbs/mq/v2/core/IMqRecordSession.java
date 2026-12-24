@@ -3,7 +3,6 @@ package com.tbs.mq.v2.core;
 import com.tbs.mq.v2.enums.MqMessageStatusEnum;
 import com.tbs.mq.v2.vo.MqConsumeVO;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -26,7 +25,7 @@ import java.util.List;
  * @author tongj
  * @since 2.0.0
  */
-public interface IMqRecordSession<R, T extends Serializable> {
+public interface IMqRecordSession<R, T> {
 
     /**
      * 登记消息主记录状态推进（提交时生效）

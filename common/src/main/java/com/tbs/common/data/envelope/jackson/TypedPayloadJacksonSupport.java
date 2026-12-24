@@ -44,50 +44,7 @@ final class TypedPayloadJacksonSupport {
      * @return 规范化后的载荷内容
      */
     static Object normalizePayload(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof TypedPayloadEnvelope) {
-            return value;
-        }
-        if (value instanceof Collection<?> collection) {
-            List<Object> result = new ArrayList<>(collection.size());
-            for (Object item : collection) {
-                result.add(wrapIfNeeded(item));
-            }
-            return result;
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<Object, Object> result = new LinkedHashMap<>();
-            map.forEach((key, item) -> result.put(key, wrapIfNeeded(item)));
-            return result;
-        }
-        return value;
-    }
-
-    /**
-     * 集合/Map 元素包装为类型化信封
-     * <p>
-     * 按非 final 规则或强制白名单（默认 Long）套元素信封；String、数组、排除类型等 final raw 值保持原样。
-     * </p>
-     *
-     * @param value 元素内容
-     * @return 包装后的元素
-     */
-    private static Object wrapIfNeeded(Object value) {
-        if (value == null || value instanceof TypedPayloadEnvelope) {
-            return value;
-        }
-        Class<?> valueClass = value.getClass();
-        if (valueClass.isArray()) {
-            // ponytail: 数组保持原样，不套元素信封；需多态元素时改用集合字段
-            return value;
-        }
-        var policy = TypedPayloadUtils.getPolicy();
-        if (!policy.shouldEnvelope(valueClass) && !policy.isForcedType(valueClass)) {
-            return value;
-        }
-        return new TypedPayloadEnvelope(valueClass.getName(), normalizePayload(value));
+        return TypedPayloadUtils.normalizePayload(value);
     }
 
     /**

@@ -23,7 +23,7 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class MqConsumeVO<T extends Serializable> implements Serializable {
+public class MqConsumeVO<T> implements Serializable {
 
     private static final long serialVersionUID = 1L;
 

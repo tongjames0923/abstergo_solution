@@ -5,8 +5,6 @@ import com.tbs.common.i18n.I18nUtil;
 import lombok.Data;
 import org.springframework.amqp.core.AcknowledgeMode;
 
-import java.time.Duration;
-
 /**
  * MQ消费者配置属性
  * <p>
@@ -102,42 +100,6 @@ public class MqConsumerProperties {
      * 是否在PostConstruct阶段自动启动消费者
      */
     private boolean autoStart = true;
-
-    // ======================== 重试策略（v1 遗留字段：v2 链路不使用，重试恢复走记录层） ========================
-
-    /**
-     * 是否启用重试机制
-     * <p>
-     * v1 遗留字段：v2 记录驱动模型不再消费此项（失败恢复基于自建落库记录，不依赖厂商重投递）。
-     * </p>
-     */
-    private boolean retryEnabled = true;
-
-    /**
-     * 最大重试次数
-     * <p>
-     * v1 遗留字段：v2 链路不消费，重试上限由记录层重试扫描组件裁决。
-     * </p>
-     */
-    private int maxRetryCount = 3;
-
-    // ======================== 幂等控制（v1 遗留字段：v2 以建档去重与消费者幂等契约取代） ========================
-
-    /**
-     * 是否启用消费幂等
-     * <p>
-     * v1 遗留字段：v2 链路不再使用独立幂等存储，接收段以 messageId 建档去重、消费者按契约保证幂等。
-     * </p>
-     */
-    private boolean idempotentEnabled = false;
-
-    /**
-     * 幂等键有效期
-     * <p>
-     * v1 遗留字段：v2 链路不消费。
-     * </p>
-     */
-    private Duration idempotentTtl;
 
     // ======================== 死信与TTL ========================
 
@@ -313,50 +275,6 @@ public class MqConsumerProperties {
          */
         public Builder batchSize(int batchSize) {
             props.setBatchSize(batchSize);
-            return this;
-        }
-
-        /**
-         * 设置是否启用重试
-         *
-         * @param retryEnabled 是否启用
-         * @return 当前Builder实例
-         */
-        public Builder retryEnabled(boolean retryEnabled) {
-            props.setRetryEnabled(retryEnabled);
-            return this;
-        }
-
-        /**
-         * 设置最大重试次数
-         *
-         * @param maxRetryCount 最大重试次数
-         * @return 当前Builder实例
-         */
-        public Builder maxRetryCount(int maxRetryCount) {
-            props.setMaxRetryCount(maxRetryCount);
-            return this;
-        }
-
-        /**
-         * 设置是否启用消费幂等
-         *
-         * @param idempotentEnabled 是否启用
-         * @return 当前Builder实例
-         */
-        public Builder idempotentEnabled(boolean idempotentEnabled) {
-            props.setIdempotentEnabled(idempotentEnabled);
-            return this;
-        }
-
-        /**
-         * 设置幂等键有效期
-         *
-         * @param idempotentTtl 幂等键有效期
-         * @return 当前Builder实例
-         */
-        public Builder idempotentTtl(Duration idempotentTtl) {
-            props.setIdempotentTtl(idempotentTtl);
             return this;
         }
 

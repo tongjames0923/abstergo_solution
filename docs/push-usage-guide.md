@@ -46,13 +46,16 @@
 | 方法 | 路径 | 入参 | data |
 |------|------|------|------|
 | POST | `/notify` | `PushNotifySendForm`（`msgType` 必填） | `{messageId, topic, msgType, receiverCount, signalCount}` |
+| GET | `/sent` | query：`pageNum` / `pageSize`(≤100,缺省20) / `msgType` / `keyword` | `PageVO{total, data:[PushSentMessageVO…]}`（管理端已发送记录，按创建时间倒序，含 `receiverCount`） |
 | GET | `/list` | query：`cursor` / `limit`(≤100,缺省20) / `readFlag=all\|unread` | `{list:[…], cursor, hasMore}` |
 | GET | `/unread-count` | — | `long` |
 | POST | `/read` | **裸数组** `[10086,10087]`（≤100） | `int`（实际写入数，幂等） |
 | POST | `/operate` | `{messageId, opType, extInfo?}` | `int`（CLICK 补记 READ） |
-| GET | `/chain` | query：`?messageId=` | `{message, sendEvent, receivers[], operations[]}` |
+| GET | `/chain` | query：`?messageId=` | `{message, sendEvent, receivers[], receiverDetails[], operations[]}` |
 
 列表行 `list[i]` 字段：`messageId, topic, msgType, title, content, priority, sender, url, createTime, readFlag, readTime`。
+已发送行 `data[i]` 字段：`messageId, topic, msgType, title, content, priority, sender, url, createTime, receiverCount`。
+全链路 `receiverDetails[i]` 字段：`userId, userName, nickName, readFlag, readTime`（逐接收人展示信息与已读状态，作为 `receivers` ID 列表的补充）。
 
 ### 2.3 发送表单字段（`/notify`）
 

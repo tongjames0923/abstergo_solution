@@ -40,9 +40,50 @@ public class PushMessageChainVO implements Serializable {
     private List<Long> receivers;
 
     /**
+     * 接收人明细列表（含用户展示信息与逐人已读状态）
+     */
+    private List<ReceiverVO> receiverDetails;
+
+    /**
      * 处理行为事件列表（READ/CLICK等，不含SEND）
      */
     private List<OperationVO> operations;
+
+    /**
+     * 接收人明细视图
+     */
+    @Data
+    @AllArgsConstructor
+    @NoArgsConstructor
+    public static class ReceiverVO implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * 接收人用户ID
+         */
+        private Long userId;
+
+        /**
+         * 用户名（用户不存在时为null）
+         */
+        private String userName;
+
+        /**
+         * 昵称（用户不存在时为null）
+         */
+        private String nickName;
+
+        /**
+         * 是否已读（由该接收人的READ操作日志派生）
+         */
+        private Boolean readFlag;
+
+        /**
+         * 首次已读时间（未读时为null）
+         */
+        private Date readTime;
+    }
 
     /**
      * 操作行为事件视图

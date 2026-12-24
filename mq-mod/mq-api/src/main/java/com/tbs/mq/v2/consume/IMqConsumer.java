@@ -2,7 +2,6 @@ package com.tbs.mq.v2.consume;
 
 import com.tbs.mq.v2.exception.MqConsumeException;
 
-import java.io.Serializable;
 
 /**
  * MQ消费者接口
@@ -13,7 +12,7 @@ import java.io.Serializable;
  *
  * @param <T> 业务负载类型
  */
-public interface IMqConsumer<T extends Serializable> {
+public interface IMqConsumer<T> {
     /**
      * 消费者业务id
      *

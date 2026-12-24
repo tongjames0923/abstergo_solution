@@ -468,6 +468,22 @@ public abstract class AbstractFullFeatureServiceTemplate<T extends IIdentifiable
     }
 
     /**
+     * 在事务提交后失效主键缓存
+     * <p>
+     * 供绕过 save 模板、直接落库的状态流转或补偿写路径使用，避免下一次 queryById 读到旧实体。
+     * 读操作若在写之前注册了回填回调，提交时先回填再失效，最终缓存仍为空。
+     * </p>
+     *
+     * @param id 主键值
+     */
+    protected void evictIdCacheAfterCommit(K id) {
+        if (id == null) {
+            return;
+        }
+        afterCommit(() -> CacheUtils.getInstance().cacheableEvict(idCacheKey(id)));
+    }
+
+    /**
      * 构建按主键缓存的缓存键
      *
      * @param id 主键值

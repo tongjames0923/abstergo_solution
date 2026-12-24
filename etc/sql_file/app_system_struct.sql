@@ -196,7 +196,8 @@ CREATE TABLE `push_message` (
   `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
   `url` varchar(512) DEFAULT NULL COMMENT '点击跳转地址',
   PRIMARY KEY (`id`),
-  KEY `idx_create_time` (`create_time`)
+  KEY `idx_create_time` (`create_time`),
+  KEY `idx_msg_type_create_time` (`msg_type`,`create_time`)
 ) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='推送业务消息主表';
 
 -- ----------------------------
@@ -231,6 +232,7 @@ CREATE TABLE `push_message_receiver` (
   `update_time` datetime(6) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_receiver` (`receiver`),
+  KEY `idx_message` (`message_id`),
   KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB AUTO_INCREMENT=123 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='推送消息接收人关系表';
 

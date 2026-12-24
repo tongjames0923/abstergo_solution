@@ -11,26 +11,24 @@ import com.tbs.mq.v2.core.MqPayloadConverterRegistry;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.support.converter.MessageConverter;
 
-import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
  * RabbitMQ 消息接收器（v2 记录驱动模型 · 接收段的 RabbitMQ 落地）
  * <p>
- * 把厂商传输层固定为 Spring AMQP 的 {@link Message}（R），只补齐 RabbitMQ 特有的三个接收钩子：
+ * 把厂商传输层固定为 Spring AMQP 的 {@link Message}（R），按纯 v2 契约补齐 RabbitMQ 特有接收钩子：
  * <ul>
- *     <li>{@link #getPayload} —— 对称于 v2 生产端：消息头携带 {@code payloadType} 时走 {@link MqPayloadConverterRegistry}
- *         按 {@code payloadFormat} 选定的 {@link IMqMessagePayloadConverter} 将字节还原为业务负载（T）；
- *         无 {@code payloadFormat} 头时先按默认 JSON 读取，失败再回落 JDK 兼容格式；
- *         无 {@code payloadType} 头（如 v1 生产端经厂商 {@link MessageConverter} 投递）时沿用厂商转换器兜底；</li>
- *     <li>{@link #genMessageId} —— 优先复用厂商投递携带的 messageId 作为记录主键（跨节点同 ID 天然去重），缺失时回落 deliveryTag；</li>
+ *     <li>{@link #getPayload} —— 强制要求消息头携带 {@code payloadType} 与 {@code payloadFormat}，
+ *         按 {@code payloadFormat} 从 {@link MqPayloadConverterRegistry} 选定 {@link IMqMessagePayloadConverter 转换器}，
+ *         以 {@code payloadType} 为目标类将消息体字节还原为业务负载（T）；不做厂商转换器或 JDK 回落；</li>
+ *     <li>{@link #genMessageId} —— 强制复用厂商投递携带的 {@code messageId} 作为记录主键（跨节点同 ID 天然去重），
+ *         缺失时按系统错误拒绝，不回落 deliveryTag；</li>
  *     <li>{@link #resolveBusinessId} —— 默认按消息头 {@code businessId} 取值，其次回落消费者队列名，均无时返回空由基类拒收。</li>
  * </ul>
  * 组装/校验/建档/配对/确认的编排均由父类 {@link AbstractMqMessageReceiver} 承担，本类不涉及。
- * 抽象类，业务子类绑定具体负载类型 T 并声明为 Spring Bean 即可，recorder 由构造器传入。
+ * 抽象类，业务子类绑定具体负载类型 T 并声明为 Spring Bean 即可。
  * </p>
  *
  * @param <T> 业务负载类型（消费者面对的类型）
@@ -38,18 +36,16 @@ import java.util.Map;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class RabbitMqMessageReceiver<T extends Serializable> extends AbstractMqMessageReceiver<Message, T> {
+public abstract class RabbitMqMessageReceiver<T> extends AbstractMqMessageReceiver<Message, T> {
 
     /**
-     * 业务标识消息头键，生产者需在消息头写入该字段作为幂等去重与人工排查的锚点； 与生产端写入的 {@link MqHeaderConstants#BUSINESS_ID} 保持单一真源
+     * 业务标识消息头键，生产者需在消息头写入该字段作为幂等去重与人工排查的锚点；
+     * 与生产端写入的 {@link MqHeaderConstants#BUSINESS_ID} 保持单一真源
      */
     public static final String BUSINESS_ID_HEADER = MqHeaderConstants.BUSINESS_ID;
 
-    @Resource
-    private MessageConverter messageConverter;
-
     /**
-     * 负载转换器注册表，当消息头携带 payloadType 时按 payloadFormat 选取转换器反序列化
+     * 负载转换器注册表，消费端按显式 payloadFormat 选取转换器反序列化
      */
     @Resource
     private MqPayloadConverterRegistry mqPayloadConverterRegistry;
@@ -57,9 +53,8 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     /**
      * 反序列化业务负载
      * <p>
-     * 消息头携带 {@code payloadType} 时走 v2 原生负载转换器（与生产端对称）：按 {@code payloadFormat} 选定转换器，以 {@code payloadType}
-     * 为目标类将消息体字节还原；无 {@code payloadFormat} 头时先按默认 JSON 读取，失败再回落 JDK 兼容格式；
-     * 无 {@code payloadType} 头时沿用厂商 {@link MessageConverter} 兜底（兼容 v1 生产端直投）。
+     * 消息头必须同时携带非空 {@code payloadType} 与 {@code payloadFormat}：按 {@code payloadFormat} 选定转换器，
+     * 以 {@code payloadType} 为目标类将消息体字节还原。缺失任一消息头或类别不存在均按系统错误拒绝。
      * </p>
      *
      * @param message 厂商原始消息
@@ -68,33 +63,19 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     @Override
     @SuppressWarnings("unchecked")
     protected T getPayload(Message message) {
-        Object payloadTypeHeader = message.getMessageProperties().getHeaders().get(MqHeaderConstants.PAYLOAD_TYPE);
-        if (payloadTypeHeader == null) {
-            T legacy = (T)messageConverter.fromMessage(message);
-            log.debug(
-                "[MQ-v2] deserialize via vendor converter (no payloadType header), deliveryTag={}, payloadType={}",
-                message.getMessageProperties().getDeliveryTag(), legacy == null ? null : legacy.getClass().getName());
-            return legacy;
-        }
+        Map<String, Object> headers = message.getMessageProperties().getHeaders();
+        Object payloadTypeHeader = headers.get(MqHeaderConstants.PAYLOAD_TYPE);
+        AssertUtil.isTrueSystemError(payloadTypeHeader == null || StrUtil.isBlank(String.valueOf(payloadTypeHeader)))
+            .i18n("mq.v2.payload.type.required").throwIt();
+        Object formatHeader = headers.get(MqHeaderConstants.PAYLOAD_FORMAT);
+        AssertUtil.isTrueSystemError(formatHeader == null || StrUtil.isBlank(String.valueOf(formatHeader)))
+            .i18n("mq.v2.payload.format.required").throwIt();
+
         String payloadType = String.valueOf(payloadTypeHeader);
-        Object formatHeader = message.getMessageProperties().getHeaders().get(MqHeaderConstants.PAYLOAD_FORMAT);
-        String payloadFormat = formatHeader == null ? null : String.valueOf(formatHeader);
+        String payloadFormat = String.valueOf(formatHeader);
         byte[] body = message.getBody();
         try {
             Class<?> payloadClass = Class.forName(payloadType);
-            if (StrUtil.isEmpty(payloadFormat)) {
-                T payload = tryConvert(MqPayloadConverterRegistry.JSON_PAYLOAD_FORMAT, body, payloadClass, payloadType);
-                if (payload != null) {
-                    log.debug("[MQ-v2] deserialize via default json converter (no payloadFormat header), payloadType={}",
-                        payloadType);
-                    return payload;
-                }
-                log.warn("[MQ-v2] fallback to jdk converter for legacy message without payloadFormat, payloadType={}, length={}",
-                    payloadType, body.length);
-                IMqMessagePayloadConverter legacyConverter =
-                    mqPayloadConverterRegistry.resolve(MqPayloadConverterRegistry.JDK_PAYLOAD_FORMAT);
-                return (T)legacyConverter.convert(body, payloadClass);
-            }
             IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(payloadFormat);
             T payload = (T)converter.convert(body, payloadClass);
             log.debug("[MQ-v2] deserialize via payload converter, format={}, payloadType={}", payloadFormat,
@@ -109,31 +90,9 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     }
 
     /**
-     * 按指定格式尝试反序列化，失败返回 null 供上层回落
-     *
-     * @param format      负载格式标识
-     * @param body        消息体字节
-     * @param payloadClass 目标类型
-     * @param payloadType 目标类型名，仅用于日志
-     * @param <R>         返回值泛型
-     * @return 反序列化结果，失败返回 null
-     */
-    @SuppressWarnings("unchecked")
-    private <R> R tryConvert(String format, byte[] body, Class<?> payloadClass, String payloadType) {
-        try {
-            IMqMessagePayloadConverter converter = mqPayloadConverterRegistry.resolve(format);
-            return (R)converter.convert(body, payloadClass);
-        } catch (Exception e) {
-            log.debug("[MQ-v2] try convert failed, format={}, payloadType={}, length={}", format, payloadType,
-                body.length, e);
-            return null;
-        }
-    }
-
-    /**
      * 生成消息ID
      * <p>
-     * 复用厂商 messageId 使同一投递在各节点得到同一记录主键，配合记录层实现天然去重；无则回落消息的 deliveryTag。
+     * 复用厂商 messageId 使同一投递在各节点得到同一记录主键，配合记录层实现天然去重；缺失即系统错误拒绝。
      * </p>
      *
      * @param message 厂商原始消息
@@ -142,13 +101,10 @@ public abstract class RabbitMqMessageReceiver<T extends Serializable> extends Ab
     @Override
     protected String genMessageId(Message message) {
         String brokerMessageId = message.getMessageProperties().getMessageId();
-        if (StrUtil.isNotEmpty(brokerMessageId)) {
-            log.debug("[MQ-v2] genMessageId reuse broker messageId={}", brokerMessageId);
-            return brokerMessageId;
-        }
-        String fallback = String.valueOf(message.getMessageProperties().getDeliveryTag());
-        log.debug("[MQ-v2] genMessageId broker messageId absent, fallback to deliveryTag={}", fallback);
-        return fallback;
+        AssertUtil.isTrueSystemError(StrUtil.isBlank(brokerMessageId))
+            .i18n("mq.v2.message.id.required").throwIt();
+        log.debug("[MQ-v2] genMessageId reuse broker messageId={}", brokerMessageId);
+        return brokerMessageId;
     }
 
     /**

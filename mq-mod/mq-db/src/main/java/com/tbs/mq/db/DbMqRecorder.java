@@ -53,7 +53,8 @@ import java.util.*;
  *     <li>异常统一转为字符串摘要（类名 + 消息 + 有限层 cause + 首帧栈），不序列化异常对象；</li>
  *     <li>不设唯一索引，主记录建档判存采用业务层判重（写入前查询 + 批量插入）；发送记录为追加式流水不做判重，
  *     同 messageId 可有多条结果记录，回查统一按主键/创建时间倒序取首行（遵循 03 分册 3.3.3 的已知代价约定）；</li>
- *     <li>记录不做归档与物理清理：主记录保留终态行，发送记录保留流水行，物理清理交由后续运维脚本/定时组件。</li>
+ *     <li>清理由 {@link #clean(Date)} 触发（外部定时调度）：主记录清终态过期行、台账清过期行、发送流水整表删除；
+ *     未终态主记录保留，避免丢消息。</li>
  * </ul>
  * </p>
  *
@@ -63,7 +64,7 @@ import java.util.*;
  * @since 2.0.0
  */
 @Slf4j
-public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T> {
+public class DbMqRecorder<R, T> implements IMqRecorder<R, T> {
 
     /**
      * 记录器ID：DB 实现占用 10003（内存 10001、Redis 10002）
@@ -255,9 +256,9 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         }
         T payload = decodeObject(record.getPayload(), "payload");
         Map<String, String> headers = decodeObject(record.getHeaders(), Map.class.getName());
-        MqMessageIncomeVO<R, T> vo = MqMessageIncomeVO.<R, T>builder().messageId(record.getMessageId())
-            .nodeId(record.getNodeId()).businessId(record.getBusinessId()).payload(payload).headers(headers)
-            .flag(record.getFlag()).build();
+        MqMessageIncomeVO<R, T> vo =
+            MqMessageIncomeVO.<R, T>builder().messageId(record.getMessageId()).nodeId(record.getNodeId())
+                .businessId(record.getBusinessId()).payload(payload).headers(headers).flag(record.getFlag()).build();
         log.debug("[MQ-v2] db recorder.get hit, contextId={}, nodeId={}, messageId={}", contextId, nodeId, messageId);
         return vo;
     }
@@ -350,9 +351,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     /**
      * 批量写入发送记录；批写失败降级为逐条写入
      * <p>
-     * 本方法刻意不加事务：发送记录仅作生产端留痕（核心可靠性在消费侧），{@code insertList} 按方言上限分批执行、
-     * 不构成原子操作；整批包事务会因单条脏数据回滚已成功批次，放大失败半径，故保留尽力写入语义
-     * （见 03 分册 3.3.2 第 2 条例外口径）。
+     * 本方法刻意不加事务：发送记录仅作生产端留痕（核心可靠性在消费侧），{@code insertList} 按方言上限分批执行、 不构成原子操作；整批包事务会因单条脏数据回滚已成功批次，放大失败半径，故保留尽力写入语义 （见 03
+     * 分册 3.3.2 第 2 条例外口径）。
      * </p>
      *
      * @param batch 待写入发送记录实体批次
@@ -429,7 +429,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         update.setErrorMessage(summarizeException(e));
         update.setUpdateTime(new Date());
         int affected = messageRecordMapper.updateByPrimaryKeySelective(update);
-        log.debug("[MQ-v2] db recorder.errorFlag to FAILED, contextId={}, nodeId={}, messageId={}, affected={}, error={}",
+        log.debug(
+            "[MQ-v2] db recorder.errorFlag to FAILED, contextId={}, nodeId={}, messageId={}, affected={}, error={}",
             contextId, nodeId, messageId, affected, e == null ? null : e.getClass().getName());
     }
 
@@ -477,8 +478,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
             return 0;
         }
         consumeRecordMapper.insertList(entities);
-        log.debug("[MQ-v2] db recorder.recordConsume append {} rows, contextId={}, nodeId={}", entities.size(), contextId,
-            nodeId);
+        log.debug("[MQ-v2] db recorder.recordConsume append {} rows, contextId={}, nodeId={}", entities.size(),
+            contextId, nodeId);
         return entities.size();
     }
 
@@ -491,12 +492,9 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
      * @return 主记录实体，不存在返回 null
      */
     private MqMessageRecordEntity findMessageRecord(Long contextId, String nodeId, String messageId) {
-        var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query()
-            .where()
-            .equal(MqMessageRecordEntity::getContextId, contextId)
-            .equal(MqMessageRecordEntity::getNodeId, nodeId)
-            .equal(MqMessageRecordEntity::getMessageId, messageId)
-            .pour();
+        var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query().where()
+            .equal(MqMessageRecordEntity::getContextId, contextId).equal(MqMessageRecordEntity::getNodeId, nodeId)
+            .equal(MqMessageRecordEntity::getMessageId, messageId).pour();
         builder.getOrderSupport().ifPresent(order -> {
             order.orderByDesc(MqMessageRecordEntity::getCreateTime);
             order.orderByDesc(MqMessageRecordEntity::getId);
@@ -520,12 +518,9 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         List<String> ids = new ArrayList<>(messageIds);
         for (int from = 0; from < ids.size(); from += IN_QUERY_BATCH) {
             List<String> batch = ids.subList(from, Math.min(from + IN_QUERY_BATCH, ids.size()));
-            var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query()
-                .where()
-                .equal(MqMessageRecordEntity::getContextId, contextId)
-                .equal(MqMessageRecordEntity::getNodeId, nodeId)
-                .in(MqMessageRecordEntity::getMessageId, batch)
-                .pour();
+            var builder = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query().where()
+                .equal(MqMessageRecordEntity::getContextId, contextId).equal(MqMessageRecordEntity::getNodeId, nodeId)
+                .in(MqMessageRecordEntity::getMessageId, batch).pour();
             List<MqMessageRecordEntity> rows = builder.fetch();
             if (rows != null) {
                 for (MqMessageRecordEntity row : rows) {
@@ -552,12 +547,9 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         List<String> ids = new ArrayList<>(messageIds);
         for (int from = 0; from < ids.size(); from += IN_QUERY_BATCH) {
             List<String> batch = ids.subList(from, Math.min(from + IN_QUERY_BATCH, ids.size()));
-            var builder = QueryEngine.getEntityQueryWrapper(MqConsumeRecordEntity.class).query()
-                .where()
-                .equal(MqConsumeRecordEntity::getContextId, contextId)
-                .equal(MqConsumeRecordEntity::getNodeId, nodeId)
-                .in(MqConsumeRecordEntity::getMessageId, batch)
-                .pour();
+            var builder = QueryEngine.getEntityQueryWrapper(MqConsumeRecordEntity.class).query().where()
+                .equal(MqConsumeRecordEntity::getContextId, contextId).equal(MqConsumeRecordEntity::getNodeId, nodeId)
+                .in(MqConsumeRecordEntity::getMessageId, batch).pour();
             List<MqConsumeRecordEntity> rows = builder.fetch();
             if (rows != null) {
                 for (MqConsumeRecordEntity row : rows) {
@@ -575,10 +567,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
      * @return 发送记录实体，不存在返回 null
      */
     private MqSendRecordEntity findSendRecord(String messageId) {
-        var builder = QueryEngine.getEntityQueryWrapper(MqSendRecordEntity.class).query()
-            .where()
-            .equal(MqSendRecordEntity::getMessageId, messageId)
-            .pour();
+        var builder = QueryEngine.getEntityQueryWrapper(MqSendRecordEntity.class).query().where()
+            .equal(MqSendRecordEntity::getMessageId, messageId).pour();
         builder.getOrderSupport().ifPresent(order -> order.orderByDesc(MqSendRecordEntity::getId));
         return builder.fetchOne();
     }
@@ -598,8 +588,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         entity.setNodeId(nodeId);
         entity.setMessageId(vo.getMessageId());
         entity.setBusinessId(vo.getBusinessId());
-        entity.setPayload(encodeObject(vo.getPayload(),
-            vo.getPayload() == null ? null : vo.getPayload().getClass().getName()));
+        entity.setPayload(
+            encodeObject(vo.getPayload(), vo.getPayload() == null ? null : vo.getPayload().getClass().getName()));
         entity.setHeaders(encodeObject(vo.getHeaders(), Map.class.getName()));
         entity.setFlag(vo.getFlag() == null ? MqMessageStatusEnum.RECEIVED.getCode() : vo.getFlag());
         entity.setCreateTime(now);
@@ -649,8 +639,8 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
      * @return 发送记录VO
      */
     private MqSendRecordVO<T> toSendVO(MqSendRecordEntity entity) {
-        MqSendStatusEnum status = entity.getStatus() == null ? null
-            : EnumUtil.valueOf(MqSendStatusEnum.class, entity.getStatus());
+        MqSendStatusEnum status =
+            entity.getStatus() == null ? null : EnumUtil.valueOf(MqSendStatusEnum.class, entity.getStatus());
         return MqSendRecordVO.<T>builder().messageId(entity.getMessageId()).status(status).build();
     }
 
@@ -747,8 +737,7 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
     /**
      * 数据库记录会话：登记待提交操作，commit 时在一个 Spring 本地事务内统一提交
      * <p>
-     * 会话由处理线程独占持有，非线程安全。commit 内由 {@link TransactionUtil} 负责事务开启、提交与失败回滚；
-     * commit 之后会话关闭，rollback 仅丢弃未提交操作并关闭会话。
+     * 会话由处理线程独占持有，非线程安全。commit 内由 {@link TransactionUtil} 负责事务开启、提交与失败回滚； commit 之后会话关闭，rollback 仅丢弃未提交操作并关闭会话。
      * </p>
      */
     private final class DbRecordSession implements IMqRecordSession<R, T> {
@@ -857,6 +846,49 @@ public class DbMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T
         private void assertOpen() {
             AssertUtil.isTrueSystemError(closed).i18n("mq.v2.record.session.closed").throwIt();
         }
+    }
+
+    /**
+     * 清理过期记录（三表原子清理）：
+     * <ul>
+     *     <li>主记录：仅删终态（PROCESSED/FAILED）且 update_time 早于 availableTime，RECEIVED 未终态保留；</li>
+     *     <li>消费台账：删 consume_end_time 早于 availableTime 的行；</li>
+     *     <li>发送流水：整表删除（该表只留 messageId + 状态、无时间列，仅作生产端留痕）。</li>
+     * </ul>
+     * 按条件查主键后经 {@code deleteByIdList} 分批删除（复用方言上限分批，避免手写范围删除 SQL）。
+     * <p>
+     * ponytail: 发送流水表无时间列，全量查主键再分批删；若该表数据量增长到影响内存，
+     * 升级路径为给表加 create_time 列改按时间清理，或由运维执行 TRUNCATE。
+     * </p>
+     *
+     * @param availableTime 过期分界时间，为空时跳过
+     */
+    @Override
+    public void clean(Date availableTime) {
+        if (availableTime == null) {
+            return;
+        }
+        transactionUtil.executeTransaction(() -> {
+            List<Long> messageIds = QueryEngine.getEntityQueryWrapper(MqMessageRecordEntity.class).query().where()
+                .in(MqMessageRecordEntity::getFlag,
+                    List.of(MqMessageStatusEnum.PROCESSED.getCode(), MqMessageStatusEnum.FAILED.getCode()))
+                .lessThan(MqMessageRecordEntity::getUpdateTime, availableTime).pour().fetch().stream()
+                .map(MqMessageRecordEntity::getId).toList();
+            int deletedMessage = messageRecordMapper.deleteByIdList(messageIds);
+
+            List<Long> consumeIds = QueryEngine.getEntityQueryWrapper(MqConsumeRecordEntity.class).query().where()
+                .lessThan(MqConsumeRecordEntity::getConsumeEndTime, availableTime).pour().fetch().stream()
+                .map(MqConsumeRecordEntity::getId).toList();
+            int deletedConsume = consumeRecordMapper.deleteByIdList(consumeIds);
+
+            List<Long> sendIds = QueryEngine.getEntityQueryWrapper(MqSendRecordEntity.class).query().fetch().stream()
+                .map(MqSendRecordEntity::getId).toList();
+            int deletedSend = sendRecordMapper.deleteByIdList(sendIds);
+
+            log.info(
+                "[MQ-v2] db recorder.clean done, availableTime={}, deletedMessage={}, deletedConsume={}, deletedSend={}",
+                availableTime, deletedMessage, deletedConsume, deletedSend);
+        });
     }
 
 }

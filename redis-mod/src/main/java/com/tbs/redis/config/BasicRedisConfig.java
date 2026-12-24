@@ -2,7 +2,6 @@ package com.tbs.redis.config;
 
 import com.tbs.common.util.base.BeanUtil;
 import com.tbs.common.util.framework.SpringUtil;
-import com.tbs.redis.codec.DefaultSystemCodec;
 import com.tbs.redis.codec.TypedPayloadRedisSerializer;
 import com.tbs.redis.config.property.RedisProperty;
 import com.tbs.redis.constants.RedisBeanNameConstants;
@@ -16,12 +15,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
  * Redis基础配置类
  * <p>
- * 提供Redis相关基础组件的配置，包括Redisson客户端和Redis序列化器
+ * 提供Redis相关基础组件的配置，包括Redisson客户端和Redis编解码器
  * </p>
  *
  * @author abstergo
@@ -48,10 +46,8 @@ public class BasicRedisConfig {
         return new RedissonAutoConfigurationCustomizer() {
             @Override
             public void customize(Config configuration) {
-                //                configuration.useSingleServer().setAddress("redis://" + this.host + ":" + this.port)
-                //                    .setPassword(this.password);
-                var codec = SpringUtil.getBeanOptional(Codec.class).orElse(new DefaultSystemCodec(
-                    SpringUtil.getBean(RedisBeanNameConstants.REDIS_VALUE_SERIALIZER, RedisSerializer.class)));
+                var codec = SpringUtil.getBeanOptional(Codec.class)
+                    .orElseGet(() -> SpringUtil.getBean(RedisBeanNameConstants.REDIS_VALUE_SERIALIZER, Codec.class));
                 configuration.setCodec(codec);
                 configuration.setThreads(8);
                 configuration.setNettyThreads(8);
@@ -59,45 +55,20 @@ public class BasicRedisConfig {
         };
     }
 
-    //
-    //    /**
-    //     * 创建Redisson客户端实例
-    //     * <p>
-    //     * 配置Redisson客户端，使用单服务器模式连接Redis，设置密码和编解码器
-    //     * 仅当tbs.redis.enable属性为true且不存在RedissonClient实例时创建
-    //     * </p>
-    //     *
-    //     * @param serializer Redis值序列化器
-    //     * @return Redisson客户端实例
-    //     */
-    //    @Bean(destroyMethod = "shutdown")
-    //    @ConditionalOnMissingBean(RedissonClient.class)
-    //    @ConditionalOnProperty(prefix = "tbs.redis", value = "enable", havingValue = "true")
-    //    public RedissonClient redissonClient(
-    //        @Qualifier(RedisBeanNameConstants.REDIS_VALUE_SERIALIZER) RedisSerializer serializer) {
-    //        Config config = new Config();
-    //        config.useSingleServer().setAddress("redis://" + this.host + ":" + this.port).setPassword(this.password);
-    //        var codec= SpringUtil.getBeanOptional(Codec.class).orElse(new DefaultSystemCodec(
-    //            SpringUtil.getBean(RedisBeanNameConstants.REDIS_VALUE_SERIALIZER, RedisSerializer.class)));
-    //        config.setCodec(codec);
-    //        RedissonClient redissonClient = Redisson.create(config);
-    //        return redissonClient;
-    //    }
-
     /**
-     * 创建Redis值序列化器
+     * 创建Redis值编解码器
      * <p>
-     * 默认使用类型化载荷信封序列化器（内部序列化 profile，自动处理非 final 多态对象并兼容旧普通 JSON 数据）；
-     * 可通过 tbs.redis.value-serializer 指定自定义实现，仅当不存在 REDIS_VALUE_SERIALIZER 实例时创建。
+     * 默认使用类型化载荷信封编解码器（内部序列化 profile，自动处理非 final 多态对象并兼容旧普通 JSON 数据）；
+     * 可通过 tbs.redis.value-serializer 指定自定义 Redisson Codec 实现，仅当不存在 REDIS_VALUE_SERIALIZER 实例时创建。
      * </p>
      *
-     * @return Redis值序列化器
+     * @return Redis值编解码器
      * @throws Throwable 构建过程中可能出现的异常
      */
     @Bean(RedisBeanNameConstants.REDIS_VALUE_SERIALIZER)
     @ConditionalOnMissingBean(name = RedisBeanNameConstants.REDIS_VALUE_SERIALIZER)
     @ConditionalOnProperty(prefix = "tbs.redis", value = "enable", havingValue = "true", matchIfMissing = true)
-    RedisSerializer valueSerializer() throws Throwable {
+    Codec valueSerializer() throws Throwable {
         return BeanUtil.buildBeanFromProperties(() -> new TypedPayloadRedisSerializer(),
             property.getValueSerializer(),
             BeanUtil::buildByEmptyArgs);
