@@ -42,7 +42,7 @@ tbs:
     cache-manager-impl: org.redisson.spring.cache.RedissonSpringCacheManager
     ttl-cache-decorator: com.tbs.cache.redis.RedissonTtlCacheDecorator
     multi-level:
-      enabled: true
+      enabled: false
     ttl:
       # key 必须用 "[...]" 方括号记法：Spring Boot relaxed binding 会移除裸 key 中的 ":"、"_" 等字符
       # key 为业务原始 cacheName（与 CacheNamesConstants 常量取值一致，不含 SYSTEM:CACHE: 前缀，也不含模块前缀）

@@ -6,7 +6,7 @@ Redis 模块（`com.tbs:redis`）是基于 **Redisson**（`redisson-spring-boot-
 
 | 能力域 | 组件 | 对接的 SPI |
 |--------|------|-----------|
-| 客户端装配 | `BasicRedisConfig` / `DefaultSystemCodec` | Redisson（编解码与序列化统一） |
+| 客户端装配 | `BasicRedisConfig` / `TypedPayloadRedisSerializer` | Redisson（编解码与序列化统一） |
 | Spring Cache | `RedissonCacheConfig`（管理器 + L2 提供者） | cache-api：`ILevelCacheProvider` |
 | TTL 装饰 | `RedissonTtlCacheDecorator` / `RedissonAdaptTtlCache` | cache-api：`ITtlCacheDecorator` |
 | 键值存储 | `RedisDataHolder` | common：`IDataHolder` / `IMatchKeyFounder` |
@@ -28,7 +28,7 @@ redis-mod/
 └── src/main/java/
     ├── com.tbs.redis/                # 核心装配（@EnableTbsRedis 扫描范围）
     │   ├── annotation/               # @EnableTbsRedis
-    │   ├── codec/                    # DefaultSystemCodec（RedisSerializer → Redisson Codec 桥接）
+    │   ├── codec/                    # TypedPayloadRedisSerializer（Redisson Codec 实现）
     │   ├── config/                   # BasicRedisConfig / RedissonCacheConfig / RedisPackAutoRegister
     │   │   └── property/             # RedisProperty(tbs.redis) / RedissonCacheProperty(tbs.redission.cache)
     │   ├── constants/                # RedisBeanNameConstants（序列化器 Bean 名）
@@ -64,23 +64,23 @@ spring:
 tbs:
   redis:
     enable: true            # 必须为 true：控制序列化器 Bean 装配（见"使用注意事项"）
-    value-serializer: com.tbs.redis.codec.TypedPayloadRedisSerializer  # 可选：自定义序列化器实现类
+    value-serializer: com.tbs.redis.codec.TypedPayloadRedisSerializer  # 可选：自定义 Redisson Codec 实现类
 ```
 
-> **启用即必须 `tbs.redis.enable=true`**：`BasicRedisConfig` 中的 Customizer 以急切求值方式引用 `REDIS_VALUE_SERIALIZER` Bean，`enable=false` 时该 Bean 不存在，Redisson 初始化将抛出异常（详见"使用注意事项"）。
+> **启用即必须 `tbs.redis.enable=true`**：`BasicRedisConfig` 中的 Customizer 兜底按 Bean 名获取 `REDIS_VALUE_SERIALIZER` Codec，`enable=false` 时该 Bean 不存在，Redisson 初始化将抛出异常（详见"使用注意事项"）。
 
 ## 核心组件
 
-### 1. BasicRedisConfig - 客户端与序列化装配
+### 1. BasicRedisConfig - 客户端与编解码装配
 
 - **`RedissonAutoConfigurationCustomizer`** Bean：在 Redisson starter 创建客户端前定制 `Config`——
-  - **Codec**：优先取容器中的 `Codec` Bean；否则用 `DefaultSystemCodec` 包装 `REDIS_VALUE_SERIALIZER` 序列化器；
+  - **Codec**：优先取容器中的 `Codec` Bean；否则按名称取 `REDIS_VALUE_SERIALIZER` 编解码器 Bean；
   - **线程**：`threads=8`、`nettyThreads=8`（硬编码）。
-- **`REDIS_VALUE_SERIALIZER`** Bean（`@ConditionalOnMissingBean(name=...)` + `@ConditionalOnProperty(tbs.redis.enable=true)`）：
+- **`REDIS_VALUE_SERIALIZER`** Bean（类型为 Redisson `Codec`，`@ConditionalOnMissingBean(name=...)` + `@ConditionalOnProperty(tbs.redis.enable=true)`）：
   - `tbs.redis.value-serializer` 配置了实现类 → 经无参构造反射实例化；
-  - 未配置 → 使用 `TypedPayloadRedisSerializer`（内部类型化序列化 profile）：非 final 对象或强制白名单类型（默认 `Long`）自动套类型化信封还原运行时类型，String 等 raw final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时回落 Map）。
+  - 未配置 → 使用 `TypedPayloadRedisSerializer`（`BaseCodec` 实现，内部类型化序列化 profile）：非 final 对象或强制白名单类型（默认 `Long`）自动套类型化信封还原运行时类型，String 等 raw final 类型保持普通 JSON 语义，旧普通 JSON 数据读取兼容（无法还原类型时回落 Map）。
 
-**DefaultSystemCodec**：将 Spring `RedisSerializer` 包装为 Redisson `BaseCodec`（编码 `serializer.serialize` → ByteBuf，解码反向）。注意：字符串 key 会被 JSON 序列化为带引号的 JSON 字符串，调度 TaskStore 等需纯文本 key 的组件因此改用 `StringCodec`，见下文。
+**TypedPayloadRedisSerializer**：直接继承 Redisson `BaseCodec`（编码 `TypedPayloadUtils.serialize` → ByteBuf，解码反向），继承 `BaseCodec` 默认映射后 key 与 value 使用同一编解码器。注意：字符串 key 会被 JSON 序列化为带引号的 JSON 字符串，调度 TaskStore 等需纯文本 key 的组件因此改用 `StringCodec`，见下文。
 
 ### 2. 配置说明
 
@@ -89,7 +89,7 @@ tbs:
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `enable` | boolean | **false** | 序列化器 Bean 装配开关（启用模块必须为 true） |
-| `value-serializer` | Class | null | 自定义 `RedisSerializer` 实现类（无参构造） |
+| `value-serializer` | Class | null | 自定义 Redisson `Codec` 实现类（无参构造） |
 
 #### tbs.redission.cache（RedissonCacheProperty）
 
@@ -231,9 +231,9 @@ public IMqMessageMonopolizer myMonopolizer() {
 ## 使用注意事项
 
 1. **`clear()` = `flushall()`**：`RedisDataHolder.clear()` 清空整个 Redis 实例，共享实例环境严禁调用
-2. **必须 `tbs.redis.enable=true`**：Customizer 中 `orElse(new DefaultSystemCodec(SpringUtil.getBean(REDIS_VALUE_SERIALIZER, ...)))` 为急切求值——`enable=false` 时 Bean 不存在，`getBean` 抛异常导致 Redisson 初始化失败（当前实现行为，启用模块即意味着置 true）
-3. **key JSON 包装**：默认 `TypedPayloadRedisSerializer` 序列化的 String key 为 JSON 字符串，与本模块 StringCodec 纯文本 key 组件（如 `RedisTaskStore`）共存时注意键空间隔离；StringCodec 方案即为此设计
-4. **序列化器跨服务一致**：读写两端（多个微服务）应配置相同 `value-serializer`，否则反序列化失败
+2. **必须 `tbs.redis.enable=true`**：Customizer 未找到其他 `Codec` Bean 时按名称获取 `REDIS_VALUE_SERIALIZER`——`enable=false` 时 Bean 不存在，`getBean` 抛异常导致 Redisson 初始化失败（当前实现行为，启用模块即意味着置 true）
+3. **key JSON 包装**：默认 `TypedPayloadRedisSerializer` 编解码的 String key 为 JSON 字符串，与本模块 StringCodec 纯文本 key 组件（如 `RedisTaskStore`）共存时注意键空间隔离；StringCodec 方案即为此设计
+4. **编解码器跨服务一致**：读写两端（多个微服务）应配置相同 `value-serializer`，否则反序列化失败
 5. **广播无确认/TTL**：Redis Pub/Sub 为即发即失，节点离线期间的广播事件不会补投；可靠事件请使用 rabbitmq-mod 的 MQ 广播
 6. **条件锁 signalAll 语义弱化**：基于 CountDownLatch，`signalAll()` 等价 `signal()`，仅唤醒一次等待；多等待者场景需自行循环 signal
 7. **锁键即 `target.toString()`**：`getLocker(Object)` 直接调用 toString 作为 Redis 锁键，自定义对象请实现有区分度的 toString（或直接传 String）
