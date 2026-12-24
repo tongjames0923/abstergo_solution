@@ -50,7 +50,7 @@ src/push/
 ├── renderer.js        # 渲染器注册表：registerRenderer/unregisterRenderer/notifyMessage（核心与 UI 解耦枢纽）
 ├── notify.js          # 默认渲染器：Element UI Notification 堆叠实现（唯一 element-ui 依赖点）
 ├── index.js           # 门面：initPush/subscribeTopics/registerMessageHandler/notifyMessage/dispatchMessage 统一出口
-├── admin.js           # 管理侧发布封装：表单校验/notify 接口投递编排/本地发布历史（无组件依赖，供管理页面复用）
+├── admin.js           # 管理侧发布封装：表单校验/notify 接口投递编排/已发送记录行规范化（无组件依赖，供管理页面复用）
 └── README.md          # 本文档
 ```
 
@@ -138,6 +138,8 @@ views/push/notify-admin/components/NotifyPreviewCard.vue ──> push/message-di
 | markRead | `POST /private/push/message/read` | 批量已读（`List<Long>` 裸数组，返回记录条数） |
 | operateMessage | `POST /private/push/message/operate` | 操作回传（CLICK 等，返回写入条数） |
 | sendNotify | `POST /private/push/message/notify` | 发送持久化通知（返回消息ID；接收人由后端按 topic 解析） |
+| querySentMessages | `GET /private/push/message/sent` | 管理端已发送消息分页（pageNum/pageSize/msgType/keyword，返回 PageVO） |
+| fetchMessageChain | `GET /private/push/message/chain` | 单消息全链路（含 receiverDetails：用户名/昵称/逐人已读状态与时间） |
 
 ## 消息中心 UI（Liquid Glass 玻璃拟态）
 
@@ -176,13 +178,13 @@ components/PushNotificationCenter/
 
 ## 管理侧发布封装（admin.js）
 
-面向管理界面的通知发布能力，全部为纯函数 + localStorage + api 层调用，不依赖任何组件：
+面向管理界面的通知发布能力，全部为纯函数 + api 层调用，不依赖任何组件：
 
 | API | 签名 | 说明 |
 |-----|------|------|
 | validateNotifyForm | `validateNotifyForm(form) => { valid, errors: [{field, code}] }` | 结构化校验；code: required/tooLong/invalid/empty |
-| publishNotify | `async publishNotify(form) => { ok, summary, results, record }` | 全体走 `global.broadcast` 单发；指定用户逐人 `user.name.{username}`（单条失败不中断）；完成后写入本地历史 |
-| getPublishHistory / addHistoryRecord / removeHistoryRecord / clearHistory | — | 本地发布历史（key `PUSH_NOTIFY_HISTORY`，上限 50 条滚动淘汰，读写均 try-catch 容错） |
+| publishNotify | `async publishNotify(form) => { ok, summary, results }` | 全体走 `global.broadcast` 单发；指定用户逐人 `user.name.{username}`（单条失败不中断） |
+| normalizeSentMessage | `normalizeSentMessage(row) => MessageRow \| null` | 将后端 `PushSentMessageVO` 规范化为页面行（消息ID字符串、时间戳、优先级回退等） |
 | NOTIFY_FORM_LIMITS | 常量 | 标题 50 / 正文 500 长度上限 |
 
 接入示例（任意管理模块）：
@@ -196,12 +198,12 @@ if (!check.valid) {
   return
 }
 const result = await publishNotify(form)
-// result.summary: { total, delivered, failed }
-// result.results: [{ target, topic, ok, messageId?, error? }]
-// result.record: 已写入本地历史的记录
+// result.summary: { total, delivered, failed, receivers }
+// result.results: [{ target, topic, ok, receiverCount, messageId?, error? }]
 ```
 
-配套管理页面：`src/views/push/notify-admin/index.vue`（发布表单 + 实时预览 + 本地历史），
+配套管理页面：`src/views/push/notify-admin/index.vue`（发布表单 + 实时预览 + 服务端已发送消息列表，
+支持按接收人明细查看逐人已读状态、按全体/指定用户重发），
 经动态路由接入（菜单 component 填 `push/notify-admin/index`，在系统「路由管理」界面录入）。
 使用该页面搜索指定用户需具备后端 `API.QUERY.USER` 权限。
 
@@ -273,7 +275,7 @@ hello 下发的 `heartbeatDeadline` 对齐），真正的半开连接由服务�
 | `components/PushNotificationCenter/index.vue` | 消息中心抽屉编排层（筛选/时间分组/三态/响应式，子组件见 `components/PushNotificationCenter/components/`） |
 | `views/push/notify-admin/components/NotifyPreviewCard.vue` | 管理侧实时预览卡（center 模式复用消息中心共享 token 保持同构） |
 | `store/index.js` | 注册 namespaced 的 push 模块 |
-| `views/push/notify-admin/index.vue` | 管理侧发布页面（走 admin.js → notify 接口） |
+| `views/push/notify-admin/index.vue` | 管理侧发布页面（admin.js → notify 接口；已发送记录走 /sent + /chain，支持指定重发） |
 
 ## 手动验证清单
 

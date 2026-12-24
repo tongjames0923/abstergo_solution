@@ -290,7 +290,7 @@ app:
 | `ThirdPartyController` | `/private/admin/third-party` | 第三方应用接出登记 CRUD（继承 `AbstractCrudController`，业务校验下沉服务层） |
 | `GenricInvokeController` | `/private/genric` | 配置驱动的认证泛化调用新入口：`POST /call/{apiId}`、`GET /meta/{apiId}`（参数定义取自 `sys_generic_api_param`） |
 | `PrivateExternalIdentityController` | `/private/external-identity` | 外部身份绑定：`GET /my`、`GET /types`、`POST /self-bind/{identityType}`、`GET /page`、`POST /bind`、解绑 |
-| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
+| `PrivatePushMessageController` | `/private/push/message` | 推送消息中心：`POST /notify`、`GET /sent`、`GET /list`、`GET /unread-count`、`POST /read`、`POST /operate`、`GET /chain` |
 | `SsePushController` | `/private/push/sse` | SSE 推送通道 HTTP 接入（薄壳，逻辑委托协议层） |
 | `SsePushAuthController` | SSE 连接认证 | 连接建立第一步的认证入口（薄壳，逻辑委托 `PushCredentialService`） |
 

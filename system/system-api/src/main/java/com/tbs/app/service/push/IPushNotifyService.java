@@ -2,10 +2,13 @@ package com.tbs.app.service.push;
 
 import com.tbs.app.form.PushMessageOperateForm;
 import com.tbs.app.form.PushMessageQueryForm;
+import com.tbs.app.form.PushMessageSentQueryForm;
 import com.tbs.app.form.PushNotifySendForm;
 import com.tbs.app.vo.PushMessageChainVO;
 import com.tbs.app.vo.PushMessagePageVO;
 import com.tbs.app.vo.PushSendResultVO;
+import com.tbs.app.vo.PushSentMessageVO;
+import com.tbs.common.data.PageVO;
 
 import java.util.Date;
 import java.util.List;
@@ -76,6 +79,18 @@ public interface IPushNotifyService {
      * @return 实际写入的日志条数
      */
     int recordOperation(PushMessageOperateForm form);
+
+    /**
+     * 分页查询已发送消息列表
+     * <p>
+     * 面向管理端发送记录：按消息创建时间倒序分页返回全部持久化消息，含投递接收人数；
+     * 可按消息类型精确筛选、按标题关键字模糊筛选。
+     * </p>
+     *
+     * @param form 查询表单（pageNum/pageSize/msgType/keyword）
+     * @return 已发送消息分页结果
+     */
+    PageVO<PushSentMessageVO> querySentMessages(PushMessageSentQueryForm form);
 
     /**
      * 查询单消息全链路

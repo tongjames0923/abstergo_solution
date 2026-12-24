@@ -25,6 +25,7 @@ import java.util.Date;
  */
 @Entity
 @Table(name = "push_message_receiver", indexes = {@Index(name = "idx_receiver", columnList = "receiver"),
+    @Index(name = "idx_message", columnList = "message_id"),
     @Index(name = "idx_create_time", columnList = "create_time")})
 @Getter
 @Setter
