@@ -7,7 +7,7 @@ import lombok.Getter;
 /**
  * 缓存操作类型
  * <p>
- * EVICT/CLEAR 表示请求清除或清空缓存，会触发缓存失效事件；
+ * EVICT/CLEAR/CLEAR_ALL 表示请求清除或清空缓存，会触发缓存失效事件；
  * EVICTED/CLEARED 表示知悉缓存已清除或清空，不触发失效事件。
  * </p>
  *
@@ -51,7 +51,12 @@ public enum CacheOperateType implements BaseEnum<String> {
     /**
      * 缓存过期，通知监听器
      */
-    EXPIRE("expire", 7);
+    EXPIRE("expire", 7),
+
+    /**
+     * 请求清空全部缓存
+     */
+    CLEAR_ALL("clear_all", 8);
 
     /**
      * 枚举详情值：操作类型的字符串标识（evict/clear/evicted/cleared/put/get/expire）
