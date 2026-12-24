@@ -2,6 +2,7 @@ package com.tbs.app.controller.privates.dev;
 
 import com.tbs.app.form.CacheForm;
 import com.tbs.app.service.CacheListenner;
+import com.tbs.app.service.CacheManageService;
 import com.tbs.common.error.AssertUtil;
 import com.tbs.common.util.base.StrUtil;
 import com.tbs.knife4j.annotation.AjaxResponseType;
@@ -38,6 +39,9 @@ public class CacheController extends BaseController {
 
 	@Resource
 	private CacheListenner cacheListenner;
+
+	@Resource
+	private CacheManageService cacheManageService;
 
 	/**
 	 * 获取所有缓存名称
@@ -122,6 +126,24 @@ public class CacheController extends BaseController {
 		} else {
 			cacheManager.getCache(form.getCacheName()).evict(form.getKey());
 		}
+		return successResult(null);
+	}
+
+	/**
+	 * 清空全部缓存
+	 * <p>
+	 * 广播清空所有节点上的全部缓存
+	 * </p>
+	 *
+	 * @return 操作结果
+	 */
+	@PostMapping("clear")
+	@AjaxResponseType(void.class)
+	@Operation(summary = "清空全部缓存", description = "清空所有节点上的全部缓存")
+	@ApiResponse(responseCode = "200", description = "成功清空全部缓存", content = @Content(mediaType = "application/json", schema = @Schema(implementation = AjaxResult.class)))
+	@PreAuthorize("@preAuthUtils.accountActived")
+	public AjaxResult clearAllCache() {
+		cacheManageService.clearAll();
 		return successResult(null);
 	}
 

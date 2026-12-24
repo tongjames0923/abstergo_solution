@@ -51,3 +51,14 @@ export function evictCache(cacheName, key) {
     data: { cacheName, key }
   })
 }
+
+/**
+ * 清空全部缓存（广播到所有节点）
+ * @returns {Promise} 操作结果
+ */
+export function clearAllCache() {
+  return request({
+    url: '/private/cache/clear',
+    method: 'post'
+  })
+}

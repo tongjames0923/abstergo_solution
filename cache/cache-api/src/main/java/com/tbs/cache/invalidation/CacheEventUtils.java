@@ -7,6 +7,9 @@ import com.tbs.common.util.framework.SpringUtil;
 import com.tbs.common.util.framework.UuidUtil;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
+import java.util.Collection;
+
 /**
  * 缓存事件工具类
  * <p>
@@ -53,6 +56,34 @@ public class CacheEventUtils {
         cacheOperateEvent.setExpireTime(expireTime);
         cacheOperateEvent.setOperateType(operateType);
         cacheOperateEvent.setSourceId(sourceId);
+        return publish(cacheOperateEvent);
+    }
+
+    /**
+     * 发布全局清空缓存事件
+     * <p>
+     * 各节点收到后清空本节点全部缓存；事件同时携带管理端登记的缓存名称，
+     * 便于节点清空尚未在本节点创建但可能仍有数据的同名缓存。
+     * </p>
+     *
+     * @param cacheNames 需要清空的缓存名称集合，可为 null
+     * @return 发布结果状态码，0 表示事件发布器不可用
+     */
+    public static int publishClearAllEvent(Collection<String> cacheNames) {
+        CacheOperateEvent cacheOperateEvent = new CacheOperateEvent();
+        cacheOperateEvent.setSourceId("");
+        cacheOperateEvent.setCacheNames(cacheNames == null ? null : new ArrayList<>(cacheNames));
+        cacheOperateEvent.setOperateType(CacheOperateType.CLEAR_ALL);
+        return publish(cacheOperateEvent);
+    }
+
+    /**
+     * 发布缓存事件
+     *
+     * @param cacheOperateEvent 缓存事件
+     * @return 发布结果状态码，0 表示事件发布器不可用
+     */
+    private static int publish(CacheOperateEvent cacheOperateEvent) {
         var publisher = SpringUtil.getBeanOptional(IPublisher.class);
         if (publisher.isPresent()) {
             var body = new SimpleEvent(CacheOperateEvent.EVENT_NAME + UuidUtil.getInstance().getUuidString(),
@@ -61,9 +92,6 @@ public class CacheEventUtils {
             publisher.get().publish(body, HandleMode.ASYNC);
             return 1;
         }
-        {
-            return 0;
-        }
-
+        return 0;
     }
 }

@@ -566,6 +566,7 @@ export default {
     ttl: '过期时间',
     operation: '操作',
     clear: '清空缓存',
+    clearAll: '清空所有缓存',
     refresh: '刷新',
     confirmClear: '确定要清空所有缓存吗？',
     manualEvict: '手动清除',

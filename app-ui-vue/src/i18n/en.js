@@ -562,6 +562,7 @@ export default {
     ttl: 'TTL',
     operation: 'Operation',
     clear: 'Clear Cache',
+    clearAll: 'Clear All Caches',
     refresh: 'Refresh',
     confirmClear: 'Are you sure to clear all caches?',
     manualEvict: 'Manual Evict',
