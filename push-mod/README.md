@@ -249,7 +249,8 @@ tbs:
 
 接入注意：
 
-- 复用 `@EnableTbsRabbitMqBroadcast` 时，广播队列名为 `{tbs.rabbitmq.queue-name}.{tbs.rabbitmq.context-id}.{tbs.node-id}`，因而是按业务上下文 + 实例隔离的独立队列；**`node-id` 由框架级顶层 `tbs.node-id` 配置，显式配置每台唯一；留空时按应用名+主机+端口自动生成稳定标识（重启不变，同机多实例以进程号区分）**；`context-id` 代表消费哪些业务、必填；
+- 复用 `@EnableTbsRabbitMqBroadcast` 时，广播队列名为 `{tbs.rabbitmq.queue-name}.{20010}.{tbs.node-id}`（`contextId` 在代码中硬编码为常量 20010，不再通过 `tbs.rabbitmq.context-id` 配置，必填校验已移除），因而是按业务上下文 + 实例隔离的独立队列；**`node-id` 由框架级顶层 `tbs.node-id` 配置，显式配置每台唯一；留空时按应用名+主机+端口自动生成稳定标识（重启不变，同机多实例以进程号区分）**；
+- 管理端发送记录查询与重发：`GET /private/push/message/sent`（分页/类型/关键字）、`GET /private/push/message/chain`（含 `receiverDetails` 逐人明细）；旧 `/private/push/send` 已移除，前端统一走 `/private/push/message/*`，详见 [push-usage-guide.md](../docs/push-usage-guide.md)；
 - `tbs.push.cluster.enabled=false` 时不注册广播实现，保持消息源 + 即时分发的原有单机行为；
 - 该模式只解决“发布消息跨实例扇出”；SSE 的 `auth/connect/upload` 仍需保证落在持有会话的同一实例（由部署层路由决定），否则上行会因本机找不到 session 而失败。
 

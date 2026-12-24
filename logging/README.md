@@ -177,7 +177,7 @@ List<LogOperateTypeView> report = systemLogService.getLogOperateTypeList(7);
 协作层：记录器选用 DB 实现（引入 `mq-db` 即自动装配 `DbMqRecorder`，记录器ID 10003，上下文按 `getRecorderId()` 声明后由注册表解析，缺失即启动失败；主记录/消费台账/发送记录落 `mq_message_record`/`mq_consume_record`/`mq_send_record` 三表，`logging/logging-impl` 的 `jkit.sql.auto.packages` 已包含 `com.tbs.mq.db.entity`）；单飞抢占器选用 Redis 实现（`RedisMqMessageMonopolizer`，单飞锁 `mq:monopoly:20002:{messageId}` 经 `RedissonLockProvider` 获取，跨实例互斥）；`IConsumerRegistry` 仍为内存实现（注册的是宿主消费者对象，无法跨实例序列化），上下文无需改动。
 
 > **后台刷库任务**：日志服务不持有本地定时触发器，由集中调度服务的 `RunningBackGroundExecutor#runningBackGroundJobHandler` 周期性调用远端任务：
-> - 日志刷库：`LoggingServiceConfig#logFlushJob` 注册为 `@Bean @DubboService(group = "logFlush")` 的 `IBackgroundJob`，`name()` 为 `logFlush`，`getMeta()` 返回 `business = logFlush.<实例标识>`（实例标识由 `MqInstanceIdUtil.resolve(env)` 按 `应用名.主机.端口` 自动生成），执行时调用 `LoggingRecordConsumer#flushBufferQuietly()`；
+> - 日志刷库：`LoggingServiceConfig#logFlushJob` 注册为 `@Bean @DubboService(group = "logFlush")` 的 `IBackgroundJob`，`name()` 为 `logFlush`，`getMeta()` 返回 `business = logFlush.<nodeId>`（`nodeId` 来自框架级 `DistributedIdentityProperty` / `tbs.node-id`，默认按 `应用名.主机.端口` 自动生成），执行时调用 `LoggingRecordConsumer#flushBufferQuietly()`；
 > - MQ 发送流水刷库：引入 `mq-db` 后自动装配的 `MqSendFlushBackgroundJob` 同样以 `@DubboService(group = "mqSendFlush")` 导出，`business = mqSendFlush.<实例标识>`；
 > - 集中调度器按实例逐个发现并提供 RouteMeta 自述坐标，同服务多实例与横向扩容实例会被分别触发，无需修改 group/name；日志服务自身无需引入 `xxl-job`。
 >

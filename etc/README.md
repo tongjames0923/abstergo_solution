@@ -10,13 +10,20 @@ Etc模块是Abstergo解决方案的配置和部署资源目录，包含Docker容
 etc/
 ├── docker/                          # Docker容器化部署配置
 │   └── docker-compose.yml          # Docker Compose编排文件
-└── sql_file/                       # 数据库初始化脚本
-    ├── app_system.sql              # 应用系统数据库初始化
-    ├── nacos_config.sql            # Nacos配置中心数据库初始化
-    ├── form-config/                # 表单配置相关SQL
-    │   └── form-configv1.sql       # 表单配置表结构及数据
-    └── xxl-job/                    # XXL-Job任务调度SQL
-        └── xxl_job_init.sql        # XXL-Job初始化脚本
+└── sql_file/                       # 数据库初始化与增量升级脚本
+    ├── app_system.sql              # 应用系统数据库初始化（含初始化数据）
+    ├── app_system_struct.sql       # 应用系统表结构快照
+    ├── nacos_config.sql            # Nacos 配置中心数据库初始化
+    ├── mq_record.sql               # MQ v2 记录三表（含 DROP TABLE，存量库勿直接全量执行）
+    ├── upgrade_view_route_backend_compat.sql  # 视图路由新增 min_backend_version
+    ├── upgrade_sys_file.sql        # 文件台账表 sys_file
+    ├── upgrade_push_message_index.sql # 推送消息索引补充
+    ├── sys_event_subscription.sql / sys_event_action.sql / sys_condition_rule.sql
+    ├── sys_user_external_identity.sql # 外部身份绑定表
+    ├── upgrade_sys_generic_api.sql / demo_generic_api.sql / route_generic_api_config.sql
+    ├── cdc_user_init.sql
+    ├── form-config/                # 表单配置相关SQL（历史）
+    └── xxl-job/                    # XXL-Job任务调度SQL（历史）
 ```
 
 ## 核心功能
@@ -133,16 +140,19 @@ Nacos配置中心数据库初始化脚本，包含：
    ```bash
    # 执行应用系统数据库初始化
    mysql -h localhost -P 3306 -u root -p < sql_file/app_system.sql
-   
-   # 执行Nacos配置中心数据库初始化
+
+   # 执行 Nacos 配置中心数据库初始化
    mysql -h localhost -P 3306 -u root -p < sql_file/nacos_config.sql
-   
-   # 执行XXL-Job初始化
-   mysql -h localhost -P 3306 -u root -p < sql_file/xxl-job/xxl_job_init.sql
-   
-   # 执行表单配置初始化
-   mysql -h localhost -P 3306 -u root -p < sql_file/form-config/form-configv1.sql
+
+   # 存量 v1.7 升级到 v1.8 的增量脚本（按需执行）
+   mysql -h localhost -P 3306 -u root -p core_app < sql_file/upgrade_view_route_backend_compat.sql
+   mysql -h localhost -P 3306 -u root -p core_app < sql_file/upgrade_sys_file.sql
+   mysql -h localhost -P 3306 -u root -p core_app < sql_file/upgrade_push_message_index.sql
+   # 启用 mq-db 时建 MQ 记录三表（mq_record.sql 含 DROP TABLE IF EXISTS，存量库请勿直接全量执行，仅取建表段）
+   mysql -h localhost -P 3306 -u root -p core_app < sql_file/mq_record.sql
    ```
+
+   > 存量库索引差异提示：`oss_download_code.uk_code` 与 `sys_token.uk_token` 在实体中已改为普通索引/无唯一约束，升级时请按业务需要评估并调整为普通索引；`etc/sql_file/app_system.sql` 与 `app_system_struct.sql` 为基线快照，尚未包含该变更。
 
 3. **验证服务状态**
    - MySQL: `mysql -h localhost -P 3306 -u root -p`
@@ -304,6 +314,7 @@ dubbo-admin:
 - v1.0.0: 初始版本，包含基础服务容器化配置
 - v1.1.0: 新增XXL-Job任务调度支持
 - v1.2.0: 完善表单配置和数据库初始化脚本
+- v1.8.0: 新增 MQ v2 记录三表、视图路由最低兼容后端版本、文件台账 `sys_file`、推送消息索引等增量脚本，同步 SQL 脚本清单
 - v1.3.0: 新增MySQL和Zookeeper服务支持
 
 ## 许可证
@@ -312,5 +323,5 @@ dubbo-admin:
 
 ---
 
-**最后更新**: 2026年6月  
-**版本**: 1.3-SNAPSHOT
+**最后更新**: 2026年12月  
+**版本**: 1.8.0

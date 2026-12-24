@@ -50,7 +50,7 @@ public class Application {
 }
 ```
 
-2. **Spring Boot 自动配置**：模块自带 `META-INF/spring.factories`，仅自动注册国际化配置 `I18nAutoConfiguration`（受 `tbs.i18n.enabled` 控制，默认开启），即使不使用 `@EnableCommonPack`，i18n 能力也可用。
+2. **Spring Boot 自动配置**：模块自带 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`，自动注册 `I18nAutoConfiguration`（受 `tbs.i18n.enabled` 控制，默认开启）与 `DynamicConfigAutoConfiguration`，即使不使用 `@EnableCommonPack`，i18n 能力也可用。
 
 > 实际使用中，平台各启动器注解（如 `@EnableWebPack`、`@EnableTbsCache` 等）均依赖本模块，应用入口通常已间接启用。
 
@@ -335,7 +335,7 @@ boolean exist = I18nUtil.has("user.not.found");                 // 判断 key �
 Locale locale = I18nUtil.getCurrentLocale();                    // 当前 Locale（I18nContextHolder 托管）
 ```
 
-`I18nAutoConfiguration`（经 `spring.factories` 自动注册，`tbs.i18n.enabled` 默认开启）装配内容：
+`I18nAutoConfiguration`（经 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 自动注册，`tbs.i18n.enabled` 默认开启）装配内容：
 
 - `MessageSource`（`ResourceBundleMessageSource`）：合并两类 basename —— 容器内 `IMessageSourceProvider` Bean（按 `getOrder()` 排序）与 `tbs.i18n.basenames` 配置，去重后统一装载；未配置任何 basename 时回退默认 `messages`；
 - `ContextPropagator`（`I18nContextPropagator`）：线程池任务传播 Locale；
@@ -659,7 +659,7 @@ tbs:
     async: true              # 是否异步执行启动任务
     optional-execute: true   # 是否执行 isOptional()==true 的任务
 
-  # 国际化（spring.factories 自动配置，enabled 默认 true）
+  # 国际化（AutoConfiguration.imports 自动配置，enabled 默认 true）
   i18n:
     enabled: true
     basenames:               # 资源文件 basename 列表（可与 IMessageSourceProvider Bean 合并）
@@ -668,6 +668,10 @@ tbs:
     default-locale: zh_CN    # 格式 language_COUNTRY
     cache-seconds: 3600      # 0 不缓存，-1 永久缓存
     use-code-as-default-message: true
+    url-param-override: false # 是否允许 URL 参数覆盖请求语言（默认 false）
+
+  # 框架级分布式实例标识（广播队列名 / MQ 身份键 / 后台任务实例坐标共用；多实例每台唯一）
+  node-id: ${APP_NODE_ID:}   # 留空按 应用名.主机.端口 自动生成
 
   # 多来源路由（provider，随 EnableCommonPack 生效）
   common:
@@ -685,7 +689,8 @@ tbs:
 | `tbs.data` | `DataHolderProperty` | `dataHolderManager`（SpringManagedDataHolderManager）、`dataHolder`（MapDataHolder） |
 | `tbs.delegate` | `DelegateProperty` | `delegateTargetProvider`（SimpleCallerDelegateTargetProvider）、`delegateFlagProvider`（CompletableFutureFlagProvider） |
 | `tbs.start-up` | `StartUpProperty` | `enabled`（true）、`async`（true）、`optionalExecute`（true） |
-| `tbs.i18n` | `I18nProperty` | `enabled`（true）、`basenames`（空）、`encoding`（UTF-8）、`defaultLocale`（zh_CN）、`cacheSeconds`（3600）、`useCodeAsDefaultMessage`（true） |
+| `tbs.i18n` | `I18nProperty` | `enabled`（true）、`basenames`（空）、`encoding`（UTF-8）、`defaultLocale`（zh_CN）、`cacheSeconds`（3600）、`useCodeAsDefaultMessage`（true）、`urlParamOverride`（false） |
+| `tbs.node-id` | `DistributedIdentityProperty` | 空（未配置时按应用名+主机+端口自动生成稳定标识） |
 | `tbs.common.object-provider` | `ObjectProviderProperty` | `enable`（true）、`dubboDiscoveryEnabled`（true）生效；`dubboTimeout`（10000）、`dubboDiscoveryRefreshMillis`（5000）已定义但暂未接线 |
 
 ## 扩展开发
@@ -775,10 +780,11 @@ public class BizErrorTransformer implements IErrorTransformer {
 com.tbs.common
 ├── annotation        # @EnableCommonPack
 ├── config            # 自动配置：DataHolderConfig / DelegateConfig / StartUpConfig /
-│   │                 #   UuidConfig / I18nAutoConfiguration / NacosConfig / CommonPackAutoRegister /
-│   │                 #   TypedPayloadConfig
-│   └── property      # UuidProperty / DataHolderProperty / DelegateProperty /
+│   │                 #   UuidConfig / I18nAutoConfiguration / DynamicConfigAutoConfiguration / NacosConfig /
+│   │                 #   CommonPackAutoRegister / CommonTransformerConfig / JsonMapperConfig / TypedPayloadConfig
+│   └── property      # UuidProperty / DataHolderProperty / DelegateProperty / DistributedIdentityProperty /
 │                     #   StartUpProperty / I18nProperty / ObjectProviderProperty / TypedPayloadProperty
+├── identity          # IDistributedIdentity / DistributedIdentity / DistributedIdentityUtil（tbs.node-id）
 ├── constant          # CommonI18nConstant / DataHolderBeanNameConstant / ProviderConstant
 ├── context           # IContext / ContextPropagator / ContextPropagators
 ├── data              # IDataHolder / IDataHolderManager / PageVO / ITransformer 等

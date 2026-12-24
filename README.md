@@ -47,7 +47,7 @@ flowchart LR
         NG["Nginx :8866<br/>/api 反向代理"]
     end
     subgraph SVC["微服务集群（Dubbo RPC + Nacos 注册）"]
-        APP["app-service :8080<br/>主应用:认证/系统管理/缓存/OSS/版本/泛化API"]
+        APP["app-service :8083<br/>主应用:认证/系统管理/缓存/OSS/版本/泛化API"]
         DIC["data-dic-service :20779<br/>字典服务"]
         LOG["logging-service :8081/:20780<br/>日志采集统计"]
         GO["go-provider :20001<br/>轻量 Go 提供者 dubbo TCP/hessian2"]
@@ -101,24 +101,25 @@ flowchart LR
 
 ## 模块结构说明
 
-根 POM 聚合 25 个后端 Maven 模块（含客户端 Java SDK `sdk`），按「基础层 → 契约层 → 实现层 → 应用层」组织依赖方向；另有独立的 C# 客户端工程 `sdk-csharp`（非 Maven）；除 `updater-gui`（文档并入 `updater`）外，每个顶级模块均有独立 README（点击模块名查看详情）。
+根 POM 聚合 26 个后端 Maven 模块（含客户端 Java SDK `sdk`），按「基础层 → 契约层 → 实现层 → 应用层」组织依赖方向；另有独立的 C# 客户端工程 `sdk-csharp`（非 Maven）；除 `updater-gui`（文档并入 `updater`）外，每个顶级模块均有独立 README（点击模块名查看详情）。
 
 ### 基础层（无业务语义的公共底座）
 
 | 模块 | 职责 | 文档 |
 |------|------|------|
-| [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵、类型化载荷序列化（`com.tbs.common.data.envelope`） | [README](common/README.md) |
-| [async](async/README.md) | 线程池管理、事件广播、任务调度（时间轮/延迟队列）、本地锁 | [README](async/README.md) |
-| [sql](sql/README.md) | QueryEngine SQL 构建引擎：注解驱动 QO → DSL → 多方言 SQL，自动填充、逻辑删除拦截 | [README](sql/README.md) |
-| [web](web/README.md) | 聚合模块：`web-api` 汇总契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl——令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、泛化 API 调用 | [README](web/README.md) |
+| [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵、分布式身份（`tbs.node-id`）、类型化载荷序列化（`com.tbs.common.data.envelope`） | [README](common/README.md) |
+| [async](async/README.md) | 线程池管理、事件广播（纯分发模型）、任务调度（时间轮/延迟队列）、本地锁 | [README](async/README.md) |
+| [sql](sql/README.md) | QueryEngine SQL 构建引擎：注解驱动 QO → DSL → 多方言 SQL，自动填充、逻辑删除拦截；`sql-routing-impl` 多数据源路由 | [README](sql/README.md) |
+| [web](web/README.md) | 聚合模块：`web-api` 汇总契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl——令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、安全上下文传播、泛化 API 调用 | [README](web/README.md) |
+| [service-template](service-template/README.md) | 通用服务模板（`IServiceTemplate`/`AbstractFullFeatureServiceTemplate`）、实体契约接口、树服务契约与 CRUD i18n 资源 | [README](service-template/README.md) |
 
 ### 契约层（*-api，业务只依赖这些）
 
 | 模块 | 契约 | 文档 |
 |------|------|------|
-| [mq-mod](mq-mod/README.md) | `mq-api`：厂商无关 MQ v2 契约（记录驱动消费：接收/分发/三层记录（主记录+消费台账+发送记录）/单飞/路由/负载转换 + 内存实现） | [README](mq-mod/README.md) |
-| [cache](cache/README.md) | `cache-api`：TTL 缓存、多级缓存、`@ExpireOn` 过期、`@CacheTransform` 序列化 | [README](cache/README.md) |
-| [shared](shared/README.md) | `shared-api`/`shared-pojo`：全功能 Service 模板、30 个实体（含 view/version/form 子包）、30 个 Mapper、逻辑删除、校验框架 | [README](shared/README.md) |
+| [mq-mod](mq-mod/README.md) | `mq-api`：厂商无关 MQ v2 契约（记录驱动消费：接收/分发/三层记录（主记录+消费台账+发送记录）/单飞/路由/负载转换 + 内存实现）；`mq-db`：数据库记录器（DbMqRecorder/发送流水/记录清理） | [README](mq-mod/README.md) |
+| [cache](cache/README.md) | `cache-api`：TTL 缓存、多级缓存、`@ExpireOn` 过期、`@CacheTransform` 序列化、缓存事件广播/全局清空/级联失效 | [README](cache/README.md) |
+| [shared](shared/README.md) | `shared-api`/`shared-pojo`：共享实体/枚举/查询条件、Mapper 契约、逻辑删除、校验框架（服务模板已迁至 `service-template`） | [README](shared/README.md) |
 | [tree-struct](tree-struct/README.md) | `tree-api`：内存多叉树 + 闭包表持久化契约 | [README](tree-struct/README.md) |
 | [dynamic-view-route](dynamic-view-route/README.md) | `view-route-api`：动态视图路由（分组/版本/回滚）与动态表单配置 | [README](dynamic-view-route/README.md) |
 | [system](system/README.md) | `system-api`：用户/角色组/公司/部门/版本/日志/泛化 API 等 20+ 服务契约 | [README](system/README.md) |
@@ -145,7 +146,7 @@ flowchart LR
 
 | 模块 | 定位 | 文档 |
 |------|------|------|
-| [app](app/README.md) | 主应用运行包：14 注解装配全平台能力，36 个控制器（含事件订阅/动作管理），`app-service` :8080 | [README](app/README.md) |
+| [app](app/README.md) | 主应用运行包：注解装配全平台能力，36 个控制器（含事件订阅/动作管理），`app-service` :8083 | [README](app/README.md) |
 | [cdc-service](cdc-service/README.md) | CDC 发出服务（可运行）：基于 cdc-mod 捕获 SQL Server 变更，按可配置交换机/路由键发布 `CdcEvent` 到 RabbitMQ 供下游（如 app）消费 | [README](cdc-service/README.md) |
 | [app-ui-vue](app-ui-vue/README.md) | 管理前端：动态路由/表单、用户/角色/字典/缓存/OSS/日志/版本管理，以及事件订阅/动作/条件规则编排 | [README](app-ui-vue/README.md) |
 
@@ -237,7 +238,7 @@ mvn clean package -pl app -am
 java -jar app/target/app-1.0-SNAPSHOT.jar
 ```
 
-主应用默认 `http://127.0.0.1:8080`。Nacos 不可用时仍可启动（配置导入带 `optional:` 前缀，回退本地 yml）。
+主应用默认 `http://127.0.0.1:8083`。Nacos 不可用时仍可启动（配置导入带 `optional:` 前缀，回退本地 yml）。
 
 > Docker 中 MySQL root 密码为 `123456`，应用默认 `DB_PASSWORD` 为 `123456789`；本地直连 Docker 时需以 `DB_PASSWORD=123456` 启动（或在 Nacos/本地配置中对齐）。
 
@@ -274,7 +275,7 @@ npm run dev          # http://localhost:9528，/api 自动代理到 src/settings
 ### 1. 登录获取令牌
 
 ```bash
-curl -X POST http://127.0.0.1:8080/public/user/login/password \
+curl -X POST http://127.0.0.1:8083/public/user/login/password \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"123456"}'
 ```
@@ -306,7 +307,7 @@ curl -X POST http://127.0.0.1:8080/public/user/login/password \
 ### 2. 携带令牌访问私有接口
 
 ```bash
-curl http://127.0.0.1:8080/private/user/info -H 'Authorization: <token>'
+curl http://127.0.0.1:8083/private/user/info -H 'Authorization: <token>'
 ```
 
 令牌过期（业务码 405）时前端会静默调 `POST /public/user/login/refresh`（refresh 授权类型）续期；刷新失败（468）整页重登。
@@ -314,13 +315,13 @@ curl http://127.0.0.1:8080/private/user/info -H 'Authorization: <token>'
 ### 3. 版本探针（蓝绿部署验证）
 
 ```bash
-curl http://127.0.0.1:8080/public/gateway/version
-# { "version": "1.0-SNAPSHOT", "artifact": "app", "buildTime": "...", "instancePort": "8080", "viewVersion": "12" }
+curl http://127.0.0.1:8083/public/gateway/version
+# { "version": "1.8", "versionCode": "10800", "artifact": "app", "buildTime": "...", "instancePort": "8083", "viewVersion": "12", "viewVersionNo": "v3", "viewVersionDowngraded": "false" }
 ```
 
 ### 4. API 文档
 
-- Swagger（Knife4j）：`http://127.0.0.1:8080/doc.html`
+- Swagger（Knife4j）：`http://127.0.0.1:8083/doc.html`
 - xxl-job 控制台：`http://127.0.0.1:9898/xxl-job-admin`
 - Nacos 控制台：`http://127.0.0.1:8848/nacos`
 
@@ -344,7 +345,8 @@ curl http://127.0.0.1:8080/public/gateway/version
 | `XXL_JOB_ADMIN_ADDRESS` / `XXL_JOB_ACCESS_TOKEN` | `http://127.0.0.1:9898/xxl-job-admin` / `123456789` | 调度中心 |
 | `OSS_ENABLE` / `OSS_TYPE` | `false` / `minio` | 对象存储开关与实现类型 |
 | `OSS_ENDPOINT` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | `http://127.0.0.1:9000` / `minioadmin` / `minioadmin` | MinIO 连接 |
-| `APP_GATEWAY_VERSION` | 构建版本 | 版本标识覆盖（蓝绿验证） |
+| `APP_GATEWAY_VERSION` / `APP_GATEWAY_VERSION_CODE` | 构建版本 / 版本码（1.8 / 10800） | 版本名与版本码覆盖（蓝绿验证、视图路由兼容判定） |
+| `APP_NODE_ID` | 空（自动生成） | 框架级分布式实例标识 `tbs.node-id`，多实例部署每台唯一 |
 
 ### 配置分层
 
@@ -357,7 +359,7 @@ curl http://127.0.0.1:8080/public/gateway/version
 1. **前端**：`npm run build:prod` → `dist/`；Nginx 参考配置见 `app-ui-vue/nginx.conf`（监听 8866，`/api/` rewrite 后代理后端，history 模式回落 `index.html`，静态资源 7 天缓存）
 2. **后端**：可执行 jar + 环境变量注入（或将配置迁入 Nacos）；建议把 `jkit.sql.auto.enabled` 置 `false`（或 `mode: none`），用迁移脚本管理表结构
 3. **拓扑**：Nginx → app-service（可多实例）；dic/logging 服务按需横向扩容；全部服务注册到生产 Nacos
-4. **调度**：xxl-job 控制台注册执行器（`app-name: mainSystemApplication`，执行器端口默认 9999），配置 `company_tree_rebuild`、`department_tree_rebuild`、`flushLogData`、`runningBackGroundJobHandler` 等任务
+4. **调度**：xxl-job 控制台注册执行器（`app-name: mainSystemApplication`，执行器端口默认 9999），配置 `company_tree_rebuild`、`department_tree_rebuild`、`runningBackGroundJobHandler` 等任务；日志刷库（`logFlush`）、MQ 发送流水刷库（`mqSendFlush`）、MQ 记录清理（`mqRecordClean`）均以 `IBackgroundJob` 由 `runningBackGroundJobHandler` 按实例发现并调度，不再使用内置定时线程
 5. **Go 轻量提供者**：`go build` 产出单二进制，与 `service.json` 同目录运行，用 `NACOS_ADDRESS`/`DUBBO_PORT` 注入环境；不进 Maven/Jenkins fat jar 链路，不做容器化，Nacos 与 Dubbo Admin 验收见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)
 
 详细规范见 [docs/guideline/06-部署与运维规范.md](docs/guideline/06-部署与运维规范.md) 与 [app-ui-vue/DEPLOYMENT.md](app-ui-vue/DEPLOYMENT.md)。
@@ -377,7 +379,7 @@ curl http://127.0.0.1:8080/public/gateway/version
 9. 公共契约方法改造：新增方法 + 旧方法标 `@Deprecated`（渐进迁移），禁止直接改签名
 10. `@Cacheable` 等 cacheNames 必须引用模块 `CacheNamesConstants` 常量，禁止魔法值字符串
 
-**文档维护约定**：修改模块行为时同步更新该模块 README（本仓库 26 份模块 README 均基于源码核实维护）；合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md)。专题说明见 [类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md) 与 [web 模块 README](web/README.md)。
+**文档维护约定**：修改模块行为时同步更新该模块 README（本仓库 26 份模块 README 均基于源码核实维护）；合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md)。专题说明见 [v1.8 版本变更与兼容性说明](docs/release/v1.8-release-notes.md)、[类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md) 与 [web 模块 README](web/README.md)。
 
 ## 许可证
 

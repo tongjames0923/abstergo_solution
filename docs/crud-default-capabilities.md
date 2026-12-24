@@ -89,7 +89,7 @@ public abstract class AbstractCrudController<T, K, Q extends IQueryCriteria> ext
 
 - `T`：实体/出参模型；`K`：主键类型；`Q`：查询条件，必须实现 `IQueryCriteria`。
 - `IServiceTemplate<T, K>` 由 `ISaveableService`（`save` 返回 `List<E>`）、`IDeleteableService`（`deleteById` 返回 `E`）、`ISearchableService`（`queryAndPage` 返回 `PageVO<E>`）组合而成，并提供 `useDataScope()` 默认 `false`。
-- 服务模板 `AbstractFullFeatureServiceTemplate` 在 `deleteById` / `deleteByIds` / `save` 上声明 `@Transactional(rollbackFor = Exception.class)`，并提供 `deletePending()`、`handleDelete()`、`insertNew()`、`updateBy()`、`compareAndUpdateValue()`、`pageVoBuildType()`、`inUseDataScope()` 等钩子；删除策略通过 `AbstractLogicDeleteFullFeatureServiceTemplate`（默认首选）与 `AbstractPhysicDeleteFullFeatureServiceTemplate` 二选一。
+- 服务模板 `AbstractFullFeatureServiceTemplate`（位于 `service-template` 模块）在 `deleteById` / `deleteByIds` / `save` 上声明 `@Transactional(rollbackFor = Exception.class)`，并提供 `handleInsertBeforeCommit()`、`handleUpdateBeforeCommit()`、`handleDeleteBeforeCommit()`、`commitInsert()`、`commitUpdate()`、`commitDelete()`、`compareAndUpdateValue()`、`afterInsertCommitted()`、`afterUpdateCommitted()`、`afterDeleteCommitted()`、`evictIdCacheAfterCommit()`、`pageVoBuildType()`、`useDataScope()` 等钩子；批量操作支持可扩展错误处理器 `IBatchServiceErrorHandler`（默认 `DefaultBatchServiceErrorHandler` / `WarnLogBatchServiceErrorHandler`），写操作缓存失效/回填延迟到事务提交后执行（无事务立即执行）；删除策略通过 `AbstractLogicDeleteFullFeatureServiceTemplate`（默认首选）与 `AbstractPhysicDeleteFullFeatureServiceTemplate` 二选一。
 - Controller 层没有 `beforeSave` / `afterGet` 钩子。扩展方式是**覆写四个模板方法并调用 `super.*`**，或新增领域端点并调用 Service 方法。
 
 ### 1.2.3 响应与分页模型
@@ -690,7 +690,7 @@ this.$refs.form.validate(valid => {
 |------|----------|------|
 | Controller | 覆写四个模板方法并调用 `super.*`，或新增业务端点 | 只做参数兜底、Form 组装、事件触发；不放业务规则和事务 |
 | Service 接口 | 新增领域方法（如 `saveWithParams`），由实现层保证事务 | 多步写必须同事务，用 `AssertUtil` 做校验 |
-| 服务模板 | 覆写 `insertNew`、`handleDelete`、`deletePending`、`updateBy`、`compareAndUpdateValue`、`pageVoBuildType` | 通过 `getInstance()` 调用钩子以保持代理生效 |
+| 服务模板 | 覆写 `handleInsertBeforeCommit`、`handleUpdateBeforeCommit`、`handleDeleteBeforeCommit`、`commitInsert`、`commitUpdate`、`commitDelete`、`compareAndUpdateValue`、`after*Committed`、`evictIdCacheAfterCommit`、`pageVoBuildType` | 通过 `getInstance()` 调用钩子以保持代理生效；提交后钩子在事务提交后执行，异常不由批量错误处理器接管 |
 | 数据权限 | `useDataScope()` + `inUseDataScope(context)` | 不手写租户/公司过滤 SQL |
 | 查询 | `*Criteria` 注解、`AbstractResourceCriteria` 资源 SQL、`NacosConfigQueryCriteria` 热加载 | 新代码统一字段后缀，历史命名不扩散 |
 | 响应 | `@AjaxResponseType`、`@Wrapped` / `@NoWrapped`、`IResultCreator` | 文档类型必须与实际数据一致 |

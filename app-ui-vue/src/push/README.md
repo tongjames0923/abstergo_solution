@@ -252,7 +252,12 @@ registerRenderer((message, { onRead }) => { /* 自定义 UI */ })
 ### 配置覆盖
 
 `connect`/`initPush` 传入 `config` 可逐项覆盖 `PUSH_DEFAULTS`：
-`topicPrefix`、`heartbeatInterval`、`heartbeatMaxFailures`、`reconnectBaseDelay`、`reconnectMaxDelay`、`reconnectJitter`、`sseHeartbeatTimeout`。
+`topicPrefix`、`heartbeatInterval`、`heartbeatMaxFailures`、`reconnectBaseDelay`、`reconnectMaxDelay`、`reconnectJitter`、`sseHeartbeatTimeout`、`reconnectMaxAttempts`。
+
+- **停机通知**：收到 `shutdown` 帧后停止心跳并等待连接级 error，按退避换票重连，避免停机期间抢先重连。
+- **心跳建议**：`hello`/`pong` 可下发 `heartbeatInterval`/`heartbeatDeadline` 覆盖本地配置；`hello`/`signal`/`pong`/`shutdown`/协议 error 会刷新下行活性并清零失败计数。
+- **重连失败态**：自动重连达到 `reconnectMaxAttempts` 后进入 `RECONNECT_FAILED`，等待 `manualReconnect()`（store action / `reconnectPush()`）手动恢复；页面展示手动重连入口。
+- **会话失效联动**：`session-state.js` 的 `registerPushCloseHandler(closePush)` 在会话失效时关闭 SSE 心跳/重连。
 
 `sseHeartbeatTimeout` 是 `EventSourcePolyfill` 的「下行流无数据」看门狗：polyfill 默认 45 秒
 无字节就主动断流重连，而心跳上行由客户端定时器驱动，后台标签页被节流或服务端推荐周期被
