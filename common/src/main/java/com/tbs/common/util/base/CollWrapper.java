@@ -102,9 +102,9 @@ public class CollWrapper<T> implements IFeatureWrapper<Collection<T>> {
      * 构造函数，创建包含指定流的集合包装器
      *
      * @param stream 要包装的流，如果为null则使用空流
-     * @deprecated 推荐使用 {@link #of(Stream)} 静态工厂，语义更清晰
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。推荐使用 {@link #of(Stream)} 静态工厂，语义更清晰
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     public CollWrapper(Stream<T> stream) {
         if (stream == null) {
             this.streamSupplier = Stream::empty;

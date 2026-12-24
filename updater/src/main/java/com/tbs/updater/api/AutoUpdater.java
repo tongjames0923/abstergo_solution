@@ -248,9 +248,9 @@ public class AutoUpdater {
      * @param info 检查更新得到的更新信息
      * @return 下载完成的本地文件
      * @throws UpdateException 更新信息非法或所有地址均下载失败时抛出DOWNLOAD_ERROR
-     * @deprecated 使用 {@link #downloadAllUpdates(UpdateInfo)} 代替
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。使用 {@link #downloadAllUpdates(UpdateInfo)} 代替
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     public File downloadUpdate(UpdateInfo info) throws UpdateException {
         List<File> files = downloadAllUpdates(info);
         return files.isEmpty() ? null : files.get(0);
@@ -308,9 +308,9 @@ public class AutoUpdater {
      *
      * @param downloadedFile 已下载的更新包文件
      * @throws UpdateException 脚本执行失败或退出码非0时抛出SCRIPT_ERROR
-     * @deprecated 使用 {@link #executeDeployScript(List)} 代替
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。使用 {@link #executeDeployScript(List)} 代替
      */
-    @Deprecated
+    @Deprecated(since = "1.8", forRemoval = true)
     public void executeDeployScript(File downloadedFile) throws UpdateException {
         List<File> list = new ArrayList<>(1);
         if (downloadedFile != null) {

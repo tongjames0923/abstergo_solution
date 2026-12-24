@@ -209,7 +209,14 @@ public class AppVersionServiceImpl
         return entity;
     }
 
-    @Deprecated
+    /**
+     * 回滚版本（仅标记，不恢复旧版本）
+     *
+     * @param id 版本ID
+     * @return 流转后的版本实体
+     * @deprecated 自 1.8 起废弃，计划在下个大版本移除。使用 {@link #rollbackAndRestore(Long)}，新实现会将最近一个旧版本恢复为已发布
+     */
+    @Deprecated(since = "1.8", forRemoval = true)
     @Transactional(rollbackFor = Exception.class)
     @Override
     public AppVersionEntity rollback(Long id) {
