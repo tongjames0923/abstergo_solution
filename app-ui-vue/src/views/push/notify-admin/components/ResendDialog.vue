@@ -237,6 +237,7 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+@import '~@/styles/variables.scss';
 @import '~@/styles/mixin.scss';
 
 $ink: #1d1d1f;
