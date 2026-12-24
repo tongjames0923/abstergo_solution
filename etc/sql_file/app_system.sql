@@ -1102,7 +1102,8 @@ CREATE TABLE `push_message`  (
   `update_time` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `url` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '点击跳转地址',
   PRIMARY KEY (`id`) USING BTREE,
-  INDEX `idx_create_time`(`create_time` ASC) USING BTREE
+  INDEX `idx_create_time`(`create_time` ASC) USING BTREE,
+  INDEX `idx_msg_type_create_time`(`msg_type` ASC, `create_time` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 775958078553063425 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '推送业务消息主表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
@@ -1191,6 +1192,7 @@ CREATE TABLE `push_message_receiver`  (
   `update_time` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_receiver`(`receiver` ASC) USING BTREE,
+  INDEX `idx_message`(`message_id` ASC) USING BTREE,
   INDEX `idx_create_time`(`create_time` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 775958078578229257 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '推送消息接收人关系表' ROW_FORMAT = Dynamic;
 
