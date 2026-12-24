@@ -10,7 +10,6 @@ import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -31,7 +30,7 @@ import java.util.Map;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class AbstractMqMessageReceiver<R, T extends Serializable> implements IMqMessageReceiver<R, T> {
+public abstract class AbstractMqMessageReceiver<R, T> implements IMqMessageReceiver<R, T> {
 
     /**
      * 生成消息ID

@@ -135,7 +135,7 @@
 | [禁止] | 业务代码直接 import fastjson/Gson/Hutool JSON，或直接使用 `JsonUtils.getMapperInstance()`（框架适配除外） |
 | [禁止] | Jackson 模块注册使用 `modules` 覆盖其它模块；必须使用 `modulesToInstall` |
 | [建议] | Dubbo/框架绑定/跨语言 SDK 例外在 MR 中说明并登记到 02 分册 2.8.2 |
-| [必须] | MQ 默认 `payloadFormat=json`，继续写 `payloadType`/`payloadFormat`/`contentType`；无 format 时 JSON 优先、JDK 兜底双读 |
+| [必须] | MQ 默认 `payloadFormat=json`，须写 `messageId`/`payloadType`/`payloadFormat`/`contentType`；接收端严格按显式 `payloadFormat` 选转换器，缺失头拒绝，不保留 v1 或 JDK 兜底 |
 | [必须] | 内部序列化统一使用 common 类型化载荷信封（`TypedPayloadUtils`/`TypedPayloadTransformer`/`TypedPayloadRedisSerializer`/`CacheUtils`，线格式 `{type, payload}`）；非 final 类型与强制白名单（默认 `Long`/`long`）自动套信封，String 等基础 final 值保持 raw；HTTP/前端契约（`AjaxResult` 等）不挂载自动模块仅支持显式 `@TypedPayload`；禁止全局 default typing/`@JsonTypeInfo` 类级多态；旧数据读取兼容、容错用 `parseObjectOrMap`/`parseListOrMap` 写入 Map 兜底；第三方序列化调用同一入口 `TypedPayloadUtils.serialize/deserialize`（02 分册 2.8.4） |
 | [必须] | Redis 普通值序列化使用默认 `TypedPayloadRedisSerializer`（内部类型化序列化 profile，委托 `TypedPayloadUtils`）；HTTP/前端契约 mapper 不启用 default typing、不自动写入类型信息；String key 保持普通 JSON 字符串语义，非 String key 遵循内部信封策略 |
 | [禁止] | 将 `RedisMqRecorder`、DB 历史 Base64 格式切到统一 JSON；把 `IDataBridge` 与 bytes 序列化职责混用 |

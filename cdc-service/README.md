@@ -12,7 +12,7 @@ SQL Server ──Debezium Embedded──> cdc-sqlserver-impl 捕获
 ```
 
 - 职责边界：只做 **捕获 + MQ 发出**；进程内监听器能力保留（cdc-mod 原生支持），业务消费由下游 MQ 消费者对接
-- 投递语义：至少一次；`CdcEvent.eventId` 作为 v2 信封 `messageId`（消费端接收段以之作**建档去重**的记录主键），`businessId` 固定为 `cdc`；负载由 v2 默认 `JdkMqPayloadConverter` 序列化（非 JSON，JSON 仅用于发送日志）
+- 投递语义：至少一次；`CdcEvent.eventId` 作为 v2 信封 `messageId`（消费端接收段以之作**建档去重**的记录主键），`businessId` 固定为 `cdc`；负载由 v2 默认 `JsonMqPayloadConverter` 序列化并携带 payloadType/payloadFormat/contentType 头
 - 可靠性：发送失败仅记录日志（含 eventId/table），不影响捕获链路与其他监听器；`auto-declare` 启动时自动声明交换机/队列/绑定，避免发送侧 404
 
 ## 启用方式

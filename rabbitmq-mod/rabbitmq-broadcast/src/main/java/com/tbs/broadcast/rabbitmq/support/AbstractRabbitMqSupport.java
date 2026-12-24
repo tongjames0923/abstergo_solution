@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.ResolvableType;
 
-import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -43,7 +42,7 @@ import java.util.Map;
  * @since 1.0.0
  */
 @Slf4j
-public abstract class AbstractRabbitMqSupport<T extends Serializable> extends RabbitMqContext<T>
+public abstract class AbstractRabbitMqSupport<T> extends RabbitMqContext<T>
     implements IDistributedBusSupport<T>, IDistributedDispatcherSupport, IDataBridge<T, IPublishResult>,
     IMqConsumer<T> {
 

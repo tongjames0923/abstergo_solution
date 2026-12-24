@@ -14,7 +14,6 @@ import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -47,7 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * @since 2.0.0
  */
 @Slf4j
-public class InMemoryMqRecorder<R, T extends Serializable> implements IMqRecorder<R, T> {
+public class InMemoryMqRecorder<R, T> implements IMqRecorder<R, T> {
 
     /**
      * 缺省作用域桶：当上下文未提供上下文ID时归入此桶，避免以 null 作并发Map键

@@ -5,7 +5,6 @@ import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import com.tbs.mq.v2.vo.MqRecordVO;
 import com.tbs.mq.v2.vo.MqSendRecordVO;
 
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 
@@ -25,7 +24,7 @@ import java.util.List;
  * @param <R> 厂商原始消息类型（传输层）
  * @param <T> 业务负载类型
  */
-public interface IMqRecorder<R, T extends Serializable> {
+public interface IMqRecorder<R, T> {
 
     /**
      * 获取记录器ID

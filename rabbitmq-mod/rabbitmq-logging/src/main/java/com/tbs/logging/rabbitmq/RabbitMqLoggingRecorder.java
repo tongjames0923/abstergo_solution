@@ -15,10 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * RabbitMQ 日志记录器（投递端）
  * <p>
- * 投递已改走 v2 统一发送契约 {@link IMqMessageProducer}：信封以 {@code topic}=交换机、{@code routeKey}=路由键
+ * 投递走 v2 统一发送契约 {@link IMqMessageProducer}：信封以 {@code topic}=交换机、{@code routeKey}=路由键
  * 描述目标，负载由 v2 负载转换器序列化并携带 payloadType/payloadFormat/contentType 头。
- * 与接收段对称：v2 链路走 payloadType 头精确反序列化；v1 旧链路（厂商 {@code SerializerMessageConverter}）
- * 凭 contentType 兜底兼容，两代消费者均可读。
+ * 与接收段对称：v2 链路强制按 payloadType/payloadFormat 头精确反序列化，不保留 v1 厂商转换器兜底。
  * </p>
  */
 @Slf4j

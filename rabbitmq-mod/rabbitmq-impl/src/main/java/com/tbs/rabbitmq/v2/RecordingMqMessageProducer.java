@@ -9,7 +9,6 @@ import com.tbs.mq.v2.producer.IMqMessageProducer;
 import com.tbs.mq.v2.vo.MqMessageOutcomeVO;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 
 /**
  * 带发送结果记录的消息生产者（v2 记录驱动模型 · 生产段装饰器）
@@ -25,7 +24,7 @@ import java.io.Serializable;
  * @since 2.0.0
  */
 @Slf4j
-public class RecordingMqMessageProducer<T extends Serializable> implements IMqMessageProducer {
+public class RecordingMqMessageProducer<T> implements IMqMessageProducer {
 
     /**
      * 被装饰的厂商生产者

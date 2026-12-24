@@ -14,7 +14,7 @@ import java.io.Serializable;
  * @param <T> 业务负载类型
  */
 @Data
-public class MqRecordVO<T extends Serializable> implements Serializable {
+public class MqRecordVO<T> implements Serializable {
 
     private static final long serialVersionUID = 1L;
 

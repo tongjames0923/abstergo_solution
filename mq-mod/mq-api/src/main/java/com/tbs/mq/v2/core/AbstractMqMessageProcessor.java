@@ -15,7 +15,6 @@ import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.io.Serializable;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -37,7 +36,7 @@ import java.util.Map;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class AbstractMqMessageProcessor<R, T extends Serializable> implements IMqMessageProcessor<R, T> {
+public abstract class AbstractMqMessageProcessor<R, T> implements IMqMessageProcessor<R, T> {
 
     /**
      * 当前操作人上下文，由业务模块装配；缺失时不还原发起人

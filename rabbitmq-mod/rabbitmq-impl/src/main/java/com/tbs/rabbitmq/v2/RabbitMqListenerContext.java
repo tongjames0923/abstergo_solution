@@ -4,7 +4,6 @@ import com.rabbitmq.client.Channel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 
-import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
 
@@ -46,7 +45,7 @@ import java.util.List;
  * @since 2.0.0
  */
 @Slf4j
-public abstract class RabbitMqListenerContext<T extends Serializable> extends AbstractRabbitMqContext<T> {
+public abstract class RabbitMqListenerContext<T> extends AbstractRabbitMqContext<T> {
 
     /**
      * 单条投递接收入口：供 {@code @RabbitListener(Message, Channel)} 方法体调用

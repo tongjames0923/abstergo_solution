@@ -9,7 +9,6 @@ import com.tbs.mq.v2.vo.MqMessageIncomeVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serializable;
 import java.time.Duration;
 
 /**
@@ -57,7 +56,7 @@ public class RedisMqMessageMonopolizer implements IMqMessageMonopolizer {
      * @return true 表示抢占成功，调用方负责处理完成后 release；false 表示他人持有或入参非法
      */
     @Override
-    public <R, T extends Serializable> boolean monopolize(IMqContext<R, T> context, MqMessageIncomeVO<R, T> message) {
+    public <R, T> boolean monopolize(IMqContext<R, T> context, MqMessageIncomeVO<R, T> message) {
         if (message == null || StrUtil.isEmpty(message.getMessageId())) {
             log.debug("[MQ-v2] redis monopolize reject, blank message/messageId, contextId={}", contextId(context));
             return false;
@@ -81,7 +80,7 @@ public class RedisMqMessageMonopolizer implements IMqMessageMonopolizer {
      * @return 释放后的消息主记录VO（原样返回）
      */
     @Override
-    public <R, T extends Serializable> MqMessageIncomeVO<R, T> release(IMqContext<R, T> context,
+    public <R, T> MqMessageIncomeVO<R, T> release(IMqContext<R, T> context,
         MqMessageIncomeVO<R, T> message) {
         if (message == null || StrUtil.isEmpty(message.getMessageId())) {
             log.debug("[MQ-v2] redis release skip, blank message/messageId, contextId={}", contextId(context));
