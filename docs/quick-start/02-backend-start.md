@@ -3,7 +3,7 @@
 > 适用读者：需要本地启动主应用 `app` 或可选配套服务的开发者。
 > 前置：已完成 [1-环境要求与数据库初始化](./01-environment.md)（依赖服务已启动、数据库已创建）。
 > 读完能做到：构建并启动 `app` 主应用，访问版本探针与 Knife4j，调用登录接口拿到令牌；了解可选服务与关键配置。
-> 事实基线：`app/src/main/java/com/tbs/app/AppApplication.java`、`app/src/main/resources/application*.yml`、`app/README.md`（最后核对：2026-12-26）。
+> 事实基线：`app/src/main/java/com/tbs/app/AppApplication.java`、`app/src/main/resources/application*.yml`、[app/README.md](../../app/README.md)（最后核对：2026-12-26）。
 > 范围边界：只覆盖本地启动与启动验收；生产构建/部署（Jenkins、Nginx、Nacos 发布）见 [06 部署与运维规范](../guideline/06-部署与运维规范.md)。
 
 ## 1. 构建并启动主应用

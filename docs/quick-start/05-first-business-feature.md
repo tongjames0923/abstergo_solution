@@ -65,7 +65,7 @@
 
 问题：`AbstractCrudController` 已经实现了 `get/save/delete/query`，为什么子类还要写 HTTP 注解？
 答案：模板方法故意不带 Spring MVC 注解，由业务 Controller 自行声明路径、方法、权限与 OpenAPI 注解后调用 `super.*`。
-为什么：这样同一套模板可复用在不同分区（`/public/**`、`/private/**`）与不同权限级别；规范要求 Controller 显式声明契约，不能依赖基类隐式暴露接口。
+为什么：这样同一套模板可复用在不同分区（`/public/**`、`/private/**`）与不同权限级别；按 [04 接口设计与上线规范](../guideline/04-接口设计与上线规范.md) 要求 Controller 显式声明契约，不能依赖基类隐式暴露接口。
 
 问题：`QuickUseManagementView` 的 `searchHandler` 可以直接返回后端 `PageVO` 吗？
 答案：不可以，它必须返回 `request.js` 的完整响应对象，组件内部读取 `res.data.data` 与 `res.data.total`。

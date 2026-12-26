@@ -2,7 +2,7 @@
 
 > 用途：面向第一次接触本项目的二开读者与第三方开发者，按“目标 → 步骤 → 验收”组织最短上手路径。
 > 适用读者：二级/二次开发开发者、第三方客户端/服务端接入开发者、需要快速评估架构的维护者。
-> 前置：可用的本地或测试环境，以及仓库源码；开始前建议浏览 [架构与开发规范说明](../architecture-and-development-guide.md) 的目录与第 1 章。
+> 前置：可用的本地或测试环境，以及仓库源码；开始前建议浏览 [架构与开发规范说明](../architecture-and-development-guide.md) 的目录与[第 1 章](../architecture-and-development-guide.md#1-整体架构与关键路径)。
 > 读完能做到：跑起本地基础链路并登录；完成一次可复制的 API 调用；知道第一次二开/第三方接入该走哪条路径。
 > 事实基线：基于当前仓库源码、根 `pom.xml`、`etc/docker/docker-compose.yml`、`app/src/main/resources/application*.yml` 与 `app-ui-vue/package.json` 核对（最后核对：2026-12-26）。
 > 范围边界：面向本地开发与快速验证；生产凭据、高可用拓扑、网关安全、容量规划不在本文展开，生产部署见 [06 部署与运维规范](../guideline/06-部署与运维规范.md)。
@@ -12,9 +12,9 @@
 | 目标 | 建议时间 | 阅读顺序 | 验收结果 |
 |------|----------|----------|----------|
 | 跑起基础链路并登录后台 | 约 30 分钟 | [1-环境要求与数据库初始化](./01-environment.md) → [2-后端启动](./02-backend-start.md) → [3-前端启动](./03-frontend-start.md) | 后端 `:8083` 可访问、前端 `:9528` 可登录并拿到令牌 |
-| 读懂架构与完成首次 API 调用 | 约 2 小时 | 上一步 + [4-首个 API 调用](./04-first-api-call.md) + [架构与开发规范说明](../architecture-and-development-guide.md) 第 1、2 章 | 能用 curl 登录、带令牌调用 `/private/**` 并说清请求链路与模块边界 |
+| 读懂架构与完成首次 API 调用 | 约 2 小时 | 上一步 + [4-首个 API 调用](./04-first-api-call.md) + [架构与开发规范说明](../architecture-and-development-guide.md) [第 1 章](../architecture-and-development-guide.md#1-整体架构与关键路径)、[第 2 章](../architecture-and-development-guide.md#2-目录与模块约定) | 能用 curl 登录、带令牌调用 `/private/**` 并说清请求链路与模块边界 |
 | 完成一次简单二开 | 约 1 天 | [4-首个 API 调用](./04-first-api-call.md) → [5-首个业务功能](./05-first-business-feature.md) + [CRUD 默认能力指南](../crud-default-capabilities.md) + [07 检查清单](../guideline/07-Code-Review检查清单.md) | 按默认能力优先路径新增一个后台管理功能，完成自测与静态自检 |
-| 第三方客户端/RPC 接入 | 按语言 1-2 小时 | [6-第三方接入](./06-third-party-integration.md) + [架构与开发规范说明](../architecture-and-development-guide.md) 第 6 章 | 选择 SDK / REST / Go 提供者路径并跑通最小调用，明确能力边界 |
+| 第三方客户端/RPC 接入 | 按语言 1-2 小时 | [6-第三方接入](./06-third-party-integration.md) + [架构与开发规范说明 第 6 章](../architecture-and-development-guide.md#6-第三方开发者接入路径) | 选择 SDK / REST / Go 提供者路径并跑通最小调用，明确能力边界 |
 | 把已有微服务方法配置成 HTTP 接口 | 约 1-2 小时 | [8-微服务转 HTTP 接口](./08-generic-api-http.md) → [泛化 API 架构方案](../generic-api-architecture-rethink.md) | 不改服务方代码、不写 Controller，登记参数后经 `/public 或 /private/genric/call/{apiId}` 调通并验证鉴权 |
 | 多来源路由、跨来源实例全量盘点与数据处理器 | 约 1 小时 | [9-多来源路由与数据处理器](./09-provider-routing-and-data-handler.md) → [多来源路由使用指南](../object-provider-usage-guide.md) | 能用 `@RoutingRef`/`IRouteMeta` 寻址本地/远端实现、用贡献者探针全量盘点实例，并实现/调用 `ITableDataHandler` 完成 CSV 处理与模板下载 |
 
@@ -61,4 +61,4 @@
 - 本文所有命令以仓库根目录 `abstergo_solution/` 为当前目录（命令块内另有说明除外）；Windows 下建议使用 Git Bash/WSL 执行带重定向的 SQL 导入命令。
 - 文中示例地址、账号、密码均来自本地 `etc/docker/docker-compose.yml` 与本地 `application-*.yml` 的默认值，**仅用于本地开发**；生产环境必须替换为独立凭据并通过 Nacos/环境变量/密钥管理注入。
 - 版本、端口、命令以当前仓库源码与配置为准；若与其它文档不一致，先以源码/POM/配置核对，再参考 [架构与开发规范说明](../architecture-and-development-guide.md) 的“事实来源优先级”。
-- 不把仓库外其他项目的文档（如 `doc/` 中的 Mall4cloud 教程）中的命令、端口、配置或表结构用于本项目。
+- 不把其他项目的文档说明、命令、端口、配置或表结构直接用于本项目。

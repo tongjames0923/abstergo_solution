@@ -3,8 +3,8 @@
 > 适用读者：要在 Java/.NET 宿主应用、其他语言服务端或独立 Go 进程中接入本平台的开发者。
 > 前置：后端 `app` 已启动（本地 `http://127.0.0.1:8083`）；已阅读 [4-首个 API 调用](./04-first-api-call.md) 理解令牌与统一响应。
 > 读完能做到：在 REST API、Java SDK、C# SDK、Go 轻量 Dubbo 提供者之间做出选择，跑通对应最小路径并明确能力边界。
-> 事实基线：`sdk/README.md`、`sdk/pom.xml`、`sdk-csharp/README.md`、`docs/go-dubbo-provider-guide.md`、`app/src/main/resources/application-tbs.yml`（最后核对：2026-12-26）。
-> 范围边界：本文只讲接入选型与最短步骤；架构与规范取舍见 [架构与开发规范说明](../architecture-and-development-guide.md) 第 6 章；SDK/Go 套件完整 API 以各自 README 为准。
+> 事实基线：[Java SDK README](../../sdk/README.md)、`sdk/pom.xml`、[C# SDK README](../../sdk-csharp/README.md)、[Go 轻量提供者指南](../go-dubbo-provider-guide.md)、`app/src/main/resources/application-tbs.yml`（最后核对：2026-12-26）。
+> 范围边界：本文只讲接入选型与最短步骤；架构与规范取舍见 [架构与开发规范说明 第 6 章](../architecture-and-development-guide.md#6-第三方开发者接入路径)；SDK/Go 套件完整 API 以 [Java SDK README](../../sdk/README.md)、[C# SDK README](../../sdk-csharp/README.md)、[Go 轻量提供者指南](../go-dubbo-provider-guide.md) 为准。
 
 ## 1. 先选接入方式
 
@@ -109,7 +109,7 @@ $env:NACOS_ADDRESS = "127.0.0.1:8848"
 
 - 默认服务名 `go-user-provider`、端口 `20001`（`service.json` 的 `port`，可被 `DUBBO_PORT` 覆盖）；Nacos 地址可由 `NACOS_ADDRESS` 覆盖；
 - 启动后 Nacos 上出现实例；打开 Dubbo Admin（本地 `http://127.0.0.1:9600`）查询示例契约 `org.apache.dubbo.samples.api.UserProvider`（以 `service.json` 实际声明为准），可查看方法签名并测试调用；
-- Java 侧消费：无需 Java 接口 jar，经既有泛化调用链路按 `interface#group` 匹配消费；仅支持 `dubbo://`(TCP)+hessian2，不支持同名重载等限制详见指南。
+- Java 侧消费：无需 Java 接口 jar，经既有泛化调用链路按 `interface#group` 匹配消费；仅支持 `dubbo://`(TCP)+hessian2，不支持同名重载等限制详见 [Go 轻量提供者指南](../go-dubbo-provider-guide.md)。
 
 ### 4.2 自定义提供者要点
 

@@ -13,7 +13,7 @@
 |------|----------|
 | 已有一个标准 Dubbo 提供者方法，想快速暴露成 HTTP JSON 给前端/第三方/低代码调用 | **推荐**：登记 API 与入参定义即可，网关无需接口 jar、服务方无需自定义契约 |
 | 临时小模块或 Go 轻量提供者（`:20001`）注册到同一 Nacos 后希望被 HTTP 调用 | **推荐**：同样按标准 Dubbo 发布，由泛化链路消费（Java 网关到 Go 的端到端实测以开发者复核为准） |
-| 需要组合多个微服务、业务编排、聚合结果、复杂校验、权限/审计策略 | **不推荐**：仍应写 `app` 的 Controller + Service（见 [架构与开发规范说明](../architecture-and-development-guide.md) 第 5 章） |
+| 需要组合多个微服务、业务编排、聚合结果、复杂校验、权限/审计策略 | **不推荐**：仍应写 `app` 的 Controller + Service（见 [架构与开发规范说明 第 5 章](../architecture-and-development-guide.md#5-二次开发实现路径与选型建议)） |
 | 把高敏感内部 Dubbo 方法裸暴露出去 | **不允许**：必须评估鉴权（`/private`、`need_auth`、`pre_auth_beans`）与网络边界，敏感方法不要登记为匿名可调用 |
 
 核心承诺：**`sys_generic_api` + `sys_generic_api_param` 登记即契约**。HTTP 请求在网关侧被装配为 Dubbo 泛化 `$invoke` 的 `(methodName, paramTypes, args)`，远端方法返回值本体成为 `AjaxResult.data`。
@@ -44,7 +44,7 @@ flowchart LR
 | 引用缓存 | [GenericReferenceHolder.java](../../web/web-generic-impl/src/main/java/com/tbs/web/generic/GenericReferenceHolder.java) | 按 `interfaceName#business` 缓存泛化引用，停机统一释放 |
 | 新管理页面 | [app-ui-vue/src/views/admin/generic-api-config/index.vue](../../app-ui-vue/src/views/admin/generic-api-config/index.vue) + [api/generic-api-config.js](../../app-ui-vue/src/api/generic-api-config.js) | 泛化 API 配置、参数维护与试调用 |
 
-> 旧入口 `POST /public/genric/invoke`、`/private/genric/invoke` 及其“信封式”双层结果仍保留以兼容旧调用方，但旧实现类已标 `@Deprecated`，**新接入一律使用 `/call/{apiId}`**。详见第 6 节。
+> 旧入口 `POST /public/genric/invoke`、`/private/genric/invoke` 及其“信封式”双层结果仍保留以兼容旧调用方，但旧实现类已标 `@Deprecated`，**新接入一律使用 `/call/{apiId}`**。详见[第 6 节](#6-响应错误与排错)。
 
 ## 2. 10 分钟试通内置 Demo
 
@@ -266,7 +266,7 @@ curl -X POST http://127.0.0.1:8083/private/genric/call/DEMO.STANDALONE.ECHO_AUTH
 - **新入口**：`POST /private|/public/genric/call/{apiId}`、`GET /private|/public/genric/meta/{apiId}`；响应单层，参数元信息来自 `sys_generic_api_param`；`version` 仅业务配置版本。
 - **旧入口**：`POST /public/genric/invoke`、`/private/genric/invoke`（信封式 `HttpInvokeForm` + `ApiInvokeResultVo` 双层成功标志、调用方自带 `exceptdClassName`、按 `apiId` 调用）保留兼容、行为不变；旧实现类与入口已标记弃用，**只用于已有调用方，不要在新接入中使用**（路径中的 `genric` 为既有拼写，保持原样不要改成 `generic`）。
 - **迁移**：存量库执行 `upgrade_sys_generic_api.sql`（新增 `business`、建参数子表，旧入口不受影响）→ 在新页面或用脚本逐 API 补参数登记与 `business` → 调用方按 API 粒度从 `/invoke` 切到 `/call` → 未切换的旧调用保持可用；迁移完成后再评估清理旧链路。
-- **当前边界/待办**：新入口未补 Swagger 注解，以 `GET .../meta/{apiId}` 自描述；按单个 API 配置 `loadbalance`/`cluster`/`retries`、标签灰度透传等尚未实现（按架构方案后续排期）；管理接口的菜单/API 权限点需按部署登记；Go 提供者端到端调用以实机复核为准。
+- **当前边界/待办**：新入口未补 Swagger 注解，以 `GET .../meta/{apiId}` 自描述；按单个 API 配置 `loadbalance`/`cluster`/`retries`、标签灰度透传等尚未实现（按 [泛化 API 架构方案](../generic-api-architecture-rethink.md) 后续排期）；管理接口的菜单/API 权限点需按部署登记；Go 提供者端到端调用以实机复核为准。
 
 ## 8. 自检清单
 

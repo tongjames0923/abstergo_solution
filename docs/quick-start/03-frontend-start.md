@@ -3,7 +3,7 @@
 > 适用读者：需要本地启动管理后台并与后端联调的开发者。
 > 前置：后端已启动在 `http://127.0.0.1:8083`（见 [2-后端启动](./02-backend-start.md)），本地具备兼容版本的 Node.js 与 npm。
 > 读完能做到：启动 `app-ui-vue` 开发服务器（默认 `:9528`），登录管理后台并确认接口经 `/api` 代理到后端；了解构建与部署入口。
-> 事实基线：`app-ui-vue/package.json`、`app-ui-vue/vue.config.js`、`app-ui-vue/src/settings.js`、`app-ui-vue/README.md`（最后核对：2026-12-26）。
+> 事实基线：`app-ui-vue/package.json`、`app-ui-vue/vue.config.js`、`app-ui-vue/src/settings.js`、[app-ui-vue/README.md](../../app-ui-vue/README.md)（最后核对：2026-12-26）。
 > 范围边界：只覆盖本地启动、代理与构建；生产 Nginx 细节见 [app-ui-vue/README.md](../../app-ui-vue/README.md) 与 [06 部署与运维规范](../guideline/06-部署与运维规范.md)。
 
 ## 1. 启动步骤
@@ -38,7 +38,7 @@ npm run dev
 | `npm run lint` | ESLint 检查 `src` 下 `.js`/`.vue` | 提交前按团队要求执行（AI 不主动执行） |
 | `npm run preview` | 本地预览构建产物 | 依赖已构建 `dist/` |
 
-Node 兼容提示：`package.json` 声明 `node >=8.9`；既有部署规范以 Node 16 作为构建基线。若使用 Node 17+ 遇到 Vue CLI 4 / webpack 4 的 OpenSSL 兼容报错，可在对应终端设置 `NODE_OPTIONS=--openssl-legacy-provider`（实际以本机构建结果为准）。
+Node 兼容提示：`package.json` 声明 `node >=8.9`；按 [06 部署与运维规范](../guideline/06-部署与运维规范.md) 以 Node 16 作为构建基线。若使用 Node 17+ 遇到 Vue CLI 4 / webpack 4 的 OpenSSL 兼容报错，可在对应终端设置 `NODE_OPTIONS=--openssl-legacy-provider`（实际以本机构建结果为准）。
 
 ## 4. 登录与联调验收
 

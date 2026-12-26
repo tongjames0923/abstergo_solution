@@ -12,7 +12,7 @@
 | 读懂架构、模块边界与请求链路 | [项目架构与开发规范说明](docs/architecture-and-development-guide.md) |
 | 调用第一个 API / 联调登录 | [quick-start：首个 API 调用](docs/quick-start/04-first-api-call.md) |
 | 完成第一个后台管理二开功能 | [quick-start：首个业务功能](docs/quick-start/05-first-business-feature.md) + [CRUD 控制器与前端默认能力指南](docs/crud-default-capabilities.md) |
-| 第三方应用/SDK/Go RPC 接入 | [quick-start：第三方接入](docs/quick-start/06-third-party-integration.md) + 架构说明第 6 章 |
+| 第三方应用/SDK/Go RPC 接入 | [quick-start：第三方接入](docs/quick-start/06-third-party-integration.md) + [架构与开发规范说明 第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径) |
 | 把已有微服务方法配置成 HTTP 接口 | [quick-start：微服务转 HTTP 接口](docs/quick-start/08-generic-api-http.md) + [架构说明 1.6 节](docs/architecture-and-development-guide.md) |
 | 同一接口多来源调用、跨来源盘点与数据处理器 | [quick-start：多来源路由与数据处理器](docs/quick-start/09-provider-routing-and-data-handler.md) + [多来源路由使用指南](docs/object-provider-usage-guide.md) |
 | 查编码规范、接口协议与 CR 清单 | [docs/guideline/ 规范分册](#文档导航) + [07-Code-Review检查清单](docs/guideline/07-Code-Review检查清单.md) |
@@ -24,11 +24,9 @@ Abstergo Solution 面向需要快速落地企业级后台与微服务能力的�
 
 | 读者 | 关注重点 | 建议入口 |
 |------|----------|----------|
-| 二次开发开发者 | 模块边界、目录与包约定、默认 CRUD/表单/表格能力、接口/权限/i18n/索引规范 | [架构与开发规范说明](docs/architecture-and-development-guide.md) 第 2-5 章 |
-| 第三方开发者/客户端团队 | REST API 认证与令牌、Java/C# SDK、SSE 推送、应用升级、Go 轻量提供者 | 架构说明第 6 章 + [quick-start 第三方接入](docs/quick-start/06-third-party-integration.md) |
-| 架构/运维/维护者 | 技术栈、模块依赖方向、配置与发布、版本兼容与上线检查 | 本 README「架构总览/配置与部署」 + [06 部署与运维规范](docs/guideline/06-部署与运维规范.md) |
-
-> 说明：本仓库根 `doc/` 目录下为其他开源项目（Mall4cloud）的参考教程材料，不构成本项目文档或技术事实来源；本项目文档统一位于 `docs/` 与各模块 `README.md`。
+| 二次开发开发者 | 模块边界、目录与包约定、默认 CRUD/表单/表格能力、接口/权限/i18n/索引规范 | [架构与开发规范说明](docs/architecture-and-development-guide.md) |
+| 第三方开发者/客户端团队 | REST API 认证与令牌、Java/C# SDK、SSE 推送、应用升级、Go 轻量提供者 | [架构与开发规范说明 第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径) + [quick-start 第三方接入](docs/quick-start/06-third-party-integration.md) |
+| 架构/运维/维护者 | 技术栈、模块依赖方向、配置与发布、版本兼容与上线检查 | 本 README [架构总览](#架构总览) / [配置与部署要点](#配置与部署要点) + [06 部署与运维规范](docs/guideline/06-部署与运维规范.md) |
 
 ## 核心特性
 
@@ -102,7 +100,7 @@ flowchart LR
     CDC -->|"CdcEvent"| MQ
 ```
 
-更完整的请求链路、权限与 i18n 链路、MQ/事件/推送链路说明见 [项目架构与开发规范说明 第 1 章](docs/architecture-and-development-guide.md)。
+更完整的请求链路、权限与 i18n 链路、MQ/事件/推送链路说明见 [项目架构与开发规范说明 第 1 章](docs/architecture-and-development-guide.md#1-整体架构与关键路径)。
 
 ### 模块地图
 
@@ -164,7 +162,7 @@ npm run dev
 | 新业务/技术能力 | 业务优先在现有 `system`/业务模块扩展；技术能力按 `api`/`impl` 与自动装配/启用注解组织，提供 `tbs.{module}.enable` 开关 | 只有独立部署/隔离需要才拆新运行服务 |
 | 第三方客户端接入 | Java 用 [sdk](sdk/README.md)、.NET 用 [sdk-csharp](sdk-csharp/README.md)、其他语言走 REST API；少量简单 RPC 用 [Go 轻量提供者](docs/go-dubbo-provider-guide.md) | SDK 不实现刷新令牌（405/468 需重新登录）；Go 提供者不承载核心业务/无 Spring 生态能力 |
 
-完整的场景决策表、取舍对比与交付动线见 [架构与开发规范说明 第 4-6 章](docs/architecture-and-development-guide.md)；快速上手见 [首个业务功能](docs/quick-start/05-first-business-feature.md) 与 [第三方接入](docs/quick-start/06-third-party-integration.md)。
+完整的场景决策表、取舍对比与交付动线见架构与开发规范说明 [第 4 章](docs/architecture-and-development-guide.md#4-协作与交付流程)、[第 5 章](docs/architecture-and-development-guide.md#5-二次开发实现路径与选型建议)、[第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径)；快速上手见 [首个业务功能](docs/quick-start/05-first-business-feature.md) 与 [第三方接入](docs/quick-start/06-third-party-integration.md)。
 
 ## 技术栈
 
@@ -194,7 +192,7 @@ npm run dev
 
 | 文档 | 内容 |
 |------|------|
-| [docs/quick-start/](docs/quick-start/README.md) | 环境与数据库、后端/前端启动、首个 API 调用、首个业务功能二开、第三方接入、常见问题排查 |
+| [docs/quick-start/](docs/quick-start/README.md) | 环境与数据库、后端/前端启动、首个 API 调用、首个业务功能二开、第三方接入、常见问题排查、[08 微服务转 HTTP](docs/quick-start/08-generic-api-http.md)、[09 多来源路由与数据处理器](docs/quick-start/09-provider-routing-and-data-handler.md) |
 | [docs/architecture-and-development-guide.md](docs/architecture-and-development-guide.md) | 面向二开与第三方开发者的架构关键路径、目录/编码规范、协作流程、二开选型、第三方接入与复用/调整/借鉴边界 |
 | [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md) | 开发总纲、18 条全局铁律、AI 辅助开发边界、维护约定 |
 | [01-项目总览](docs/guideline/01-项目总览.md) | 项目定位、模块地图、运行拓扑与配置分层 |
@@ -204,9 +202,8 @@ npm run dev
 | [05-前端开发规范](docs/guideline/05-前端开发规范.md) | Vue 2 工程结构、代码风格、API 封装、国际化、路由权限、响应式适配 |
 | [06-部署与运维规范](docs/guideline/06-部署与运维规范.md) | Docker Compose、Nacos、Jenkins、Nginx 与发布检查单 |
 | [07-Code-Review检查清单](docs/guideline/07-Code-Review检查清单.md) | 三级检查清单（必须/禁止/建议）与评审输出格式 |
-| 专题指南 | [CRUD 默认能力](docs/crud-default-capabilities.md)、[类型化载荷序列化](docs/typed-payload-serialization-guide.md)、[MQ v2 设计概要](docs/mq-v2-design-outline.md)、[推送接入指南](docs/push-usage-guide.md)、[事件编排](docs/script-engine-event-orchestration.md)、[Go 轻量提供者](docs/go-dubbo-provider-guide.md)、[i18n 实现](docs/i18n-implementation-guide.md)、[泛化 API](docs/generic-api-architecture-rethink.md)、[可插拔登录](docs/login-pluggable-architecture.md)、[详情页架构](docs/detail-page-architecture.md) 等 |
+| 专题指南 | [CRUD 默认能力](docs/crud-default-capabilities.md)、[类型化载荷序列化](docs/typed-payload-serialization-guide.md)、[MQ v2 设计概要](docs/mq-v2-design-outline.md)、[推送接入指南](docs/push-usage-guide.md)、[事件编排](docs/script-engine-event-orchestration.md)、[Go 轻量提供者](docs/go-dubbo-provider-guide.md)、[i18n 实现](docs/i18n-implementation-guide.md)、[泛化 API](docs/generic-api-architecture-rethink.md)、[可插拔登录](docs/login-pluggable-architecture.md)、[详情页架构](docs/detail-page-architecture.md)、[多来源路由](docs/object-provider-usage-guide.md)、[注册中心实现](docs/registry-center-implementation-guide.md) |
 | 版本与现状 | [v1.8 版本变更与兼容性说明](docs/release/v1.8-release-notes.md)、[版本管理现状梳理](docs/版本管理现状梳理.md)、[推送消息中心设计方案](docs/推送消息中心设计方案.md) |
-| 文档写作参考 | [doc 写作风格与参考价值分析](docs/doc-reference-value-analysis.md)（仅作文档写法参考，不引入外部项目事实） |
 
 ## 配置与部署要点
 

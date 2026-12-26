@@ -3,7 +3,7 @@
 > 适用读者：本地联调、启动排障或第三方接入过程中遇到问题的开发者。
 > 前置：已按 [1-环境要求](./01-environment.md)～[3-前端启动](./03-frontend-start.md) 完成基本配置。
 > 读完能做到：按现象快速定位启动、Nacos、数据库、前端代理、登录权限、MinIO、MQ/调度与 Go 提供者的常见问题，并知道去哪个权威文档深挖。
-> 事实基线：当前仓库 `application*.yml`、`etc/docker/docker-compose.yml`、`app-ui-vue/vue.config.js`、`sdk/README.md`、`docs/guideline/`（最后核对：2026-12-26）。
+> 事实基线：当前仓库 `application*.yml`、`etc/docker/docker-compose.yml`、`app-ui-vue/vue.config.js`、[Java SDK README](../../sdk/README.md)、[docs/guideline/](../guideline/01-项目总览.md)（最后核对：2026-12-26）。
 > 范围边界：覆盖本地常见现象，不替代日志、监控与生产运维手册；生产发布与检查以 [06 部署与运维规范](../guideline/06-部署与运维规范.md) 为准。
 
 ## 快速现象索引
@@ -75,7 +75,7 @@
 
 **答案**：使用符合工程要求的 Node/npm 版本；Node 17+ 可尝试设置 `NODE_OPTIONS=--openssl-legacy-provider`（视环境）。
 
-**为什么**：前端为 Vue CLI 4 / webpack 4 工程，`package.json` 声明 `node >=8.9`，既有部署规范以 Node 16 作为构建基线；高版本 Node 的 OpenSSL 策略可能与旧构建链不兼容；工程未使用 pnpm。
+**为什么**：前端为 Vue CLI 4 / webpack 4 工程，`package.json` 声明 `node >=8.9`，[06 部署与运维规范](../guideline/06-部署与运维规范.md) 以 Node 16 作为构建基线；高版本 Node 的 OpenSSL 策略可能与旧构建链不兼容；工程未使用 pnpm。
 
 **排查顺序**：
 
@@ -151,7 +151,7 @@
 
 1. 保留最小复现：现象、环境变量（脱敏）、关键日志、容器 `docker ps`/`docker logs` 输出、请求与响应；
 2. 对照 [架构与开发规范说明](../architecture-and-development-guide.md) 的“事实来源优先级”核对配置；
-3. 涉及模块细节时阅读对应模块 `README.md`，涉及规范边界时以 [docs/guideline/](../guideline/01-项目总览.md) 与 [07 检查清单](../guideline/07-Code-Review检查清单.md) 为准；不要把其他项目（如 `doc/` 下 Mall4cloud 教程）的端口、账号或命令直接套用。
+3. 涉及模块细节时阅读对应模块 `README.md`，涉及规范边界时以 [docs/guideline/](../guideline/01-项目总览.md) 与 [07 检查清单](../guideline/07-Code-Review检查清单.md) 为准；不要把其他项目的端口、账号或命令直接套用。
 
 ## 检查题
 

@@ -2,10 +2,10 @@
 
 > 用途：说明如何用同一套“坐标 + 来源贡献者”机制，让**本地 Spring Bean 与远端 Dubbo 微服务实例**统一被发现、寻址和全量枚举；以及如何用 `ITableDataHandler` 跨微服务盘点数据处理器并完成 CSV 导入/处理与模板下载。
 > 适用读者：需要同一接口多实现切换、跨服务实例盘点、统一导入处理器或自定义 CSV 数据处理的二开开发者与第三方接入者。
-> 前置：了解 [架构与开发规范说明](../architecture-and-development-guide.md) 第 1 章；本地已启动主应用（[2-后端启动](./02-backend-start.md)）。
+> 前置：了解 [架构与开发规范说明 第 1 章](../architecture-and-development-guide.md#1-整体架构与关键路径)；本地已启动主应用（[2-后端启动](./02-backend-start.md)）。
 > 读完能做到：用 `IRouteMeta` + `@RoutingRef` 实现按 `business`/`version` 寻址本地或远端实现；用 `IRegistryCenter` / 贡献者探针做跨来源全量实例盘点；实现或复用 `ITableDataHandler` 并完成 CSV 上传解析、处理器选项查询、ID 校验与样例模板下载。
 > 事实基线：`ITableDataHandler`、`IRouteMeta`、`@RoutingRef`、`IRegistryCenter`、`TableDataHandlerRegistry`、`PrivateDataHandleController`、`UserImportDataHandler`、`RemoteTableDataOperator`、`PublicTestController` 及 [多来源路由使用指南](../object-provider-usage-guide.md)、[注册中心实现指南](../registry-center-implementation-guide.md)（最后核对：2026-12-26）。
-> 范围边界：本文只讲接入与使用，深入实现原理/扩展点见两份指南；探针接口与演示数据仅本地验证，生产需按安全与权限策略控制。
+> 范围边界：本文只讲接入与使用，深入实现原理/扩展点见 [多来源路由使用指南](../object-provider-usage-guide.md) 与 [注册中心实现指南](../registry-center-implementation-guide.md)；探针接口与演示数据仅本地验证，生产需按安全与权限策略控制。
 
 ## 0. 先对齐名称：没有 `IDataHandler` / `@RouteMeta`，对应物是这些
 
@@ -145,7 +145,7 @@ curl 'http://127.0.0.1:8083/public/provider/contributors?type=com.tbs.common.dat
 |------|------|------|
 | `tbs.common.object-provider.enable` | `true` | 总开关：控制注册中心、贡献者、装配器与默认协调器；关闭后 `@RoutingRef` 字段保持 `null`，依赖 `IRegistryCenter` 的类启动失败 |
 | `tbs.common.object-provider.dubbo-discovery-enabled` | `true` | 仅控制 Dubbo 远端来源；设为 `false` 只剩本地 Spring 来源，寻址自动降级本地 |
-| `dubbo-timeout`、`dubbo-discovery-refresh-millis` | 属性已定义 | 当前实现未接线（使用内部常量），改超时/刷新间隔需改常量或补接线，详见 [object-provider-usage-guide.md](../object-provider-usage-guide.md) 第 7 节 |
+| `dubbo-timeout`、`dubbo-discovery-refresh-millis` | 属性已定义 | 当前实现未接线（使用内部常量），改超时/刷新间隔需改常量或补接线，详见 [object-provider-usage-guide.md 第 7 节](../object-provider-usage-guide.md#七配置项) |
 
 > 注意：远端来源无变更推送事件，快照缓存空结果约 1 秒、非空约 5 秒；因此提供者刚上线/下线可能存在秒级延迟。
 
@@ -216,7 +216,7 @@ curl -X POST http://127.0.0.1:8083/private/data/handle/csv/SimpleJsonLogDataHand
   -F 'file=@demo.csv'
 ```
 
-> 第 1 步响应应能看到本地 `SimpleJsonLogDataHandler`/`UserImportDataHandler`；启动日志服务（[2-后端启动：可选服务](./02-backend-start.md)）并确保其注册到同一 Nacos 后，应还能看到远端 `RemoteTableDataOperator`。若看不到，按 [1.5 节探针](#15-全量盘点探针与配置开关)与 [object-provider-usage-guide.md](../object-provider-usage-guide.md) 第 8 节检查来源链。
+> 第 1 步响应应能看到本地 `SimpleJsonLogDataHandler`/`UserImportDataHandler`；启动日志服务（[2-后端启动：可选服务](./02-backend-start.md)）并确保其注册到同一 Nacos 后，应还能看到远端 `RemoteTableDataOperator`。若看不到，按 [1.5 节探针](#15-全量盘点探针与配置开关)与 [object-provider-usage-guide.md 第 8 节](../object-provider-usage-guide.md#八可观测性贡献者探针)检查来源链。
 
 ### 2.4 实现自己的数据处理器
 

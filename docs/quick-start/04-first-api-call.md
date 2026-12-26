@@ -3,7 +3,7 @@
 > 适用读者：需要验证后端接口、联调前端或准备第三方接入的开发者。
 > 前置：后端 `app` 已在 `http://127.0.0.1:8083` 启动，本地初始化数据可用。
 > 读完能做到：用 curl 登录获取令牌、携带令牌访问私有接口、理解 `AjaxResult` 与常见错误码、知道 Knife4j 与接口分区。
-> 事实基线：`publics/PublicLoginGrantController`、`privates/PrivateUserController`、`publics/PublicGatewayVersionController`、`docs/guideline/04-接口设计与上线规范.md`、`app/src/main/resources/application-tbs.yml`（最后核对：2026-12-26）。
+> 事实基线：`publics/PublicLoginGrantController`、`privates/PrivateUserController`、`publics/PublicGatewayVersionController`、[04-接口设计与上线规范](../guideline/04-接口设计与上线规范.md)、`app/src/main/resources/application-tbs.yml`（最后核对：2026-12-26）。
 > 范围边界：只演示基础认证与响应契约；具体业务接口以 [app/README.md](../../app/README.md)「REST API 清单」与 Knife4j 文档为准。
 
 ## 1. 接口分区与统一响应

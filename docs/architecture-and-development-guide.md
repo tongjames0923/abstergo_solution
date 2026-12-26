@@ -5,15 +5,15 @@
 > 前置阅读：无；建议先按 [quick-start](quick-start/README.md) 跑起基础链路，再读本文。
 > 读完能做到：① 说出模块边界与关键请求链路；② 按项目惯例写出可评审的后端/前端改动；③ 针对 CRUD、业务接口、技术能力、第三方接入等场景选择合适路径并说明取舍。
 > 事实基线：基于当前仓库源码、根 `pom.xml`（Spring Boot 3.3.5 / Java 21 / Dubbo 3.3.4）与 [docs/guideline/](guideline/01-项目总览.md) 核对（最后核对：2026-12-26）。个别旧文档存在数字/版本差异时，以源码与 POM 为准。
-> 范围边界：本文是**入口型架构与规范摘要**，不替代 [docs/guideline/](guideline/01-项目总览.md) 全量规范、专题设计文档与各模块 README；不展开具体业务全量实现，也不复用仓库外 `doc/`（Mall4cloud）的任何技术事实。
+> 范围边界：本文是**入口型架构与规范摘要**，不替代 [docs/guideline/](guideline/01-项目总览.md) 全量规范、专题设计文档与各模块 README；不展开具体业务全量实现，也不引入其他开源项目文档的技术事实。
 
 ## 0. 阅读导航
 
 | 你的目标 | 推荐阅读 |
 |----------|----------|
 | 先跑起来并完成登录 | [quick-start/README.md](quick-start/README.md) → [环境搭建](quick-start/01-environment.md) → [后端启动](quick-start/02-backend-start.md) → [前端启动](quick-start/03-frontend-start.md) → [首个 API 调用](quick-start/04-first-api-call.md) |
-| 完成第一个二开功能 | [quick-start/05-first-business-feature.md](quick-start/05-first-business-feature.md) + 本文第 3、4、5 章 |
-| 接入第三方客户端/RPC | 本文第 6 章 → [quick-start/06-third-party-integration.md](quick-start/06-third-party-integration.md) |
+| 完成第一个二开功能 | [quick-start/05-first-business-feature.md](quick-start/05-first-business-feature.md) + 本文 [第 3 章](#3-编码与开发规范摘要)、[第 4 章](#4-协作与交付流程)、[第 5 章](#5-二次开发实现路径与选型建议) |
+| 接入第三方客户端/RPC | 本文 [第 6 章](#6-第三方开发者接入路径) → [quick-start/06-third-party-integration.md](quick-start/06-third-party-integration.md) |
 | 查找编码/分层规则原文 | [02 中间件模块规范](guideline/02-中间件模块开发规范.md)、[03 功能模块规范](guideline/03-功能模块开发规范.md)、[04 接口与上线规范](guideline/04-接口设计与上线规范.md)、[05 前端规范](guideline/05-前端开发规范.md)、[07 CR 检查清单](guideline/07-Code-Review检查清单.md) |
 | 排查启动/联调问题 | [quick-start/07-troubleshooting.md](quick-start/07-troubleshooting.md) |
 | 把已有 Dubbo 微服务方法配置成 HTTP 接口 | [quick-start/08-generic-api-http.md](quick-start/08-generic-api-http.md) → 本文 [1.6 微服务转 HTTP 接口详解](#16-微服务转-http-接口泛化-api详解) |
@@ -161,7 +161,7 @@ flowchart LR
 | **多来源路由 + 跨来源实例全量枚举** | 同一接口由本地 Spring Bean 与 Dubbo 远端实例共同提供：`IRouteMeta`（接口，不是 `@RouteMeta` 注解）自述 `business`/`version` 坐标，`@RoutingRef` 按坐标注入统一代理（本地优先、远端兜底），`IRegistryCenter` 遍历 `spring`/`dubbo` 贡献者全量枚举实例；`/public/provider/contributors` 贡献者探针可查看来源与实例清单 | [多来源路由使用指南](object-provider-usage-guide.md)、[注册中心实现指南](registry-center-implementation-guide.md)、[quick-start/09](quick-start/09-provider-routing-and-data-handler.md) | 多实现接口用 `@RoutingRef` + `IRouteMeta`，字段不能再叠 `@Resource`/`@DubboReference`；本地实现未声明坐标且 `@RoutingRef` 指定 `business` 时永不命中；默认 `noProvider` 仅告警并返回 `null`，需立即暴露缺提供者时用 `ErrorThrowNoProviderHandler`；无实时上下线事件（秒级延迟） |
 | **微服务数据处理器（ITableDataHandler）** | `ITableDataHandler`（项目内无 `IDataHandler`）+ `TableDataHandlerRegistry` 跨本地/远端全量盘点数据处理器，按 `handlerId` 选用（坐标寻址优先、`getId()` 兜底）；支持 CSV 上传解析、处理器选项/ID 校验、示例模板下载；内置 `UserImportDataHandler`（用户导入，事务回滚）、`SimpleJsonLogDataHandler`、远程 `RemoteTableDataOperator`（`logging-impl` 经 `@DubboService` 导出，输出表格摘要/数值统计/行采样） | [ITableDataHandler 指南](quick-start/09-provider-routing-and-data-handler.md)、[object-provider-usage-guide.md](object-provider-usage-guide.md)、[app/README.md](../app/README.md) | 新增处理器实现 `ITableDataHandler` 并注册本地 Bean 或 `@Bean @DubboService`；`handle(TableData)` 只处理表格数据，不做分页查询/通用查询接口；当前 `TableData` 在内存中解析，超大文件需分批；`handlerId` 应保持稳定；跨远端发现依赖同一 Nacos 与 provider 开关 |
 
-> 这些能力是项目的“默认资产”，但并非所有场景都必须启用：使用前先对照第 5 章的选型表与各模块 README 的限制说明；版本与默认值仍以源码/配置/POM 为准。
+> 这些能力是项目的“默认资产”，但并非所有场景都必须启用：使用前先对照[第 5 章选型表](#5-二次开发实现路径与选型建议)与[模块地图](../README.md#模块地图)中各模块 README 的限制说明；版本与默认值仍以源码/配置/POM 为准。
 
 ### 1.6 微服务转 HTTP 接口（泛化 API）详解
 
@@ -174,7 +174,7 @@ flowchart LR
 | 对二开开发者 | 已有系统/日志/字典/业务 Dubbo 服务或 Go 轻量提供者，可直接以 HTTP+JSON 暴露给前端、第三方、低代码或脚本调用，无需为每个方法编写薄 Controller、Form/VO 与 OpenAPI 注解 |
 | 对第三方接入者 | 免接口 jar，按统一 HTTP 契约调用；复用 `AjaxResult`、`/public` `/private` 分区、登录/预认证链与 i18n 错误提示 |
 | 对服务提供方 | 只按标准 Dubbo 语义发布（Java `@DubboService(group=...)`；Go `service.json`），**不依赖本项目任何自定义接口**，临时小模块也可接入 |
-| 适用边界 | 本质是“单个方法直出 + 协议适配”；**不做编排/聚合/BFF**。需要多接口组合、跨服务事务、复杂业务校验/状态机或返回结构整形时，仍写 `app` Controller + Service（见第 5 章） |
+| 适用边界 | 本质是“单个方法直出 + 协议适配”；**不做编排/聚合/BFF**。需要多接口组合、跨服务事务、复杂业务校验/状态机或返回结构整形时，仍写 `app` Controller + Service（见[第 5 章](#5-二次开发实现路径与选型建议)） |
 | 不适用/高风险 | 把高敏内部 Dubbo 方法直接登记为匿名 `/public` 接口；期望按 API 精细配置负载均衡/重试（当前未支持）；用无参/任意类型的模糊登记逃避参数定义 |
 
 #### 1.6.2 调用链与核心组件
@@ -312,7 +312,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | `web/`、`sql/`、`cache/`、`async/`、`common/`、`shared/`、`service-template/` 等 | 基础与技术能力模块 | 技术型模块遵循 `api`/`impl` 拆分；业务依赖契约层 |
 | `system/`、`dic/`、`logging/`、`dynamic-view-route/`、`script-engine/`、`oss/`、`push-mod/`、`mq-mod/`、`cdc-mod/` 等 | 业务/中间件能力模块 | 能力契约放 `*-api`，实现放 `*-impl` 或模块内实现子模块 |
 | `app-ui-vue/` | Vue 2 管理后台 | 目录与组件约定见 2.4 与 [05 规范](guideline/05-前端开发规范.md) |
-| `sdk/`、`sdk-csharp/` | 第三方客户端 SDK | 独立于主应用运行期；能力边界见第 6 章 |
+| `sdk/`、`sdk-csharp/` | 第三方客户端 SDK | 独立于主应用运行期；能力边界见[第 6 章](#6-第三方开发者接入路径) |
 | `dubbo-go-starter/`、`dubbo-db-demo/` | 独立 Go module | 不纳入 Maven 构建；仅 dubbo TCP + hessian2 |
 | `etc/docker/`、`etc/sql_file/` | 本地依赖 Compose 与初始化/升级 SQL | 新增依赖服务写入 Compose；初始化 SQL 放 `etc/sql_file/` |
 | `docs/` | 规范分册、专题文档、quick-start、发布说明 | 文档变更随代码提交；模块行为变化同步模块 README |
@@ -442,7 +442,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 
 | 阶段 | 关键动作 | 产出/验收 | 依据 |
 |------|----------|-----------|------|
-| 1. 需求与边界 | 明确功能归属模块、是否标准 CRUD、是否涉及跨服务/表结构/第三方 | 模块落点与方案取舍说明（是否复用默认能力） | 本文第 5 章 |
+| 1. 需求与边界 | 明确功能归属模块、是否标准 CRUD、是否涉及跨服务/表结构/第三方 | 模块落点与方案取舍说明（是否复用默认能力） | 本文[第 5 章](#5-二次开发实现路径与选型建议) |
 | 2. 契约设计 | 确定 URL 分区、HTTP 方法、Form/VO 字段、分页、错误码、权限点、i18n key | 接口契约（OpenAPI 注解齐全，Knife4j 自检） | [04 规范 4.1-4.5](guideline/04-接口设计与上线规范.md) |
 | 3. 实现 | 后端按 Controller→Service→Mapper/QueryEngine→Entity 分层；前端按 API 封装→页面/组件；同步中英文案 | 代码符合 07 清单，无硬编码文案/密钥 | [07 清单](guideline/07-Code-Review检查清单.md) |
 | 4. 权限与菜单 | 登记菜单（type=1）、API 权限（type=3）、按钮权限编码，并给角色授权 | 未授权用户看不到菜单/按钮，直接调用未授权接口被拒绝 | [04 规范 4.4](guideline/04-接口设计与上线规范.md) |
@@ -483,7 +483,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | 前端新页面/管理功能 | `views/` 新增页面 + `api/{biz}.js` + 后端下发菜单/路由；表单/列表优先复用 `DynamicForm*`/`DynamicTable`/`QuickUseManagementView`；文案走 `$t()`；响应式用公共 mixin | `src/utils/request.js`、`src/api/*`、`src/views/*`、`src/components/*`、`src/i18n/*` | 需要复杂交互或非标准布局时可在通用组件外侧包一层业务容器，不要把可复用逻辑复制进页面 |
 | 定时/后台任务 | 实现批量/JSON 任务处理器并接入 `xxl-job-mod`；由调度中心配置触发；依赖 `@UseXxlJob` | `IBackgroundJob`、JSON 任务执行器、XXL-Job 控制台配置 | 不新增进程内定时线程替代统一调度；单实例/短周期任务需评估并发与幂等 |
 | 消息队列/事件/推送/缓存/脚本 | 按契约选用 `mq-api` + RabbitMQ 实现、script-engine 事件编排、push-mod SSE/WS、cache 模块；配置开关与主题/上下文按现有约定 | `IMqMessageProducer`、`IEventReporter`/`IEventOrchestrator`、push 模块端点、`CacheNamesConstants` | 不绕过契约直接绑定某中间件客户端到业务代码；推送正文走拉取接口，不把大载荷塞进长连接 |
-| 第三方客户端或轻量 RPC 接入 | 按语言和场景选择 REST + SDK（Java/C#）或 Go 轻量提供者；详见第 6 章 | `TbsClient`、`TbsSdkClient`、`dubbo-go-starter` | 需要完整业务能力走平台 API/扩展 `app`；Go 提供者仅适合少量简单方法 RPC，不承载 Spring 生态能力 |
+| 第三方客户端或轻量 RPC 接入 | 按语言和场景选择 REST + SDK（Java/C#）或 Go 轻量提供者；详见[第 6 章](#6-第三方开发者接入路径) | `TbsClient`、`TbsSdkClient`、`dubbo-go-starter` | 需要完整业务能力走平台 API/扩展 `app`；Go 提供者仅适合少量简单方法 RPC，不承载 Spring 生态能力 |
 
 ### 5.3 推荐落地的二开顺序
 
@@ -521,7 +521,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | .NET 宿主（.NET Framework 4.6.2+ / .NET 6/8）需要同样能力 | **C# SDK** `sdk-csharp`（`netstandard2.0`） | 与 Java SDK 能力对齐；令牌为裸 token 头；405/468 触发 `SessionExpired` 由宿主重新登录 | [sdk-csharp/README.md](../sdk-csharp/README.md) |
 | 任意语言/服务端只需调用平台业务 API | **REST API**：`/public/**` 免认证（登录等），`/private/**` 带 `Authorization` 头 | 遵守统一 `AjaxResult` 与错误码语义；生产关闭 Knife4j 文档；敏感凭据不入日志/代码 | [04 规范](guideline/04-接口设计与上线规范.md)、[app/README.md](../app/README.md) |
 | 需要少量简单方法对外提供 Dubbo RPC、且不想建 Spring Boot 工程 | **Go 轻量提供者**：`dubbo-go-starter` 库 + `service.json` | 仅 `dubbo://`(TCP)+hessian2；无 i18n/断言/缓存/事务/数据库能力；不产出 `sys_generic_api` 登记；不提供容器/部署脚本；Java 侧泛化按 `interface#group` 匹配 | [go-dubbo-provider-guide.md](go-dubbo-provider-guide.md) |
-| 需要完整平台业务能力/自定义后台功能 | 在仓库内扩展 `app` 与对应业务模块（见第 5 章） | 不要在第三方进程复制业务表/绕过权限与审计；遵循 [07 清单](guideline/07-Code-Review检查清单.md) | 本文第 5 章 |
+| 需要完整平台业务能力/自定义后台功能 | 在仓库内扩展 `app` 与对应业务模块（见[第 5 章](#5-二次开发实现路径与选型建议)） | 不要在第三方进程复制业务表/绕过权限与审计；遵循 [07 清单](guideline/07-Code-Review检查清单.md) | 本文[第 5 章](#5-二次开发实现路径与选型建议) |
 
 ### 6.2 REST API 最小接入流程
 
@@ -571,7 +571,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | 统一响应/断言/i18n/配置体系 | 前后端契约一致、错误可分级、文案可双语、配置有开关 | 使用 `AjaxResult`、`AssertUtil`、`i18n`、`@ConfigurationProperties`，不另建风格 |
 | SQL 引擎与索引约束 | 类型安全查询 + 自动填充/逻辑删除 + 可核对索引 | 新查询优先 `QueryEngine`；索引按查询推导写在 `@Table` |
 | 动态前端能力 | 表单/表格/管理页组件复用配置驱动与响应式适配 | 新管理页优先 `QuickUseManagementView`/`DynamicForm`/`DynamicTable` |
-| 推送/MQ/缓存/序列化契约 | 厂商无关、记录驱动、提供明确边界与扩展点 | 依赖 `*-api`，接入现有实现，按专题文档约定使用 |
+| 推送/MQ/缓存/序列化契约 | 厂商无关、记录驱动、提供明确边界与扩展点 | 依赖 `*-api`，接入现有实现，按[专题文档](#9-参考文档索引)约定使用 |
 | 多来源路由与数据处理器 | 本地/远端实现统一寻址与全量盘点；表格数据导入处理有标准契约 | 多实现接口用 `@RoutingRef` + `IRouteMeta`（或 `IRegistryCenter` 编程式）；表格处理实现 `ITableDataHandler` 并走 `/private/data/**` |
 | 第三方 SDK | 封装平台接入公共能力，不过度绑定宿主 | 根据语言选用 Java/C# SDK，按文档能力边界使用 |
 
@@ -586,20 +586,20 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | MQ 主题/上下文/记录器 | 业务消息可靠性与隔离要求不同 | 按 `mq-api` 契约配置上下文、消费身份与记录器；评估清理与重试策略 |
 | 模块拆分与部署拓扑 | 部署规模、团队边界与性能要求不同 | 单体 `app` 够用不拆服务；确有独立扩缩容/隔离需求再拆 Dubbo 服务或 Go 提供者 |
 | 前端表单/页面 | 业务交互与字段布局不同 | 通过配置键、props、插槽与自定义组件扩展，不复制通用组件源码 |
-| 第三方接入方式 | 宿主语言/运行时、网络与安全要求不同 | 在 SDK、直连 REST、Go 提供者之间按第 6 章条件选择，不强行统一 |
+| 第三方接入方式 | 宿主语言/运行时、网络与安全要求不同 | 在 SDK、直连 REST、Go 提供者之间按[第 6 章](#6-第三方开发者接入路径)条件选择，不强行统一 |
 
 ### 7.3 哪些不应照搬
 
-1. **仓库外 `doc/`（Mall4cloud）的技术事实**：其 JDK 17、Spring Boot 4、Vue 3 + Vite + pnpm、RocketMQ、Seata、MySQL 表名、端口、命令、示例 IP/凭据、权限表设计均属于另一套项目，**不能**写入本项目的 README、quick-start 或架构说明；可借鉴其“目标—路径—验收、章导览、检查题、风险标注”等写法，但不能迁移事实。
+1. **其他开源项目的技术事实**：其 JDK/框架版本、中间件选型（如 RocketMQ、Seata）、MySQL 表名、端口、命令、示例 IP/凭据、权限表设计均属于另一套项目，**不能**写入本项目的 README、quick-start 或架构说明；可借鉴其“目标—路径—验收、章导览、检查题、风险标注”等写法，但不能迁移事实。
 2. **照搬他项目默认能力/写法**：不加判断照抄 `AbstractCrudController` 到不适配的复杂流程、把接口直接写进 Controller 逻辑、用数据库唯一约束代替业务判重、在业务代码自行 `new ObjectMapper()`/直接引入中间件客户端，均违背本项目规范。
 3. **把示例配置当生产配置**：`etc/docker/docker-compose.yml` 中的端口、账号、密码仅用于本地开发；生产凭据、CORS、文档开关、自动建表开关须按 [06 规范](guideline/06-部署与运维规范.md) 与 [04 规范](guideline/04-接口设计与上线规范.md) 调整。
 4. **过度下沉/过度拆分**：为了“看起来架构化”新增中间层、拆分无独立运行边界的模块、为所有页面复制独立表格/表单组件，都会增加维护成本并违反“最小实现/默认能力优先”。
 
-### 7.4 写法借鉴说明
+### 7.4 写作原则说明
 
-本文与 quick-start 参考了 [doc-reference-value-analysis.md](doc-reference-value-analysis.md) 提炼的教程型文档写法：入口给出目标—路径—验收、单篇结论先行与小粒度表格、提供“读完能做到”和范围边界、排障按现象驱动。但已按本项目实际做了裁剪：
+本文与 [quick-start](quick-start/README.md) 采用教程型文档写法：入口给出目标—路径—验收、单篇结论先行与小粒度表格、提供“读完能做到”和范围边界、排障按现象驱动。结合本项目实际做了裁剪：
 
-- 不照搬外部项目的检查题模板到所有文档，仅在教程/排障/二开页按需使用；
+- 不将检查题模板套用到所有文档，仅在教程/排障/二开页按需使用；
 - 规范细节不重复粘贴，改为链接 [docs/guideline/](guideline/01-项目总览.md) 与专题文档，保持单一事实来源；
 - 所有路径、版本、命令、配置以当前仓库源码/POM/配置为准，并在文档中保留“以源码为准”的事实基线说明。
 
@@ -609,7 +609,7 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 
 | 误区 | 正确做法 |
 |------|----------|
-| 直接复制 `doc/` 中提示或命令到本项目文档/代码 | 回到本项目源码、POM、配置核对；只借写法不借事实 |
+| 直接复制外部开源项目文档中的提示或命令到本项目文档/代码 | 回到本项目源码、POM、配置核对；只借写法不借事实 |
 | 标准 CRUD 手写四个接口流程 | 优先继承 `AbstractCrudController` + 服务模板 + 默认前端能力 |
 | 把业务判空/存在性校验写在 Controller 或依赖数据库约束 | 全部业务校验在 Service 用 `AssertUtil`；数据库只存数据与查询加速 |
 | 新 i18n key 只加中文或直接硬编码提示 | 同时维护 `messages-{module}.properties` 与英文资源，前端用 `$t()` |
@@ -677,8 +677,6 @@ HTTP 契约（[`PrivateDataHandleController`](../app/src/main/java/com/tbs/app/c
 | [版本管理现状梳理.md](版本管理现状梳理.md) | 视图路由/版本管理现状与待核对项梳理 |
 | **版本与发布** | |
 | [v1.8-release-notes.md](release/v1.8-release-notes.md) | 版本变更、兼容性与升级注意 |
-| **文档写作参考** | |
-| [doc-reference-value-analysis.md](doc-reference-value-analysis.md) | 文档写作风格与参考价值分析（写法依据） |
 
 ---
 
