@@ -1,385 +1,230 @@
 # Abstergo Solution
 
-基于 **Spring Boot 3.3 + Dubbo 3 + Nacos** 的 Java 微服务快速开发平台（Java 21 / jakarta 命名空间）：以「契约/实现分离、注解驱动装配、模块化 i18n、统一响应」为核心设计，提供从认证授权、系统管理、动态路由/表单、缓存、消息队列、任务调度、对象存储到操作日志的全栈能力。配套 Vue 2 + Element UI 管理前端，开箱即用；另提供 **Go 轻量 Dubbo 提供者套件**，以单二进制承载简单业务 RPC，接入同一 Nacos 与泛化调用体系，详见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)。
+> 基于 **Java 21 + Spring Boot 3.3.5 + Dubbo 3.3.4 + Nacos** 的企业级微服务快速开发平台：以「契约/实现分离、注解驱动装配、模块化 i18n、统一响应」为核心设计，内置认证授权、系统管理、动态视图路由与表单、缓存、消息队列、任务调度、对象存储、推送、事件编排、操作日志等能力；配套 Vue 2 + Element UI 管理后台、Java/C# 客户端 SDK 与独立 Go 轻量 Dubbo 提供者。
+>
+> 本 README 是**项目总入口**：首次上手请走 [快速上手（quick-start）](docs/quick-start/README.md)；二次开发规范、架构关键路径与第三方接入选型见 [项目架构与开发规范说明](docs/architecture-and-development-guide.md)；开发约束原文见 [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md)。
 
-```
-后端 25 个 Maven 模块（含 Java 客户端 SDK `sdk`） + 1 个 C# 客户端工程（sdk-csharp）+ 1 个前端工程（app-ui-vue）
-└── 4 个可运行服务：app-service（主应用）、data-dic-service（字典）、logging-service（日志）、cdc-service（数据变更捕获）
-另含 2 个独立 Go module（不纳入 Maven）：dubbo-go-starter（可复用库）、dubbo-db-demo（示例提供者，单二进制）
-```
+## 快速导航
 
-## 目录
+| 我想…… | 推荐入口 |
+|--------|----------|
+| 30 分钟跑起本地链路并登录 | [quick-start：环境与依赖](docs/quick-start/01-environment.md) → [后端启动](docs/quick-start/02-backend-start.md) → [前端启动](docs/quick-start/03-frontend-start.md) |
+| 读懂架构、模块边界与请求链路 | [项目架构与开发规范说明](docs/architecture-and-development-guide.md) |
+| 调用第一个 API / 联调登录 | [quick-start：首个 API 调用](docs/quick-start/04-first-api-call.md) |
+| 完成第一个后台管理二开功能 | [quick-start：首个业务功能](docs/quick-start/05-first-business-feature.md) + [CRUD 控制器与前端默认能力指南](docs/crud-default-capabilities.md) |
+| 第三方应用/SDK/Go RPC 接入 | [quick-start：第三方接入](docs/quick-start/06-third-party-integration.md) + [架构与开发规范说明 第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径) |
+| 把已有微服务方法配置成 HTTP 接口 | [quick-start：微服务转 HTTP 接口](docs/quick-start/08-generic-api-http.md) + [架构说明 1.6 节](docs/architecture-and-development-guide.md) |
+| 同一接口多来源调用、跨来源盘点与数据处理器 | [quick-start：多来源路由与数据处理器](docs/quick-start/09-provider-routing-and-data-handler.md) + [多来源路由使用指南](docs/object-provider-usage-guide.md) |
+| 查编码规范、接口协议与 CR 清单 | [docs/guideline/ 规范分册](#文档导航) + [07-Code-Review检查清单](docs/guideline/07-Code-Review检查清单.md) |
+| 遇到启动/登录/联调问题 | [quick-start：常见问题排查](docs/quick-start/07-troubleshooting.md) |
 
-- [核心特性](#核心特性)
-- [架构总览](#架构总览)
-- [技术栈](#技术栈)
-- [模块结构说明](#模块结构说明)
-- [环境要求](#环境要求)
-- [快速开始](#快速开始)
-- [使用示例](#使用示例)
-- [配置说明](#配置说明)
-- [生产部署](#生产部署)
-- [贡献指南](#贡献指南)
-- [许可证](#许可证)
+## 项目定位与读者
+
+Abstergo Solution 面向需要快速落地企业级后台与微服务能力的团队，提供“可直接运行的主应用 + 可按需引入的技术/业务模块 + 可对接多语言客户端”。适合三类读者：
+
+| 读者 | 关注重点 | 建议入口 |
+|------|----------|----------|
+| 二次开发开发者 | 模块边界、目录与包约定、默认 CRUD/表单/表格能力、接口/权限/i18n/索引规范 | [架构与开发规范说明](docs/architecture-and-development-guide.md) |
+| 第三方开发者/客户端团队 | REST API 认证与令牌、Java/C# SDK、SSE 推送、应用升级、Go 轻量提供者 | [架构与开发规范说明 第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径) + [quick-start 第三方接入](docs/quick-start/06-third-party-integration.md) |
+| 架构/运维/维护者 | 技术栈、模块依赖方向、配置与发布、版本兼容与上线检查 | 本 README [架构总览](#架构总览) / [配置与部署要点](#配置与部署要点) + [06 部署与运维规范](docs/guideline/06-部署与运维规范.md) |
 
 ## 核心特性
 
-- **注解驱动装配**：技术模块均提供 `@Enable*` 注解启用（如 `@EnableWebPack`、`@EnableTbsCache`），无 `spring.factories` 魔法；`AbstractAutoBeanRegister` 具备重复导入去重能力，按需组合、即插即用
-- **契约/实现分离**：技术型模块按需拆分 `api`（契约，零实现依赖）与 `impl`（实现）子模块（如 `cache`/`mq-mod`/`push-mod`/`oss`/`cdc-mod`），业务只依赖契约层；切换实现（如 Caffeine→Redis 多级缓存）零业务改动
-- **统一响应与错误分级**：HTTP 接口统一返回 `AjaxResult`（`{code, message, data}`），全局错误码语义（200/401/403/405/468/500/601/701）；异常按 `ErrorLevelEnum` 五级分级并走 i18n
-- **国际化全链路**：后端 `AssertUtil.i18n(key)` 断言 + 模块化资源文件（`messages-{module}.properties`，中英双语自动注册）；前端 vue-i18n + `Accept-Language` 请求头联动
-- **蓝绿部署验证**：`/public/gateway/version` 版本探针（构建信息 + 视图路由版本号），支撑前端动态路由缓存比对与流量切换验证
-- **append-only 版本化配置**：动态视图路由/表单配置支持版本历史与一键回滚（版本表为唯一事实来源）
-- **消息可靠性（v2 记录驱动模型）**：厂商无关 MQ 契约层——不信任厂商、信任自建落库记录，投递可靠性（主记录）与消费可靠性（逐消费者台账）分层承载，消息级单飞互斥、负载格式可插拔转换；提供内存基本实现，RabbitMQ 传输层适配器开箱可用
-- **多语言客户端 SDK**：Java（`sdk`，纯 OkHttp 无 Spring 依赖）与 C#（`sdk-csharp`，netstandard2.0）两套能力对齐的接入 SDK，封装统一登录（密码/企微/第三方）、推送消息中心与 SSE 长连接订阅、应用升级检查与安装包下载，供第三方/桌面端快速对接
-- **事件编排闭环**：后端代码埋点上报事件 → 前端可视化绑定订阅与条件规则（getter 编排）→ 条件命中后按序执行业务动作；订阅与动作绑定持久化在 `sys_event_subscription` / `sys_event_action`，支持模拟上报与单动作调试，见 [app/README.md](app/README.md)「事件订阅与动作编排链路」
-- **SQL 观测**：JDBC 装饰层全量 SQL 日志（含耗时），慢 SQL 阈值可配置告警（默认 2s）
-- **轻量 Go 提供者**：`dubbo-go-starter` + 一份 JSON 契约配置即可编译出单二进制 Dubbo 服务，仅 `dubbo` TCP + hessian2、无 IDL，注册到同一 Nacos 后可被 Dubbo Admin 查询/测试调用与 app 泛化链路直接消费，零 Java 接口 jar
+- **微服务方法配置化转 HTTP 接口（泛化 API）**：在 `sys_generic_api` / `sys_generic_api_param` 登记接口、方法、`business`（Dubbo group）、鉴权与入参定义后，即可通过 `POST /public 或 /private/genric/call/{apiId}` 调用任意标准 Dubbo 微服务方法；网关不持接口 jar、服务方不改代码，支持命名式/位置式 JSON、`/meta` 参数自描述与 `/private` 登录/预认证链。
+- **多来源路由、全量实例盘点与数据处理器**：同一接口可同时由本地 Spring Bean 与远端 Dubbo 提供者实现，`@RoutingRef` + `IRouteMeta` 按 `business`/`version` 统一寻址（本地优先、远端兜底），`IRegistryCenter` 逐来源全量枚举实例并提供 `/public/provider/contributors` 探针；`ITableDataHandler` + `TableDataHandlerRegistry` 跨本地/远端盘点数据处理器，支持 CSV 上传解析、ID 校验与示例模板下载（内置用户导入、JSON 日志、远程统计处理器）。
+- **注解驱动装配与契约隔离**：模块通过 `@EnableTbs*` / `@Use*` 或 Spring Boot 自动装配按需启用；技术型模块按 `api`（契约，零实现依赖）与 `impl`（实现）拆分，业务只依赖契约，切换实现不影响业务代码。
+- **统一响应、断言分级与国际化**：HTTP 接口统一返回 `AjaxResult{code,message,data}` 与全局错误码语义；业务校验使用 `AssertUtil...i18n(key)...throwIt()` 分级异常；后端模块化 `messages-{module}.properties` 中英双语、前端 `$t()` + `Accept-Language` 联动。
+- **默认能力优先的后台开发**：标准 CRUD 基于 `AbstractCrudController` + `service-template`（事务、审计、逻辑删除、分页、缓存失效）；前端提供 `QuickUseManagementView`、`DynamicForm`、`DynamicTable` 等配置驱动组件与动态路由/表单配置。
+- **自研 SQL 与数据访问规范**：`QueryEngine` 注解驱动 SQL 构建 + `GenericMapper` 通用 CRUD + 多方言/多数据源路由；索引必须由查询驱动并声明在实体 `@Table(indexes=...)`，数据库不承担业务规则兜底。
+- **缓存、MQ 与事件能力**：Redisson + Caffeine 多级缓存、跨节点失效广播；MQ v2 厂商无关契约（记录驱动消费/单飞/消费与发送记录）；脚本引擎与事件编排闭环（上报 → 订阅/条件 → 动作）；SSE/WebSocket 推送协议与消息中心。
+- **可扩展运行形态**：`app` 主应用聚合装配（默认 `:8083`）；数据字典、日志、CDC 可按需独立服务部署；Go 轻量提供者以单二进制注册同一 Nacos（`dubbo://` TCP + hessian2），由 Java 侧泛化链路消费。
+- **多语言客户端接入**：Java SDK（纯 OkHttp，无 Spring 依赖）与 C# SDK（`netstandard2.0`）能力对齐，封装统一登录（密码/企微/第三方）、推送消息中心、SSE 订阅、应用升级检查与安装包下载。
+- **可观测与蓝绿验证**：SQL 观测与慢 SQL 配置、操作日志；`/public/gateway/version` 版本探针返回构建版本、版本码与视图路由版本，支撑蓝绿发布验证。
+
+### 内部特色能力（先了解这些默认资产）
+
+除通用框架能力外，本项目内建了一组可直接复用于二开与第三方接入的自研/特色能力，完整说明见 [架构与开发规范说明 1.5 节](docs/architecture-and-development-guide.md#15-项目内部特色能力速览)：
+
+| 特色能力 | 关键价值 | 入口 |
+|----------|----------|------|
+| **多来源路由 + 跨来源实例全量枚举** | 同一接口本地 Spring Bean 与 Dubbo 远端实例统一发现与寻址：`IRouteMeta`（接口）自述 `business`/`version` 坐标、`@RoutingRef` 注入代理（本地优先、远端兜底）；`IRegistryCenter` 逐 `spring`/`dubbo` 来源全量枚举，`/public/provider/contributors` 探针盘点全部实例 | [多来源路由指南](docs/object-provider-usage-guide.md)、[注册中心实现指南](docs/registry-center-implementation-guide.md)、[quick-start 09](docs/quick-start/09-provider-routing-and-data-handler.md) |
+| **微服务数据处理器（ITableDataHandler）** | 跨本地/远端全量盘点数据处理器并按 `handlerId` 选用（坐标寻址 + `getId()` 兜底）；支持 CSV 上传解析、ID 校验、示例模板下载；内置用户导入、JSON 日志与远程统计处理器（`@DubboService` 导出） | [quick-start 09](docs/quick-start/09-provider-routing-and-data-handler.md)、[app/README.md](app/README.md) |
+| **微服务转 HTTP 接口（泛化 API）★** | **只做配置即可把任意标准 Dubbo 服务方法暴露成 HTTP 接口**：不写 Controller、网关不持接口 jar、服务方不改代码；命名式/位置式入参、`/meta` 参数自描述、`/public` 与 `/private` 分区、登录/预认证链；Java 与 Go 轻量提供者均适用 | [quick-start：微服务转 HTTP](docs/quick-start/08-generic-api-http.md)、[泛化 API 架构指南](docs/generic-api-architecture-rethink.md) |
+| 注解驱动装配 + api/impl 契约隔离 | 模块按需启用、重复导入去重；切换实现不改业务代码 | [02 中间件模块规范](docs/guideline/02-中间件模块开发规范.md) |
+| 默认 CRUD + 服务模板 + 表单配置自动生成 | 标准后台功能开箱即用；`FormCreator` 可从 Controller 生成表单配置草稿，`FormEditor` 可视化确认微调 | [CRUD 默认能力指南](docs/crud-default-capabilities.md) |
+| QueryEngine + 索引/数据库边界规则 | 注解 Q → DSL → 多方言 SQL；索引由查询驱动只写 `@Table`，禁止唯一索引/数据库业务约束兜底 | [sql/README.md](sql/README.md)、[03 功能模块规范](docs/guideline/03-功能模块开发规范.md) |
+| 断言分级 + 模块化 i18n + 数据库动态消息 | 统一错误分级与中英资源；数据库消息快照 + 提交后重载，支持后台维护文案 | [i18n 实现说明](docs/i18n-implementation-guide.md) |
+| 类型化载荷序列化信封 | 内部 Redis/MQ/CacheUtils 多态与泛型类型保真，HTTP 契约保持普通 JSON | [类型化载荷序列化说明](docs/typed-payload-serialization-guide.md) |
+| 动态视图路由版本管理 + 蓝绿探针 + 事件编排 | 路由版本回滚与兼容判定；`/public/gateway/version` 版本探针；事件上报→订阅/条件→动作编排 | [dynamic-view-route/README.md](dynamic-view-route/README.md)、[事件编排说明](docs/script-engine-event-orchestration.md) |
+| MQ v2 记录驱动 + 推送消息中心 | 厂商无关 MQ 契约与主记录/消费台账/发送记录/单飞；SSE/WS 只推信令、正文拉取，支持历史/未读/回执 | [MQ v2 设计概要](docs/mq-v2-design-outline.md)、[推送接入指南](docs/push-usage-guide.md) |
+| 多语言 SDK + Go 轻量提供者 + 运维观测 | Java/C# SDK 对齐登录/推送/SSE/升级；Go 单二进制注册同一 Nacos 经泛化调用消费；SQL 观测、XXL-Job 后台任务与可选 CDC | [sdk/README.md](sdk/README.md)、[Go 指南](docs/go-dubbo-provider-guide.md)、[xxl-job-mod/README.md](xxl-job-mod/README.md) |
 
 ## 架构总览
 
 ```mermaid
 flowchart LR
-    subgraph FE["前端"]
-        UI["app-ui-vue<br/>Vue2 + Element UI<br/>:9528"]
+    subgraph CLIENT["访问方"]
+        UI["app-ui-vue<br/>Vue 2 + Element UI :9528"]
+        SDK["Java SDK / C# SDK"]
+        TP["第三方 HTTP 调用方"]
     end
-    subgraph GW["网关层"]
-        NG["Nginx :8866<br/>/api 反向代理"]
+    subgraph ACCESS["接入"]
+        NG["Nginx（生产参考 nginx.conf）<br/>静态资源 + /api 反代"]
     end
-    subgraph SVC["微服务集群（Dubbo RPC + Nacos 注册）"]
-        APP["app-service :8083<br/>主应用:认证/系统管理/缓存/OSS/版本/泛化API"]
-        DIC["data-dic-service :20779<br/>字典服务"]
-        LOG["logging-service :8081/:20780<br/>日志采集统计"]
-        GO["go-provider :20001<br/>轻量 Go 提供者 dubbo TCP/hessian2"]
+    subgraph SVC["后端服务（Dubbo + Nacos）"]
+        APP["app 主应用 :8083<br/>认证/系统管理/缓存/OSS/推送/事件编排/泛化调用"]
+        DIC["dic-service<br/>数据字典"]
+        LOG["logging<br/>日志服务"]
+        CDC["cdc-service（可选）"]
+        GO["Go 轻量提供者 :20001<br/>dubbo TCP + hessian2"]
     end
-    subgraph INFRA["基础设施（etc/docker）"]
-        MYSQL[("MySQL 8.4<br/>:3306")]
-        REDIS[("Redis 6.2<br/>:6379")]
-        MQ[/"RabbitMQ 4.3<br/>:5672"/]
-        MINIO[("MinIO<br/>:9000")]
-        NACOS["Nacos v2.5.3<br/>:8848 注册+配置"]
-        XXL["xxl-job-admin<br/>:9898"]
+    subgraph INFRA["本地依赖（etc/docker/docker-compose.yml）"]
+        MYSQL[("MySQL 8.4 :3306")]
+        REDIS[("Redis 6.2 :6379")]
+        MQ[/"RabbitMQ 4.3 :5672"/]
+        MINIO[("MinIO :9000")]
+        NACOS["Nacos v2.5.3 :8848"]
+        XXL["xxl-job-admin :9898"]
+        DUBBO["Dubbo Admin :9600"]
     end
     UI --> NG --> APP
-    APP -->|Dubbo RPC| DIC
-    APP -->|Dubbo 泛化调用| GO
-    APP -->|"MQ: tbs.log.queue"| LOG
+    SDK --> APP
+    TP --> APP
+    APP -->|"Dubbo RPC"| DIC
+    APP -->|"泛化调用 / Dubbo"| GO
+    APP -->|"MQ（可选日志链路）"| LOG
     APP --> MYSQL & REDIS & MQ & MINIO
-    LOG --> MYSQL & REDIS
-    DIC --> MYSQL & REDIS
-    APP & DIC & LOG & GO -.->|注册| NACOS
-    APP -.->|定时调度| XXL
+    APP & DIC & LOG & GO -.->|"注册/配置"| NACOS
+    APP -.->|"调度任务"| XXL
+    NACOS --- DUBBO
+    CDC -->|"CdcEvent"| MQ
 ```
 
-三个服务均以 Nacos 为注册中心与配置中心，字典/日志服务以 Dubbo Triple 协议暴露接口、主应用作为消费方经 Dubbo 调用；操作日志经 RabbitMQ（MQ v2 记录驱动链路）异步流入 logging-service 落库；xxl-job 集中驱动定时任务（树重建、日志刷盘等）。另可选部署 **cdc-service**（旁路数据摄取服务，不在上图主链路内）：基于 Debezium 嵌入式引擎捕获 SQL Server 数据变更，按可配置交换机/路由键发布到 RabbitMQ 供下游消费。
+更完整的请求链路、权限与 i18n 链路、MQ/事件/推送链路说明见 [项目架构与开发规范说明 第 1 章](docs/architecture-and-development-guide.md#1-整体架构与关键路径)。
 
-**Go 轻量提供者**为独立可选进程：由 `dubbo-go-starter` 装配，仅以 `dubbo://`(TCP) + hessian2 注册到同一 Nacos，发布 Java 侧 `ServiceDefinition` 元数据供 Dubbo Admin 查询与测试调用；app 侧无需接口 jar，经既有泛化链路消费。它不依赖 MySQL/Redis/MQ，也不纳入 Maven 构建，详见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)。
+### 模块地图
+
+根 `pom.xml` 当前聚合 **26 个 Maven 模块**（含 `updater-gui`；其文档并入 [updater](updater/README.md)）；另有 4 个非 POM 工程：前端 [app-ui-vue](app-ui-vue/README.md)、C# SDK [sdk-csharp](sdk-csharp/README.md)、独立 Go module [dubbo-go-starter](dubbo-go-starter/README.md) 与 [dubbo-db-demo](dubbo-db-demo/README.md)。
+
+| 分层 | 模块 | 职责摘要 |
+|------|------|----------|
+| 基础层 | [common](common/README.md)、[async](async/README.md)、[sql](sql/README.md)、[web](web/README.md)、[service-template](service-template/README.md) | 断言/i18n/分页/JSON/DataHolder 等通用底座；线程池/事件广播/调度；QueryEngine 与 GenericMapper；Web 安全/统一响应/上下文/泛化；服务模板与实体/树服务契约 |
+| 契约与实现层 | [shared](shared/README.md)、[cache](cache/README.md)、[tree-struct](tree-struct/README.md)、[dynamic-view-route](dynamic-view-route/README.md)、[script-engine](script-engine/README.md)、[system](system/README.md)、[mq-mod](mq-mod/README.md)、[rabbitmq-mod](rabbitmq-mod/README.md)、[redis-mod](redis-mod/README.md)、[push-mod](push-mod/README.md)、[oss](oss/README.md)、[cdc-mod](cdc-mod/README.md)、[xxl-job-mod](xxl-job-mod/README.md)、[open-api-starter](open-api-starter/README.md)、[updater](updater/README.md) | 共享实体/条件/Mapper；缓存与失效；闭包表树；动态路由与表单配置；脚本与事件编排；系统管理默认实现（含 `AbstractCrudController`）；MQ v2 契约与 RabbitMQ/Redisson 实现；推送协议与 SSE/WS；对象存储；CDC；调度执行器；Knife4j 文档；自动更新 |
+| 应用与运行服务 | [app](app/README.md)、[dic](dic/README.md)、[logging](logging/README.md)、[cdc-service](cdc-service/README.md)、[app-ui-vue](app-ui-vue/README.md) | 主应用运行包（`:8083`，40 个控制器）；数据字典独立服务；日志服务；可选 CDC 发出服务；Vue 2 管理后台 |
+| 客户端与轻量提供者 | [sdk](sdk/README.md)、[sdk-csharp](sdk-csharp/README.md)、[dubbo-go-starter](dubbo-go-starter/README.md)、[dubbo-db-demo](dubbo-db-demo/README.md) | Java SDK；C# SDK；Go 轻量提供者可复用库与示例服务（`:20001`） |
+
+启用注解与依赖方向说明见各模块 README 与 [02-中间件模块开发规范](docs/guideline/02-中间件模块开发规范.md)；`sql` 由 Spring Boot `AutoConfiguration.imports` 自动装配，无需 `@EnableTbsSql`。
+
+## 快速开始
+
+> 完整步骤（含 Windows 下 SQL 导入方式、配置说明与验收清单）见 [docs/quick-start/](docs/quick-start/README.md)；以下为最小命令摘要。
+
+**环境**：JDK 21、Maven 3.6.3+、Docker + Compose、Node.js/npm（`package.json` 声明 `node >=8.9`，构建基线 Node 16，详见 [环境要求](docs/quick-start/01-environment.md)）。
+
+```bash
+# 1. 启动本地依赖服务（MySQL/Nacos/Redis/RabbitMQ/MinIO/XXL-Job/Dubbo Admin）
+cd etc/docker
+docker compose up -d
+cd ../..
+
+# 2. 创建三个库（core_app / nacos_config / xxl_job）并导入 Nacos、XXL-Job 初始化脚本
+mysql -h127.0.0.1 -uroot -p123456 -e "CREATE DATABASE IF NOT EXISTS core_app DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS nacos_config DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS xxl_job DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -h127.0.0.1 -uroot -p123456 nacos_config < etc/sql_file/nacos_config.sql
+mysql -h127.0.0.1 -uroot -p123456 xxl_job < etc/sql_file/xxl-job/xxl_job_init.sql
+
+# 3. 构建并启动主应用（默认 :8083）
+mvn clean package -pl app -am
+java -jar app/target/app-1.0-SNAPSHOT.jar
+
+# 4. 另开终端启动前端（默认 :9528）
+cd app-ui-vue
+npm install
+npm run dev
+```
+
+- 管理后台：`http://localhost:9528`（本地示例管理员 `admin / 123456`，以初始化数据为准；本地开发不依赖 Mock）。
+- Knife4j 文档：`http://127.0.0.1:8083/doc.html`；版本探针：`GET http://127.0.0.1:8083/public/gateway/version`。
+- 常用启动命令与配置说明见 [app/README.md](app/README.md)、[app-ui-vue/README.md](app-ui-vue/README.md)；启动/登录/联调问题见 [常见问题排查](docs/quick-start/07-troubleshooting.md)。
+
+> 注意：`etc/docker/docker-compose.yml` 与示例中的账号/地址只用于本地开发；生产请使用独立凭据、关闭自动建表（`JKIT_SQL_AUTO_ENABLED=false`）与文档端点（`tbs.knife4j.enable=false`），并走增量迁移脚本。
+
+## 二次开发与第三方接入路径
+
+| 场景 | 推荐实现路径 | 关键边界/注意 |
+|------|--------------|---------------|
+| 同一接口多来源实现/跨来源全量盘点 | 本地实现 `IRouteMeta.getMeta()` 声明坐标，远端用 `@DubboService(group/version)`；字段用 `@RoutingRef` 注入统一代理；全量枚举注入 `IRegistryCenter`（贡献者探针 `/public/provider/contributors` 可验证） | 本地未声明坐标且指定 `business` 时不命中；默认 `noProvider` 只告警返回 `null`，用 `ErrorThrowNoProviderHandler` 可立即暴露；无实时上下线事件、秒级延迟；不保障事务/离线送达 |
+| 跨服务数据处理器 / CSV 导入 | 实现 `ITableDataHandler`（本地 `@Component` 或远端 `@Bean @DubboService`），CSV 走 `/private/data/handle/csv/{handlerId}`；选项/校验/模板走 `/private/data/handler/**`；前端用 `DataHandleUpload` | 用于表格数据导入处理而非通用分页查询；当前 `TableData` 内存解析，超大文件需分批；`handle` 返回 `void`；`handlerId` 保持稳定；远端发现依赖同一 Nacos 与 provider 开关 |
+| 已有 Dubbo 微服务方法转 HTTP 接口 | 配置泛化 API：登记 `sys_generic_api` + `sys_generic_api_param`（接口/方法/`business`/`need_auth`/入参定义），调用 `/public 或 /private/genric/call/{apiId}`；`/meta/{apiId}` 提供参数自描述 | 仅单方法直出；需要多接口编排/聚合/复杂校验仍写 Controller+Service；`business` 必须匹配提供者 group（空只匹配无 group，`*` 不限）；`need_auth=true` 只能走 `/private`；新接入不要用旧 `/invoke` 信封入口 |
+| 标准后台 CRUD | 后端继承 `AbstractCrudController` + `IServiceTemplate`/`AbstractLogicDeleteFullFeatureServiceTemplate`；前端复用 `QuickUseManagementView` + `DynamicForm` + `DynamicTable` | 不要手写四件套流程；扩展优先覆写并调用 `super.*` |
+| 非标准业务接口/聚合查询 | `BaseController` 领域端点 + Service 业务编排 + Form/VO + `AssertUtil`/i18n + OpenAPI 注解 + `@PreAuthorize` | Controller 不写业务校验、不直接调 Mapper |
+| 数据表/实体/索引变更 | Entity + `Q` 条件 + `QueryEngine`/`GenericMapper`；索引来自查询并写在 `@Table(indexes=...)`；上线走 `etc/sql_file/` 增量脚本 | 禁止唯一索引/外键/触发器等 DB 兜底；生产关闭开发式自动建表 |
+| 前端新增页面 | `src/views/` 页面 + `src/api/{biz}.js`（统一 `request.js`）+ 动态菜单/路由 + `$t()` 文案 | 禁止绕过 `request.js` 自建请求；不混用 Vue 3 语法 |
+| 新业务/技术能力 | 业务优先在现有 `system`/业务模块扩展；技术能力按 `api`/`impl` 与自动装配/启用注解组织，提供 `tbs.{module}.enable` 开关 | 只有独立部署/隔离需要才拆新运行服务 |
+| 第三方客户端接入 | Java 用 [sdk](sdk/README.md)、.NET 用 [sdk-csharp](sdk-csharp/README.md)、其他语言走 REST API；少量简单 RPC 用 [Go 轻量提供者](docs/go-dubbo-provider-guide.md) | SDK 不实现刷新令牌（405/468 需重新登录）；Go 提供者不承载核心业务/无 Spring 生态能力 |
+
+完整的场景决策表、取舍对比与交付动线见架构与开发规范说明 [第 4 章](docs/architecture-and-development-guide.md#4-协作与交付流程)、[第 5 章](docs/architecture-and-development-guide.md#5-二次开发实现路径与选型建议)、[第 6 章](docs/architecture-and-development-guide.md#6-第三方开发者接入路径)；快速上手见 [首个业务功能](docs/quick-start/05-first-business-feature.md) 与 [第三方接入](docs/quick-start/06-third-party-integration.md)。
 
 ## 技术栈
+
+> 版本以当前根 `pom.xml`、`app-ui-vue/package.json` 与各 Go module/工程配置为准；环境完整要求见 [quick-start/01-environment.md](docs/quick-start/01-environment.md)。
 
 | 分类 | 技术 | 版本 |
 |------|------|------|
 | 语言/运行时 | Java | 21 |
-| 核心框架 | Spring Boot | 3.3.5 |
-| 微服务 | Spring Cloud / Spring Cloud Alibaba | 2023.0.3 / 2023.0.1.2 |
-| RPC | Dubbo（Triple 协议） | 3.3.4 |
-| 注册/配置中心 | Nacos | v2.5.3 |
-| ORM | MyBatis + jkit-sql-auto（仅启动期 DDL） | 3.0.5 starter / 2.0.4 |
-| 数据库 | MySQL | 8.4（驱动 com.mysql:mysql-connector-j 9.7.0） |
-| SQL 观测 | tbs.sql JDBC 装饰层（内置） | - |
+| 核心框架 | Spring Boot / Spring Cloud / Spring Cloud Alibaba | 3.3.5 / 2023.0.3 / 2023.0.1.2 |
+| 微服务 RPC | Dubbo | 3.3.4 |
+| 注册/配置中心 | Nacos | v2.5.3（本地 Compose） |
+| 数据库/ORM | MySQL 8.4 + Connector/J 9.7.0；MyBatis Spring Boot 3.0.5；jkit-sql-auto 2.0.4 | 见左 |
+| 自研 SQL/路由 | `sql` 模块（QueryEngine / GenericMapper / 方言与多数据源路由） | 随仓库快照 |
 | 缓存 | Redisson + Caffeine 多级缓存 | 3.52.0 |
-| 消息队列 | RabbitMQ（服务端；amqp-client 由 Spring Boot 管理） | 4.3 |
+| 消息队列 | RabbitMQ（本地 Compose 4.3；MQ v2 契约 + RabbitMQ 适配） | 4.3 |
 | 任务调度 | XXL-Job | 2.5.0 |
-| 对象存储 | MinIO（Java SDK） | 8.5.7 |
-| API 文档 | Knife4j（OpenAPI3） | 4.5.0 |
-| 脚本引擎 | Spring Expression | - |
-| 工具库 | Hutool / Jackson（common `JsonUtils` + `ITransformer`/`TypedPayloadUtils` 统一序列化入口） | 5.8.22 / 2.17.x |
-| 前端 | Vue / Element UI / vue-i18n / ECharts | 2.6.10 / 2.15.14 / 8.x / 6.x |
-| 客户端 SDK（Java） | OkHttp + okhttp-sse + Jackson（无 Spring 依赖） | - |
-| 客户端 SDK（C#） | netstandard2.0 + System.Text.Json | .NET 6/8 |
-| 轻量提供者（可选） | Go + dubbo-go v3 + hessian2 | 1.27 / 3.3.2 / 1.12.5 | 独立 Go module，仅 dubbo TCP，单二进制交付，不纳入 Maven |
-
-## 模块结构说明
-
-根 POM 聚合 26 个后端 Maven 模块（含客户端 Java SDK `sdk`），按「基础层 → 契约层 → 实现层 → 应用层」组织依赖方向；另有独立的 C# 客户端工程 `sdk-csharp`（非 Maven）；除 `updater-gui`（文档并入 `updater`）外，每个顶级模块均有独立 README（点击模块名查看详情）。
-
-### 基础层（无业务语义的公共底座）
-
-| 模块 | 职责 | 文档 |
-|------|------|------|
-| [common](common/README.md) | 断言/异常分级、i18n、UUID（雪花）、DataHolder、delegate 代理模式、多来源路由（provider）、分页、工具矩阵、分布式身份（`tbs.node-id`）、类型化载荷序列化（`com.tbs.common.data.envelope`） | [README](common/README.md) |
-| [async](async/README.md) | 线程池管理、事件广播（纯分发模型）、任务调度（时间轮/延迟队列）、本地锁 | [README](async/README.md) |
-| [sql](sql/README.md) | QueryEngine SQL 构建引擎：注解驱动 QO → DSL → 多方言 SQL，自动填充、逻辑删除拦截；`sql-routing-impl` 多数据源路由 | [README](sql/README.md) |
-| [web](web/README.md) | 聚合模块：`web-api` 汇总契约，`web-core`/`web-result`/`web-context`/`web-security`/`web-generic` 各自 api/impl——令牌认证（Spring Security）、路径网关、统一响应 AjaxResult、请求上下文（Dubbo 传播）、安全上下文传播、泛化 API 调用 | [README](web/README.md) |
-| [service-template](service-template/README.md) | 通用服务模板（`IServiceTemplate`/`AbstractFullFeatureServiceTemplate`）、实体契约接口、树服务契约与 CRUD i18n 资源 | [README](service-template/README.md) |
-
-### 契约层（*-api，业务只依赖这些）
-
-| 模块 | 契约 | 文档 |
-|------|------|------|
-| [mq-mod](mq-mod/README.md) | `mq-api`：厂商无关 MQ v2 契约（记录驱动消费：接收/分发/三层记录（主记录+消费台账+发送记录）/单飞/路由/负载转换 + 内存实现）；`mq-db`：数据库记录器（DbMqRecorder/发送流水/记录清理） | [README](mq-mod/README.md) |
-| [cache](cache/README.md) | `cache-api`：TTL 缓存、多级缓存、`@ExpireOn` 过期、`@CacheTransform` 序列化、缓存事件广播/全局清空/级联失效 | [README](cache/README.md) |
-| [shared](shared/README.md) | `shared-api`/`shared-pojo`：共享实体/枚举/查询条件、Mapper 契约、逻辑删除、校验框架（服务模板已迁至 `service-template`） | [README](shared/README.md) |
-| [tree-struct](tree-struct/README.md) | `tree-api`：内存多叉树 + 闭包表持久化契约 | [README](tree-struct/README.md) |
-| [dynamic-view-route](dynamic-view-route/README.md) | `view-route-api`：动态视图路由（分组/版本/回滚）与动态表单配置 | [README](dynamic-view-route/README.md) |
-| [system](system/README.md) | `system-api`：用户/角色组/公司/部门/版本/日志/泛化 API 等 20+ 服务契约 | [README](system/README.md) |
-| [dic](dic/README.md) | `dic-api`：数据字典契约（枚举值/标签/比对） | [README](dic/README.md) |
-| [logging](logging/README.md) | `logging-api`：日志记录/提取契约与报表 VO | [README](logging/README.md) |
-| [script-engine](script-engine/README.md) | `script-api`：脚本引擎四层模型（引擎/编译器/执行器/结果），内置 SpEL；表达式能力含值获取器、事件上报器、触发器与动作，并提供事件编排内核 | [README](script-engine/README.md) |
-| [oss](oss/README.md) | `oss-api`：对象存储统一门面（OssClient/OssOperations） | [README](oss/README.md) |
-| [push-mod](push-mod/README.md) | `push-api`：双向长连接推送——通信协议/消息帧/投递记录契约（零传输 SDK 依赖），`websocket-impl`/`sse-impl` 落地 WebSocket+SSE 组合通道；鉴权判定接口默认放行、交由业务接入方 | [README](push-mod/README.md) |
-| [cdc-mod](cdc-mod/README.md) | `cdc-api`：数据库变更数据捕获（CDC）——统一变更事件模型，`cdc-mysql-impl`/`cdc-sqlserver-impl` 基于 Debezium Embedded 监听增删改（无用户界面） | [README](cdc-mod/README.md) |
-
-### 实现层（可替换的具体实现）
-
-| 模块 | 提供的实现 | 文档 |
-|------|------|------|
-| [redis-mod](redis-mod/README.md) | Redisson：分布式锁、缓存 L2、DataHolder、任务存储（MQ v1 幂等/失败存储已随 v2 下线） | [README](redis-mod/README.md) |
-| [rabbitmq-mod](rabbitmq-mod/README.md) | RabbitMQ：MQ v2 传输层适配（自建容器 / @RabbitListener 两种接入）、v2 统一发送、事件广播、日志通道 | [README](rabbitmq-mod/README.md) |
-| [xxl-job-mod](xxl-job-mod/README.md) | XXL-Job 执行器装配、JSON 任务执行器、后台任务批量驱动、async 内核外部驱动 | [README](xxl-job-mod/README.md) |
-| [open-api-starter](open-api-starter/README.md) | Knife4j 文档装配 + `@AjaxResponseType` 响应 Schema 定制 | [README](open-api-starter/README.md) |
-| [updater](updater/README.md) | 自动更新库（多文件下载/部署脚本）+ `updater-gui` Swing 演示程序（统一文档） | [README](updater/README.md) |
-
-> cache/system/tree-struct/dynamic-view-route 的实现子模块（`cache-impl`、`cache-caffeine-impl`、`default-system-impl`、`closure-list-impl`、`view-route-default-impl`）在各模块 README 内详述。
-
-### 应用层（可运行产物）
-
-| 模块 | 定位 | 文档 |
-|------|------|------|
-| [app](app/README.md) | 主应用运行包：注解装配全平台能力，36 个控制器（含事件订阅/动作管理），`app-service` :8083 | [README](app/README.md) |
-| [cdc-service](cdc-service/README.md) | CDC 发出服务（可运行）：基于 cdc-mod 捕获 SQL Server 变更，按可配置交换机/路由键发布 `CdcEvent` 到 RabbitMQ 供下游（如 app）消费 | [README](cdc-service/README.md) |
-| [app-ui-vue](app-ui-vue/README.md) | 管理前端：动态路由/表单、用户/角色/字典/缓存/OSS/日志/版本管理，以及事件订阅/动作/条件规则编排 | [README](app-ui-vue/README.md) |
-
-### 客户端 SDK（对外接入）
-
-面向第三方系统与桌面/客户端应用的本平台接入层，Java 与 C# 两套能力对齐，并跟随前端 `app-ui-vue` 的服务端契约演进：
-
-| 模块 | 定位 | 文档 |
-|------|------|------|
-| [sdk](sdk/README.md) | Java 客户端 SDK：纯 OkHttp 实现、无 Spring 依赖，`TbsClient` 门面封装统一登录（密码/企微/第三方）、推送消息中心、SSE 长连接订阅、应用升级检查与安装包下载 | [README](sdk/README.md) |
-| [sdk-csharp](sdk-csharp/README.md) | C# 客户端 SDK（`TbsSdk`，netstandard2.0）：能力与 Java SDK / 前端契约对齐，供 .NET 桌面/Web 后端快速接入（HTTP/登录/SSE 推送/应用更新） | [README](sdk-csharp/README.md) |
-
-> 能力边界：两套 SDK 都只负责平台的**接入调用**（登录/HTTP/推送 SSE/应用更新）；其中**应用更新能力**（Java `update()` / C# `CheckUpdateAsync`）仅做升级检查与安装包下载——Java 侧的部署脚本执行、本地版本持久化等安装编排由 [updater](updater/README.md)（`AutoUpdater`）承担，C# 侧则交由宿主应用自行处理。
-
-### Go 轻量提供者（独立 Go module，不纳入 Maven）
-
-| 模块 | 定位 | 文档 |
-|------|------|------|
-| [dubbo-go-starter](dubbo-go-starter/README.md) | 可复用装配库：配置驱动契约、多接口/POJO 自动注册、Nacos 注册与 `ServiceDefinition` 元数据发布，仅 dubbo TCP + hessian2 | [库 README](dubbo-go-starter/README.md) |
-| [dubbo-db-demo](dubbo-db-demo/README.md) | 基于库的示例提供者（`go-user-provider` :20001，5 个方法覆盖标量 / List / 复杂对象） | [模块 README](dubbo-db-demo/README.md) |
-
-两个目录各自是独立 Go module（`dubbo-db-demo` 经本地 `replace` 引用库），**不在根 `pom.xml` 的 `<modules>` 中**；面向「少量简单方法、接入 Spring Boot 工程过重」的场景，编译产物为单二进制，接入同一 Nacos 后可由 Dubbo Admin 查询/测试调用与 app 泛化链路消费（零 Java 接口 jar）。完整实现、契约配置、类型口径、部署与验收见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)。套件不做数据库能力、不产出 `sys_generic_api` 登记辅助产物、不提供容器与部署脚本。
-
-### 启用注解速查
-
-| 注解 | 模块 | 注解 | 模块 |
-|------|------|------|------|
-| `@EnableCommonPack` | common | `@EnableRabbitMq` | rabbitmq-mod |
-| `@EnableTbsAsyncPack` | async | `@UseXxlJob` | xxl-job-mod |
-| —（sql 无启用注解，见下注） | sql | `@UseKnife4jPack` | open-api-starter |
-| `@EnableWebPack` | web | `@EnableViewControl` | dynamic-view-route |
-| `@EnableTbsCache` | cache | `@EnableSharedLibBean` | shared |
-| `@EnableTbsCdc` | cdc-mod | `@UseClosureTableTree` | tree-struct |
-| `@EnableTbsRedis` | redis-mod | `@EnableTbsOss` | oss |
-| `@EnableScriptEngine` | script-engine | `@EnableTbsPush` | push-mod |
-
-> `push-mod` 另有传输适配注解 `@EnableTbsPushSse` / `@EnableTbsPushWebSocket`（引入即含协议层 `@EnableTbsPush`），总开关 `tbs.push.enable`。另有 `@EnableTbsSchedule`（时间轮/延迟调度）、`@EnableCdcMysql` / `@EnableCdcSqlserver`（CDC MySQL / SQL Server 实现）按需启用；provider 多来源路由随 `@EnableCommonPack` 生效，无需单独注解。
->
-> **sql 模块无启用注解**：拆分为 `sql-api` / `sql-impl` / 各方言模块（`sql-mysql-impl` 等），基于 Spring Boot `AutoConfiguration.imports` 自动装配——引入 `sql-impl` + 一个方言模块即生效，不再需要 `@EnableTbsSql` / `@UseMysql`。
-
-聚合入口见 [app/README.md](app/README.md) 的「启动类与注解装配」。
-
-## 环境要求
-
-| 依赖 | 版本要求 | 说明 |
-|------|----------|------|
-| JDK | 21 | 后端编译运行 |
-| Maven | 3.6.3+ | 后端构建 |
-| Node.js | >= 8.9（推荐 12+；Node 17+ 跑 webpack 4 需 `NODE_OPTIONS=--openssl-legacy-provider`） | 前端构建 |
-| Docker / Docker Compose | 20.10+ | 一键启动依赖服务 |
-
-## 快速开始
-
-### 第一步：启动依赖服务
-
-```bash
-cd etc/docker
-docker compose up -d
-```
-
-| 服务 | 端口 | 凭证 |
-|------|------|------|
-| MySQL 8.4 | 3306 | root / 123456 |
-| Nacos v2.5.3（standalone） | 8848 | - |
-| Redis 6.2 | 6379 | 密码 123456 |
-| RabbitMQ 4.3 | 5672（管理台 15672） | admin / admin123 |
-| MinIO | 9000（控制台 9001） | minioadmin / minioadmin |
-| xxl-job-admin 2.5.0 | 9898 | 控制台 admin / 123456，accessToken 123456789 |
-| Dubbo Admin 0.6.0 | 9600 | - |
-
-### 第二步：初始化数据库
-
-```bash
-# MySQL 容器未声明 MYSQL_DATABASE，不会自动建库，先创建所需的三个库
-mysql -h127.0.0.1 -uroot -p123456 -e "CREATE DATABASE IF NOT EXISTS core_app DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS nacos_config DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS xxl_job DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
-# Nacos 配置库（必须；脚本内只有建表/数据，不含 CREATE DATABASE，必须显式指定库）
-mysql -h127.0.0.1 -uroot -p123456 nacos_config < etc/sql_file/nacos_config.sql
-# XXL-Job 调度库（使用定时任务时必须；同样需指定库）
-mysql -h127.0.0.1 -uroot -p123456 xxl_job < etc/sql_file/xxl-job/xxl_job_init.sql
-```
-
-`core_app` 需先创建（见上），表结构由 jkit-sql-auto（`jkit.sql.auto.mode: update`）在应用启动时自动生成；`etc/sql_file/app_system.sql` 提供完整表结构参考（含初始数据）。
-
-### 第三步：构建并启动后端主应用
-
-```bash
-mvn clean package -pl app -am
-java -jar app/target/app-1.0-SNAPSHOT.jar
-```
-
-主应用默认 `http://127.0.0.1:8083`。Nacos 不可用时仍可启动（配置导入带 `optional:` 前缀，回退本地 yml）。
-
-> Docker 中 MySQL root 密码为 `123456`，应用默认 `DB_PASSWORD` 为 `123456789`；本地直连 Docker 时需以 `DB_PASSWORD=123456` 启动（或在 Nacos/本地配置中对齐）。
-
-可选：启动独立微服务（字典/日志/CDC，主应用不强依赖）：
-
-```bash
-mvn clean package -pl dic/dic-service -am && java -jar dic/dic-service/target/*.jar   # data-dic-service，Dubbo 20779
-mvn clean package -pl logging/logging-impl -am && java -jar logging/logging-impl/target/*.jar  # logging-service，8081
-mvn clean package -pl cdc-service -am && java -jar cdc-service/target/*.jar  # cdc-service（可选：需 SQL Server + Debezium，捕获变更→RabbitMQ）
-```
-
-可选：启动 Go 轻量提供者（仅需 Nacos，单二进制，无需 Maven）：
-
-```powershell
-cd dubbo-db-demo
-go build -o dubbo-db-demo.exe .
-.\dubbo-db-demo.exe
-```
-
-启动后可在 Dubbo Admin（9600）查询 `org.apache.dubbo.samples.api.UserProvider` 并测试调用；详见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)。
-
-### 第四步：启动前端
-
-```bash
-cd app-ui-vue
-npm install
-npm run dev          # http://localhost:9528，/api 自动代理到 src/settings.js 中 backend 配置的后端地址
-```
-
-> 前端无 Mock 体系，需要后端主应用真实运行。
-
-## 使用示例
-
-### 1. 登录获取令牌
-
-```bash
-curl -X POST http://127.0.0.1:8083/public/user/login/password \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"123456"}'
-```
-
-> 统一登录端点为 `POST /public/user/login/{grantType}`（如 `password`/`wecom`）；旧的 `POST /public/user/login` 已标记 `@Deprecated`，保留仅为兼容。
-
-响应（统一 `AjaxResult` 结构）：
-
-```json
-{
-  "code": 200,
-  "message": "操作成功",
-  "data": {
-    "@class": "com.tbs.app.web.model.SimpleTokenModel",
-    "token": "xxx",
-    "userName": "admin",
-    "status": "ACTIVE",
-    "tokenType": "WEB_ACCESS_TOKEN",
-    "sessionId": "...",
-    "expireTime": "2026-10-22 12:00:00",
-    "createTime": "2026-10-22 11:30:00",
-    "createType": "LOGIN"
-  }
-}
-```
-
-> 响应 `data` 中的 `@class` 来自 `SimpleTokenModel` 上的 `@JsonTypeInfo` 安全契约例外（见 02 分册 2.8.2），不是全局序列化默认行为；HTTP/前端契约 mapper 不启用自动类型信封，内部类型化序列化规则见 [类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md)。
-
-### 2. 携带令牌访问私有接口
-
-```bash
-curl http://127.0.0.1:8083/private/user/info -H 'Authorization: <token>'
-```
-
-令牌过期（业务码 405）时前端会静默调 `POST /public/user/login/refresh`（refresh 授权类型）续期；刷新失败（468）整页重登。
-
-### 3. 版本探针（蓝绿部署验证）
-
-```bash
-curl http://127.0.0.1:8083/public/gateway/version
-# { "version": "1.8", "versionCode": "10800", "artifact": "app", "buildTime": "...", "instancePort": "8083", "viewVersion": "12", "viewVersionNo": "v3", "viewVersionDowngraded": "false" }
-```
-
-### 4. API 文档
-
-- Swagger（Knife4j）：`http://127.0.0.1:8083/doc.html`
-- xxl-job 控制台：`http://127.0.0.1:9898/xxl-job-admin`
-- Nacos 控制台：`http://127.0.0.1:8848/nacos`
-
-### 5. 前端
-
-浏览器打开 `http://localhost:9528` → 登录页 → 登录后进入管理后台（用户/角色/字典/缓存/OSS/日志/版本/路由管理等模块）。
-
-## 配置说明
-
-### 环境变量
-
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `NACOS_ADDRESS` | `127.0.0.1:8848` | Nacos 注册与配置中心 |
-| `DUBBO_PORT` | `service.json` 中的 `port`（示例 20001） | Go 轻量提供者的 dubbo TCP 端口 |
-| `DB_HOST` / `DB_PORT` / `DB_NAME` | `127.0.0.1` / `3306` / `core_app` | 数据库 |
-| `DB_USERNAME` / `DB_PASSWORD` | `root` / `123456789` | 数据库凭证 |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `127.0.0.1` / `6379` / `123456` | Redis |
-| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `127.0.0.1` / `5672` | RabbitMQ |
-| `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | `admin` / `admin123` | RabbitMQ 凭证 |
-| `XXL_JOB_ADMIN_ADDRESS` / `XXL_JOB_ACCESS_TOKEN` | `http://127.0.0.1:9898/xxl-job-admin` / `123456789` | 调度中心 |
-| `OSS_ENABLE` / `OSS_TYPE` | `false` / `minio` | 对象存储开关与实现类型 |
-| `OSS_ENDPOINT` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | `http://127.0.0.1:9000` / `minioadmin` / `minioadmin` | MinIO 连接 |
-| `APP_GATEWAY_VERSION` / `APP_GATEWAY_VERSION_CODE` | 构建版本 / 版本码（1.8 / 10800） | 版本名与版本码覆盖（蓝绿验证、视图路由兼容判定） |
-| `APP_NODE_ID` | 空（自动生成） | 框架级分布式实例标识 `tbs.node-id`，多实例部署每台唯一 |
-
-### 配置分层
-
-主应用经 `spring.config.import` 从 Nacos 拉取 `RABBITMQ.yml`/`CoreAppDb.yml`/`REDIS.yml`/`app-service.yml`（均带 `optional:` 前缀与 `refreshEnabled`，Nacos 不可用时回退本地 profile）；本地 profile（`application-{tbs,db,redis,mq}.yml`）提供基础默认值。按 Spring Boot 配置数据规则，profile-specific 本地文件对同键的优先级高于 `application.yml` 中声明的导入项。`.env` 文件经 spring-dotenv 支持本地环境变量兜底。
-
-平台 `tbs.*` 配置（`tbs.web`/`tbs.cache`/`tbs.system` 等 20+ 前缀）的完整清单见 [app/README.md](app/README.md)「配置体系」与各模块 README「配置参考」。
-
-## 生产部署
-
-1. **前端**：`npm run build:prod` → `dist/`；Nginx 参考配置见 `app-ui-vue/nginx.conf`（监听 8866，`/api/` rewrite 后代理后端，history 模式回落 `index.html`，静态资源 7 天缓存）
-2. **后端**：可执行 jar + 环境变量注入（或将配置迁入 Nacos）；建议把 `jkit.sql.auto.enabled` 置 `false`（或 `mode: none`），用迁移脚本管理表结构
-3. **拓扑**：Nginx → app-service（可多实例）；dic/logging 服务按需横向扩容；全部服务注册到生产 Nacos
-4. **调度**：xxl-job 控制台注册执行器（`app-name: mainSystemApplication`，执行器端口默认 9999），配置 `company_tree_rebuild`、`department_tree_rebuild`、`runningBackGroundJobHandler` 等任务；日志刷库（`logFlush`）、MQ 发送流水刷库（`mqSendFlush`）、MQ 记录清理（`mqRecordClean`）均以 `IBackgroundJob` 由 `runningBackGroundJobHandler` 按实例发现并调度，不再使用内置定时线程
-5. **Go 轻量提供者**：`go build` 产出单二进制，与 `service.json` 同目录运行，用 `NACOS_ADDRESS`/`DUBBO_PORT` 注入环境；不进 Maven/Jenkins fat jar 链路，不做容器化，Nacos 与 Dubbo Admin 验收见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)
-
-详细规范见 [docs/guideline/06-部署与运维规范.md](docs/guideline/06-部署与运维规范.md) 与 [app-ui-vue/DEPLOYMENT.md](app-ui-vue/DEPLOYMENT.md)。
-
-## 贡献指南
-
-开发规范总纲见 [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md)（含 7 个分册：项目总览/中间件规范/功能模块规范/接口设计/前端规范/部署运维/Code Review 清单）。**全局铁律摘要**：
-
-1. 后端代码统一 **Java**（项目已全面 Java 化，不再使用 Kotlin）；**例外**：`dubbo-go-starter` / `dubbo-db-demo` 两个独立 Go module 承载轻量 Dubbo 提供者，边界与约束见 [Go 轻量提供者指南](docs/go-dubbo-provider-guide.md)
-2. 类与函数使用块注释（`@param`/`@return`），**禁止行尾注释**
-3. 断言必须走 `AssertUtil.isTrue(条件).i18n("key").params(...).errorLevel(...).throwIt()`，禁止 `throw new FormattedRuntimeException`
-4. 所有用户可见文案走 i18n 资源 key（后端）/`$t()`（前端），禁止硬编码
-5. 配置统一 `@ConfigurationProperties` Property 类（提供 `tbs.{module}.enable` 总开关），禁止散落 `@Value`
-6. Controller 只做接入与参数组装，业务校验全部在 Service 层
-7. 技术型模块必须拆分 `api`/`impl` 子模块（`web` 已按功能域拆分为多组 api/impl 并提供 `web-api` 汇总契约；存量 `async`/`redis-mod` 等单模块按现状保留）
-8. 接口统一返回 `AjaxResult`；`/public/**` 免认证、`/private/**` 必须认证
-9. 公共契约方法改造：新增方法 + 旧方法标 `@Deprecated`（渐进迁移），禁止直接改签名
-10. `@Cacheable` 等 cacheNames 必须引用模块 `CacheNamesConstants` 常量，禁止魔法值字符串
-
-**文档维护约定**：修改模块行为时同步更新该模块 README（本仓库 26 份模块 README 均基于源码核实维护）；合并前必须通过 [07-Code Review 检查清单](docs/guideline/07-Code-Review检查清单.md)。专题说明见 [v1.8 版本变更与兼容性说明](docs/release/v1.8-release-notes.md)、[类型化载荷序列化能力说明](docs/typed-payload-serialization-guide.md) 与 [web 模块 README](web/README.md)。
+| 对象存储 | MinIO Java SDK | 8.5.7 |
+| CDC（可选） | Debezium Embedded（SQL Server 捕获） | 3.0.8.Final |
+| API 文档 | Knife4j（OpenAPI 3） | 4.5.0 |
+| 工具库 | Hutool / Lombok | 5.8.22 / 1.18.34 |
+| 管理前端 | Vue / Element UI / Vuex / Vue Router / vue-i18n / Axios / Vue CLI | 2.6.10 / 2.15.14 / 3.1.0 / 3.0.6 / ^8.28.2 / 0.18.1 / 4.4.4 |
+| Java 客户端 SDK | OkHttp + okhttp-sse + Jackson + SLF4J（无 Spring 依赖） | OkHttp 4.12.0 |
+| C# 客户端 SDK | `netstandard2.0`（.NET Framework 4.6.2+ / .NET 6/8） | 随仓库 |
+| Go 轻量提供者 | Go 1.27 + dubbo-go v3.3.2 + hessian2 1.12.5（独立 Go module） | 见 [Go 指南](docs/go-dubbo-provider-guide.md) |
+
+## 文档导航
+
+| 文档 | 内容 |
+|------|------|
+| [docs/quick-start/](docs/quick-start/README.md) | 环境与数据库、后端/前端启动、首个 API 调用、首个业务功能二开、第三方接入、常见问题排查、[08 微服务转 HTTP](docs/quick-start/08-generic-api-http.md)、[09 多来源路由与数据处理器](docs/quick-start/09-provider-routing-and-data-handler.md) |
+| [docs/architecture-and-development-guide.md](docs/architecture-and-development-guide.md) | 面向二开与第三方开发者的架构关键路径、目录/编码规范、协作流程、二开选型、第三方接入与复用/调整/借鉴边界 |
+| [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md) | 开发总纲、18 条全局铁律、AI 辅助开发边界、维护约定 |
+| [01-项目总览](docs/guideline/01-项目总览.md) | 项目定位、模块地图、运行拓扑与配置分层 |
+| [02-中间件模块开发规范](docs/guideline/02-中间件模块开发规范.md) | api/impl 拆分、包结构、自动装配、配置 Property、模块化 i18n、JSON/工具封装 |
+| [03-功能模块开发规范](docs/guideline/03-功能模块开发规范.md) | 实体、QueryEngine/GenericMapper、Service、断言/i18n、缓存与数据访问规范 |
+| [04-接口设计与上线规范](docs/guideline/04-接口设计与上线规范.md) | URL 分区、Controller/OpenAPI、统一响应与错误码、权限、前后端对接与上线流程 |
+| [05-前端开发规范](docs/guideline/05-前端开发规范.md) | Vue 2 工程结构、代码风格、API 封装、国际化、路由权限、响应式适配 |
+| [06-部署与运维规范](docs/guideline/06-部署与运维规范.md) | Docker Compose、Nacos、Jenkins、Nginx 与发布检查单 |
+| [07-Code-Review检查清单](docs/guideline/07-Code-Review检查清单.md) | 三级检查清单（必须/禁止/建议）与评审输出格式 |
+| 专题指南 | [CRUD 默认能力](docs/crud-default-capabilities.md)、[类型化载荷序列化](docs/typed-payload-serialization-guide.md)、[MQ v2 设计概要](docs/mq-v2-design-outline.md)、[推送接入指南](docs/push-usage-guide.md)、[事件编排](docs/script-engine-event-orchestration.md)、[Go 轻量提供者](docs/go-dubbo-provider-guide.md)、[i18n 实现](docs/i18n-implementation-guide.md)、[泛化 API](docs/generic-api-architecture-rethink.md)、[可插拔登录](docs/login-pluggable-architecture.md)、[详情页架构](docs/detail-page-architecture.md)、[多来源路由](docs/object-provider-usage-guide.md)、[注册中心实现](docs/registry-center-implementation-guide.md) |
+| 版本与现状 | [v1.8 版本变更与兼容性说明](docs/release/v1.8-release-notes.md)、[版本管理现状梳理](docs/版本管理现状梳理.md)、[推送消息中心设计方案](docs/推送消息中心设计方案.md) |
+
+## 配置与部署要点
+
+- **配置分层**：`application.yml` 通过 `spring.config.import` 从 Nacos 导入 `RABBITMQ.yml`、`CoreAppDb.yml`、`REDIS.yml`、`app-service.yml`（均带 `optional:`，Nacos 不可用时回退本地 profile）；本地 profile 为 `application-{tbs,db,redis,mq,log}.yml`；常用环境变量与默认值见 [quick-start/01](docs/quick-start/01-environment.md)、[quick-start/02](docs/quick-start/02-backend-start.md) 与 [app/README.md](app/README.md)。
+- **本地默认值**：MySQL `root/123456`、数据库 `core_app`；`DB_PASSWORD` 源码默认 `123456`；Redis 密码 `123456`；RabbitMQ `admin/admin123`；MinIO `minioadmin/minioadmin`；XXL-Job accessToken `123456789`。仅限本地/示例，生产必须替换。
+- **生产建议**：`JKIT_SQL_AUTO_ENABLED=false` 并使用 `etc/sql_file/` 迁移脚本；关闭 `tbs.knife4j.enable`；新错误码/权限/菜单按 [04 规范](docs/guideline/04-接口设计与上线规范.md) 登记；变更公共契约遵循向后兼容策略。
+- **构建与部署**：后端 Jenkins 构建 `mvn clean package` 并部署 `app/target/*.jar`；前端在 `app-ui-vue` 执行 `npm run build:prod` 产出 `dist/`，Nginx 参考 [app-ui-vue/nginx.conf](app-ui-vue/nginx.conf)（本地参考监听 `8866`，history 回落 `index.html`，`/api/` 反代后端）；详见 [app-ui-vue/DEPLOYMENT.md](app-ui-vue/DEPLOYMENT.md) 与 [06 规范](docs/guideline/06-部署与运维规范.md)。
+- **版本与蓝绿验证**：`GET /public/gateway/version` 返回 `version`/`versionCode`/视图路由版本与构建信息；兼容判定以 `versionCode` 为准，`APP_GATEWAY_VERSION`/`APP_GATEWAY_VERSION_CODE` 可覆盖。
+
+## 贡献规范
+
+1. 后端主体统一 Java（禁止新增 Kotlin）；Go 仅允许独立 Go module `dubbo-go-starter`/`dubbo-db-demo` 及同类轻量提供者；
+2. 类与公共方法使用块注释，禁止行尾注释；用户可见文案全部走 i18n（后端 key + 中英资源，前端 `$t()`）；
+3. 业务校验统一 `AssertUtil...i18n(...).throwIt()`；配置统一 `@ConfigurationProperties` + `tbs.{module}.enable`，禁止散落 `@Value` 与硬编码密钥；
+4. Controller 只做接入与参数组装，业务规则在 Service；标准 CRUD 与前端管理页优先使用项目默认能力，禁止复制默认实现另起一套；
+5. 公共契约改造遵循“新增方法 + 旧方法 `@Deprecated`”；接口返回统一 `AjaxResult`、`/public/**` 免认证、`/private/**` 必须认证；
+6. 索引由真实查询驱动且仅声明在实体 `@Table(indexes=...)`，数据库不承担业务规则兜底；缓存名称必须使用常量；
+7. 提交合并前必须对照 [07-Code-Review检查清单](docs/guideline/07-Code-Review检查清单.md) 完成自检；AI 仅做静态校验（不主动编译/构建/lint、不主动新增测试代码），运行期验证由开发者在实机完成；
+8. 修改模块行为时同步更新该模块 README；新增长期约定先更新 [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md) 与对应分册并记录变更。
+
+完整铁律、例外边界与检查细则以 [DEVELOPMENT_GUIDELINE.md](DEVELOPMENT_GUIDELINE.md)、[docs/guideline/](docs/guideline/01-项目总览.md) 与 [07 检查清单](docs/guideline/07-Code-Review检查清单.md) 为准。
 
 ## 许可证
 
@@ -387,4 +232,4 @@ curl http://127.0.0.1:8083/public/gateway/version
 
 ---
 
-**维护人**: abstergo　**最后更新**: 2026-10
+**维护人**: abstergo　**最后更新**: 2026-12-26
